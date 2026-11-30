@@ -18,6 +18,7 @@ import {
   TICKET_ALGORITHMS,
   EXCEL_ALGORITHMS,
   MAIL_ALGORITHMS,
+  NETWORK_ALGORITHMS,
 } from './algorithms';
 import { LocalizedAlgorithm, getCategoryTranslations, localizeAlgorithm } from '../i18n/localize';
 
@@ -53,7 +54,7 @@ export const ALGORITHM_CATEGORIES: readonly IAlgorithmCategory[] = [
   { id: 'FLOW', label: 'Flow & execution', description: 'Loops and conditions, registers, and what triggered the execution.' },
   { id: 'TICKET', label: 'Tickets', description: 'Create tickets and move them through their process.' },
   { id: 'EXCEL', label: 'Excel', description: 'Read an Excel document, or fill one into a report.' },
-  { id: 'COMMUNICATION', label: 'Mail & HTTP', description: 'Send a mail, call an external service.' },
+  { id: 'COMMUNICATION', label: 'Mail & network', description: 'Send a mail, call an external service, check that a machine answers.' },
 ];
 
 /** Listed last, only when a block's category is none of the above (an inline `category` typo). */
@@ -80,6 +81,7 @@ const FAMILY_CATEGORIES: readonly [readonly AlgorithmDefinition[], string][] = [
   [EXCEL_ALGORITHMS, 'EXCEL'],
   [MAIL_ALGORITHMS, 'COMMUNICATION'],
   [HTTP_ALGORITHMS, 'COMMUNICATION'],
+  [NETWORK_ALGORITHMS, 'COMMUNICATION'],
 ];
 
 const KNOWN_CATEGORY_IDS = new Set(ALGORITHM_CATEGORIES.map((category) => category.id));

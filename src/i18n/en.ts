@@ -145,6 +145,7 @@ export const EN: LocaleTranslations = {
 
   // ── http ──
   CURL_REQUEST: { label: 'cURL Request' },
+  PING: { label: 'Ping' },
 
   // ── string ──
   FORMAT_STRING: { label: 'Format String' },

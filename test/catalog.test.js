@@ -27,7 +27,7 @@ describe('block catalog', () => {
       'SET_ENDPOINT_VALUE', 'SET_ENDPOINT_VALUE_PARAM',
     ]);
     assert.ok(names(catalog.algorithms.NODE).includes('CURRENT_NODE'));
-    assert.deepEqual(names(catalog.algorithms.COMMUNICATION).sort(), ['CURL_REQUEST', 'SEND_MAIL']);
+    assert.deepEqual(names(catalog.algorithms.COMMUNICATION).sort(), ['CURL_REQUEST', 'PING', 'SEND_MAIL']);
     assert.equal(mod.getAlgorithmCategory({ name: 'X', category: 'NOPE' }), 'OTHER');
   });
 

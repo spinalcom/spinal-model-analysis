@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-136 blocks, from spinal-model-analysis 3.3.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+137 blocks, from spinal-model-analysis 3.3.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -199,9 +199,10 @@ Read an Excel document, or fill one into a report.
 - `SAVE_EXCEL_TO_NODE(workbook: ExcelWorkbook, node: SpinalNode) → SpinalNode` · filename*, ifExists, preserveCharts — Renders the filled workbook and saves it as a document on a node (via the documentation service).
 - `EXCEL_TO_BASE64(workbook: ExcelWorkbook) → string` · preserveCharts — Renders the filled workbook and returns it as a base64 string — handy to send the report elsewhere (e.g.
 
-## Mail & HTTP — `blocks/COMMUNICATION.md`
+## Mail & network — `blocks/COMMUNICATION.md`
 
-Send a mail, call an external service.
+Send a mail, call an external service, check that a machine answers.
 
 - `CURL_REQUEST(curl?: string) → string` · curl, timeoutMs — Parses a curl command and performs the HTTP request, returning the response body as a string (JSON responses are stringified so they can be fed to GET_PROPERTY / PARSE_NUMBER).
 - `SEND_MAIL(to: string | string[], ...values?: any) → any` · subject*, body*, format, cc, bcc, dryRun — Sends an email from the organ's mail account — the company no-reply address, configured on the organ, never in the analytic.
+- `PING(host?: string) → boolean` · host, port, timeoutMs, attempts — Checks that a machine answers on the network, seen from the machine the analytic runs on (the analysis organ): returns true if it answers, false if not.

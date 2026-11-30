@@ -30,6 +30,7 @@ import { STRING_ALGORITHMS } from './definitions/string.algorithms';
 import { TICKET_ALGORITHMS } from './definitions/ticket.algorithms';
 import { EXCEL_ALGORITHMS } from './definitions/excel.algorithms';
 import { MAIL_ALGORITHMS } from './definitions/mail.algorithms';
+import { NETWORK_ALGORITHMS } from './definitions/network.algorithms';
 
 export {
   NUMBER_ALGORITHMS,
@@ -47,6 +48,7 @@ export {
   TICKET_ALGORITHMS,
   EXCEL_ALGORITHMS,
   MAIL_ALGORITHMS,
+  NETWORK_ALGORITHMS,
 };
 
 export const ALGORITHM_DEFINITIONS: AlgorithmDefinition[] = [
@@ -65,6 +67,7 @@ export const ALGORITHM_DEFINITIONS: AlgorithmDefinition[] = [
   ...TICKET_ALGORITHMS,
   ...EXCEL_ALGORITHMS,
   ...MAIL_ALGORITHMS,
+  ...NETWORK_ALGORITHMS,
 ];
 
 export const ALGORITHM_REGISTRY = new AlgorithmRegistry(

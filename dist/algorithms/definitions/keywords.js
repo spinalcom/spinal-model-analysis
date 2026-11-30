@@ -133,6 +133,7 @@ exports.ALGORITHM_KEYWORDS = {
     // ── communication ──
     CURL_REQUEST: ['http', 'api', 'rest', 'get', 'post', 'webhook', 'requête', 'url', 'fetch'],
     SEND_MAIL: ['email', 'e-mail', 'courriel', 'notification', 'alerte', 'alert', 'message', 'smtp'],
+    PING: ['réseau', 'network', 'vpn', 'joignable', 'injoignable', 'reachable', 'tcp', 'port', 'icmp', 'connexion', 'supervision', 'monitoring', 'panne', 'down'],
     // ── ticket ──
     CREATE_TICKET: ['incident', 'alarme', 'alarm', 'demande', 'intervention', 'workflow', 'import'],
     GET_TICKETS_FROM_NODE: ['lister', 'list', 'doublon', 'existing'],

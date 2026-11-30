@@ -17,7 +17,7 @@ exports.ALGORITHM_CATEGORIES = [
     { id: 'FLOW', label: 'Flow & execution', description: 'Loops and conditions, registers, and what triggered the execution.' },
     { id: 'TICKET', label: 'Tickets', description: 'Create tickets and move them through their process.' },
     { id: 'EXCEL', label: 'Excel', description: 'Read an Excel document, or fill one into a report.' },
-    { id: 'COMMUNICATION', label: 'Mail & HTTP', description: 'Send a mail, call an external service.' },
+    { id: 'COMMUNICATION', label: 'Mail & network', description: 'Send a mail, call an external service, check that a machine answers.' },
 ];
 /** Listed last, only when a block's category is none of the above (an inline `category` typo). */
 const OTHER_CATEGORY = {
@@ -42,6 +42,7 @@ const FAMILY_CATEGORIES = [
     [algorithms_1.EXCEL_ALGORITHMS, 'EXCEL'],
     [algorithms_1.MAIL_ALGORITHMS, 'COMMUNICATION'],
     [algorithms_1.HTTP_ALGORITHMS, 'COMMUNICATION'],
+    [algorithms_1.NETWORK_ALGORITHMS, 'COMMUNICATION'],
 ];
 const KNOWN_CATEGORY_IDS = new Set(exports.ALGORITHM_CATEGORIES.map((category) => category.id));
 const CATEGORY_BY_NAME = new Map();

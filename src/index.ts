@@ -145,6 +145,7 @@ export {
   TICKET_ALGORITHMS,
   EXCEL_ALGORITHMS,
   MAIL_ALGORITHMS,
+  NETWORK_ALGORITHMS,
 } from './algorithms/algorithms';
 
 export {

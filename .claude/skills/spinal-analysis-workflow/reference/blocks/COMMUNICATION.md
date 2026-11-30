@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
-# Mail & HTTP (COMMUNICATION)
+# Mail & network (COMMUNICATION)
 
-Send a mail, call an external service.
+Send a mail, call an external service, check that a machine answers.
 
 ## CURL_REQUEST
 
@@ -37,3 +37,20 @@ Parameters:
 - `cc` (string, optional) — Optional CC address(es), separated by "," or ";".
 - `bcc` (string, optional) — Optional BCC address(es), separated by "," or ";".
 - `dryRun` (boolean, optional, default false) — Build the mail without sending it (default false) — returns what would be sent.
+
+## PING
+
+Ping · French label in the builder: « Ping »
+
+`PING(host?: string) → boolean`
+
+Checks that a machine answers on the network, seen from the machine the analytic runs on (the analysis organ): returns true if it answers, false if not. An unreachable host is a result, not an error, so an IF can turn it into an alert (e.g. SEND_MAIL). Without "port", an ICMP ping (the organ's machine needs the ping command); with a port, a TCP connection to that port (e.g. 22, 443 or 502) — for hosts or VPNs that block ping. Each attempt waits up to "timeoutMs"; the host counts as unreachable only when every attempt fails, so one lost packet does not raise an alert. The block fails only when the check cannot be made: no host, a bad port, or a ping command that does not work.
+
+Inputs, in this order:
+1. `host` (string, optional) — Optional dynamic host; when wired, it overrides the "host" parameter.
+
+Parameters:
+- `host` (string, optional) — IP address or host name to check, e.g. "10.8.0.1" (unless the host input is wired).
+- `port` (number, optional) — TCP port to connect to, e.g. 443. Leave empty for an ICMP ping.
+- `timeoutMs` (number, optional, default 5000) — How long each attempt waits for an answer, in milliseconds (default 5000; whole seconds for a ping).
+- `attempts` (number, optional, default 3) — Attempts before the host counts as unreachable (default 3, at most 10).

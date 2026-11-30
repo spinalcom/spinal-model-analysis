@@ -41,7 +41,7 @@ export const FR_CATEGORIES: CategoryTranslations = {
   FLOW: { label: 'Flux et exécution', description: 'Boucles et conditions, registres, et ce qui a déclenché l\'exécution.' },
   TICKET: { label: 'Tickets', description: 'Créer des tickets et les faire avancer dans leur processus.' },
   EXCEL: { label: 'Excel', description: 'Lire un document Excel, ou en remplir un pour produire un rapport.' },
-  COMMUNICATION: { label: 'Mail et HTTP', description: 'Envoyer un mail, appeler un service externe.' },
+  COMMUNICATION: { label: 'Mail et réseau', description: 'Envoyer un mail, appeler un service externe, vérifier qu\'une machine répond.' },
   OTHER: { label: 'Autres', description: 'Blocs sans catégorie.' },
 };
 
@@ -843,6 +843,19 @@ export const FR: LocaleTranslations = {
     parameters: {
       curl: 'La commande curl à analyser et exécuter (utilisée quand aucune entrée curl n\'est câblée).',
       timeoutMs: 'Délai d\'expiration de la requête en millisecondes (30000 par défaut).',
+    },
+  },
+
+  // ── network ──
+  PING: {
+    label: 'Ping',
+    description: 'Vérifie qu\'une machine répond sur le réseau, vu de la machine où tourne l\'analytique (l\'organe d\'analyse) : renvoie vrai si elle répond, faux sinon. Une machine injoignable est un résultat, pas une erreur : un IF peut en faire une alerte (par ex. SEND_MAIL). Sans « port », un ping ICMP (la machine de l\'organe doit avoir la commande ping) ; avec un port, une connexion TCP à ce port (par ex. 22, 443 ou 502) — pour les machines ou les VPN qui bloquent le ping. Chaque tentative attend au plus « timeoutMs » ; la machine n\'est déclarée injoignable que si toutes les tentatives échouent, si bien qu\'un paquet perdu ne déclenche pas d\'alerte. Le bloc n\'échoue que si la vérification est impossible : pas d\'hôte, un port invalide, ou une commande ping qui ne fonctionne pas.',
+    inputs: { host: 'Hôte dynamique, optionnel ; s\'il est câblé, il remplace le paramètre « host ».' },
+    parameters: {
+      host: 'Adresse IP ou nom de la machine à vérifier, par ex. « 10.8.0.1 » (sauf si l\'entrée host est câblée).',
+      port: 'Port TCP auquel se connecter, par ex. 443. Laisser vide pour un ping ICMP.',
+      timeoutMs: 'Temps d\'attente d\'une réponse à chaque tentative, en millisecondes (5000 par défaut ; en secondes entières pour un ping).',
+      attempts: 'Nombre de tentatives avant de déclarer la machine injoignable (3 par défaut, 10 au plus).',
     },
   },
 
