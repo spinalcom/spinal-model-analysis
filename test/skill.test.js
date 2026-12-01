@@ -79,6 +79,58 @@ describe('skill: block reference', () => {
   });
 });
 
+describe('skill: the package to share (dist/skill)', () => {
+  const pack = require('../scripts/pack-skill.cjs');
+
+  /** The entries of a zip, read from its central directory. */
+  const readZip = (buffer) => {
+    const end = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    assert.ok(end >= 0, 'the zip has an end of central directory');
+    let at = buffer.readUInt32LE(end + 16);
+    return Array.from({ length: buffer.readUInt16LE(end + 10) }, () => {
+      assert.equal(buffer.readUInt32LE(at), 0x02014b50, 'central directory entry');
+      const nameLength = buffer.readUInt16LE(at + 28);
+      const offset = buffer.readUInt32LE(at + 42);
+      const size = buffer.readUInt32LE(at + 24);
+      const start = offset + 30 + buffer.readUInt16LE(offset + 26) + buffer.readUInt16LE(offset + 28);
+      const entry = {
+        name: buffer.toString('utf8', at + 46, at + 46 + nameLength),
+        method: buffer.readUInt16LE(at + 10),
+        crc: buffer.readUInt32LE(at + 16),
+        data: buffer.subarray(start, start + size),
+      };
+      at += 46 + nameLength + buffer.readUInt16LE(at + 30) + buffer.readUInt16LE(at + 32);
+      return entry;
+    });
+  };
+
+  it('holds the whole skill folder, file for file — run "npm run build" after changing the skill', () => {
+    assert.equal(pack.crc32(Buffer.from('123456789')), 0xcbf43926, 'CRC-32 check value');
+    const entries = readZip(fs.readFileSync(pack.OUT));
+    assert.deepEqual(entries.map((entry) => entry.name), pack.listFiles(SKILL).map((file) => `${pack.SKILL_NAME}/${file}`));
+    assert.ok(entries.some((entry) => entry.name === `${pack.SKILL_NAME}/SKILL.md`));
+    for (const entry of entries) {
+      const onDisk = fs.readFileSync(path.join(SKILL, entry.name.slice(pack.SKILL_NAME.length + 1)));
+      assert.equal(entry.method, 0, `${entry.name} is stored`);
+      assert.ok(entry.data.equals(onDisk), `${entry.name} is the file on disk`);
+      assert.equal(entry.crc, pack.crc32(onDisk), `${entry.name} checksum`);
+    }
+  });
+
+  it('has the name and description a skill upload accepts', () => {
+    const guide = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
+    const frontmatter = guide.match(/^---\n([\s\S]*?)\n---\n/)?.[1];
+    assert.ok(frontmatter, 'SKILL.md starts with its frontmatter');
+    const field = (key) => frontmatter.match(new RegExp(`^${key}: (.*)$`, 'm'))?.[1].trim() ?? '';
+    assert.equal(field('name'), pack.SKILL_NAME, 'the name is the folder name');
+    assert.match(field('name'), /^[a-z0-9-]{1,64}$/);
+    assert.doesNotMatch(field('name'), /anthropic|claude/);
+    const description = field('description');
+    assert.ok(description.length > 0 && description.length <= 1024, `description: ${description.length} characters, 1024 at most`);
+    assert.doesNotMatch(description, /[<>]/, 'no tags in the description');
+  });
+});
+
 describe('skill: the validator script', () => {
   const validate = (file) => {
     try {

@@ -107,7 +107,8 @@ GET_ATTRIBUTE_MODEL into it.
 3. **Choose the blocks.** Read `reference/blocks.md` (one line per block), then the
    `reference/blocks/<CATEGORY>.md` of the blocks you will use, for their exact inputs and parameters.
    `reference/examples/` holds three analytics that are tested to run; start from the closest.
-4. **Write the config** to a file.
+4. **Write the config** to a file — or, working from the browser only, write it out to paste it
+   (see « Working from the browser only »).
 5. **Validate**: `node scripts/validate.cjs <file.json>` (path relative to this skill). It runs the
    module's own checks — the ones the builder runs on save — and adds warnings for mistakes that only
    show at run time. Fix every error; read every warning. If the module is not on this machine, skip
@@ -118,7 +119,9 @@ GET_ATTRIBUTE_MODEL into it.
 ## The building's vocabulary
 
 Never invent a relation name, a node type, an endpoint name or an attribute. Ask the user, read it in
-the builder (the entity picker and the BOS show the tree), or add a LOG block and run once.
+the builder — « Graphe », on the canvas toolbar, explores the building's graph and gives the exact names
+of relations, nodes, types and attributes; the entity picker shows the tree too — or add a LOG block
+and run once.
 
 Names that are the same in every SpinalCom BOS:
 
@@ -160,6 +163,28 @@ Either way the config is now a **local draft**: nothing is on the server yet. Th
 
 « Simuler », on the canvas, **runs the analytic for real** on its work nodes — blocks that write do
 write. Run it, or set the analytic Active, only when the user asks.
+
+## Working from the browser only
+
+Without the module's code at hand — for example in the Claude in Chrome side panel, next to the
+builder — the method is the same, with these differences:
+
+- **Check which module this BOS runs.** In « Construction de l'algorithme » (« Modifier » on the third
+  step of an analytic), the bottom-left corner of the canvas reads « Module d'analyse <version> · <n>
+  blocs ». The top of `reference/blocks.md` gives the version and number of blocks this skill
+  describes. When they differ, the BOS does not have the same blocks: before using a block, find it in
+  « Ajouter un bloc », and tell the user this skill should be updated. When the canvas shows no such
+  line, the builder predates this check: look every block up the same way.
+- **Paste the config** with « Modifier JSON » (the card's text area « Configuration JSON de
+  l'analyse »): « Importer une analyse » needs a file you may not be able to hand to the page. A JSON
+  syntax error shows in red under the text area.
+- **The save is the check**: `scripts/validate.cjs` needs the module, so it cannot run here. When the
+  user has seen the analytic and asks to save, a refusal lists its reasons, by block, in a dialog.
+- **The builder's messages** appear at the top right of the page. An older builder uses the browser's
+  own dialog instead: the page then stops responding until someone presses OK — ask the user to.
+- **You act with the user's login.** Saving (« Créer l'analyse », « Valider la modification »),
+  « Simuler », deleting an analytic, activating it or assigning it an organ change the BOS: do them
+  only when the user says so.
 
 ## Writing to the building
 
