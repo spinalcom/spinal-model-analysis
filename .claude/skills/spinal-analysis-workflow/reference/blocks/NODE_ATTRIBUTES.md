@@ -18,6 +18,8 @@ Parameters:
 - `categoryName` (string, required) — The attribute category name
 - `label` (string, required) — The attribute label
 
+In a replay: runs, but reads today's value for every past run — it has no history.
+
 ## SET_ATTRIBUTE
 
 Set Attribute · French label in the builder: « Définir un attribut »
@@ -35,6 +37,8 @@ Parameters:
 - `label` (string, required) — The attribute label
 - `createIfNotExist` (boolean, optional, default true) — If true, creates the attribute if it does not exist. If false, only updates existing attributes (default: true).
 - `updateDirectModificationDate` (boolean, optional, default false) — If true, also stamps node.info.directModificationDate with the current time when the attribute actually changes, so the BOS can detect the direct modification (default: false).
+
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
 
 ## SET_ATTRIBUTE_PARAM
 
@@ -54,6 +58,8 @@ Parameters:
 - `createIfNotExist` (boolean, optional, default true) — If true, creates the attribute if it does not exist. If false, only updates existing attributes (default: true).
 - `updateDirectModificationDate` (boolean, optional, default false) — If true, also stamps node.info.directModificationDate with the current time when the attribute actually changes, so the BOS can detect the direct modification (default: false).
 
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
+
 ## GET_ALL_ATTRIBUTES
 
 Get All Attributes · French label in the builder: « Lire tous les attributs »
@@ -67,6 +73,8 @@ Inputs, in this order:
 
 Parameters:
 - `categoryName` (string, optional) — The attribute category name
+
+In a replay: runs, but reads today's value for every past run — it has no history.
 
 ## GET_ATTRIBUTE_MODEL
 
@@ -83,6 +91,8 @@ Parameters:
 - `categoryName` (string, required) — The attribute category name
 - `label` (string, required) — The attribute label
 
+In a replay: runs, but reads today's value for every past run — it has no history.
+
 ## GET_ALL_ATTRIBUTE_MODELS
 
 Get All Attributes (Models) · French label in the builder: « Lire tous les attributs (modèles) »
@@ -96,3 +106,5 @@ Inputs, in this order:
 
 Parameters:
 - `categoryName` (string, optional) — The attribute category name
+
+In a replay: runs, but reads today's value for every past run — it has no history.

@@ -10,6 +10,7 @@ import {
 } from './core';
 import { SingletonServiceTimeseries } from '../../services/SingletonTimeSeries';
 import { resolveBooleanFlag, touchDirectModificationDate } from '../../services/utils';
+import { hasPointAfter, historyKeeps, writePointsInReplay } from './history';
 
 const isSpinalNode = (value: unknown): value is SpinalNode<any> => {
   return (
@@ -345,6 +346,16 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
         start = windowMs !== undefined ? end - windowMs : 0;
       }
 
+      // In a replay, a run further back than the history reaches reads part of its window, or nothing.
+      const replay = context?.execution?.replay;
+      const historyDays = (timeseries as any).maxDay?.get?.();
+      if (replay && typeof historyDays === 'number' && historyDays > 0 && start > 0 && !historyKeeps(historyDays, start)) {
+        replay.journal.note(
+          `GET_ENDPOINT_TIMESERIES: « ${input.getName().get()} » keeps ${historyDays} day(s) of history — ` +
+          'runs that read further back got part of their window, or nothing.'
+        );
+      }
+
       const includeValueAtBegin =
         params?.includeValueAtBegin === true || params?.includeValueAtBegin === 'true';
       const extendToEnd =
@@ -631,6 +642,7 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'PUSH_ENDPOINT_VALUE',
+    replay: 'history',
     category: 'ENDPOINT',
     description:
       'Records a value on an endpoint: updates the node element\'s currentValue (like ' +
@@ -693,6 +705,25 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
       if (currentValue === undefined) {
         throw new Error('PUSH_ENDPOINT_VALUE: node element has no currentValue');
       }
+
+      // ── In a replay: the point lands at the run's past time (a preview only lists it), and the
+      //    current value moves only when that point is the newest of the history. ──
+      const replay = context?.execution?.replay;
+      if (replay) {
+        const date =
+          params?.date !== undefined
+            ? parseTime(params.date, 'date')
+            : context?.execution?.referenceTime ?? Date.now();
+        const { latest, series } = await writePointsInReplay(node, [{ date, value }], replay, context);
+        if (latest && series && !(await hasPointAfter(series, latest.date))) {
+          currentValue.set(value);
+          if (resolveBooleanFlag(params?.updateDirectModificationDate, false)) {
+            touchDirectModificationDate(node);
+          }
+        }
+        return value as any;
+      }
+
       currentValue.set(value);
       if (resolveBooleanFlag(params?.updateDirectModificationDate, false)) {
         touchDirectModificationDate(node);
@@ -723,6 +754,7 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'INSERT_TIMESERIES',
+    replay: 'history',
     description:
       'Bulk-inserts a timeseries ({ date, value }[]) into an endpoint\'s timeseries, each point ' +
       'at its own timestamp (creating the timeseries if missing) — e.g. to backfill history ' +
@@ -755,7 +787,7 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
         required: false,
       },
     ],
-    run: async (input, params): AlgorithmRunResult => {
+    run: async (input, params, context): AlgorithmRunResult => {
       if (!Array.isArray(input) || input.length < 2) {
         throw new Error('INSERT_TIMESERIES expects 2 inputs: [endpointNode, series]');
       }
@@ -765,6 +797,25 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
       }
       const series = asSeries(input[1], 'INSERT_TIMESERIES');
       if (series.length === 0) return 0 as any;
+
+      // ── In a replay: the same points (a preview only lists them); the current value moves only
+      //    to a point that is the newest of the history. ──
+      const replay = context?.execution?.replay;
+      if (replay) {
+        const { written, latest, series: history } = await writePointsInReplay(node, series, replay, context);
+        if (
+          latest && history &&
+          resolveBooleanFlag(params?.updateCurrentValue, false) &&
+          !(await hasPointAfter(history, latest.date))
+        ) {
+          const nodeElement = await node.element?.load();
+          nodeElement?.currentValue?.set?.(latest.value);
+        }
+        if (written > 0 && resolveBooleanFlag(params?.updateDirectModificationDate, false)) {
+          touchDirectModificationDate(node);
+        }
+        return written as any;
+      }
 
       // The timeseries service resolves the endpoint by id through SpinalGraphService, so
       // register the node first (idempotent) — work nodes from raw traversal may not be in

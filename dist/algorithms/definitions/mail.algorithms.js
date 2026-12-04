@@ -75,6 +75,7 @@ const escapeHtml = (text) => text
 exports.MAIL_ALGORITHMS = [
     (0, core_1.createAlgorithm)({
         name: 'SEND_MAIL',
+        replay: 'external',
         description: 'Sends an email from the organ\'s mail account — the company no-reply address, configured on the organ, ' +
             'never in the analytic. Wire the recipient(s) first (one address, a list separated by "," or ";", or a ' +
             'list of addresses — e.g. read from a ticket), then any values to insert: {0} in "subject" or "body" is ' +

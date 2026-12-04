@@ -131,6 +131,7 @@ function resolveTicketContext(contextName: string, who: string): SpinalNode<any>
 export const TICKET_ALGORITHMS: AlgorithmDefinition[] = [
     createAlgorithm({
         name: 'CREATE_TICKET',
+        replay: 'external',
         description:
             'Creates a ticket attached to the input node, under a ticket context (a.k.a. workflow) → ' +
             'process (a.k.a. domain) resolved by name from the parameters. The ticket lands in the ' +
@@ -300,6 +301,7 @@ export const TICKET_ALGORITHMS: AlgorithmDefinition[] = [
 
     createAlgorithm({
         name: 'GET_TICKETS_FROM_NODE',
+        replay: 'present',
         description:
             'Returns the ticket nodes attached to the input node as a SpinalNode array (empty if none). ' +
             'Use it to avoid duplicates — e.g. CREATE_TICKET only when this list is empty. Composes with ' +
@@ -325,6 +327,7 @@ export const TICKET_ALGORITHMS: AlgorithmDefinition[] = [
 
     createAlgorithm({
         name: 'MOVE_TICKET_TO_NEXT_STEP',
+        replay: 'external',
         description:
             'Advances a ticket to the next step of its process. Takes the ticket NODE as input (e.g. an ' +
             'element of GET_TICKETS_FROM_NODE). The context (workflow) is resolved by name from the ' +

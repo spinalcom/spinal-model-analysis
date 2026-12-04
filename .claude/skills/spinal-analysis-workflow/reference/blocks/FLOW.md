@@ -69,6 +69,8 @@ Inputs: none.
 
 Parameters: none.
 
+In a replay: runs, but reads today's value for every past run — it has no history.
+
 ## GET_EXECUTION_TRIGGER_TYPE
 
 Trigger Type · French label in the builder: « Type de déclencheur »

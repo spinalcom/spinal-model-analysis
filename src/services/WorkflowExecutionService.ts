@@ -6,6 +6,9 @@ import {
     AlgorithmRunContext,
     AlgorithmParams,
     ExecutionMetadata,
+    ReplayBehaviour,
+    replayBehaviourOf,
+    isHeldBackInReplay,
 } from '../algorithms/definitions/core';
 import { runWithConcurrency, normalizeForeachConcurrency } from './concurrency';
 import { isIterationBlock } from '../constants/analysisWorkflowBlock';
@@ -55,19 +58,22 @@ const BLOCK_TAGGED = Symbol('blockTagged');
  * Carries the current work node, named input registers, and cached block outputs.
  */
 /**
- * A block that did not produce a value during a `continue`-policy execution — either it
- * threw (`reason: 'error'`) or it was skipped because a dependency failed (`reason: 'skipped'`).
+ * A block that did not produce a value — it threw (`reason: 'error'`, collected under the
+ * `continue` policy), it was skipped because a dependency produced nothing (`reason: 'skipped'`),
+ * or a replay held it back because it changes the present or acts outside (`reason: 'replay'`).
  * Collected so the caller can report per-output failures instead of aborting the whole run.
  */
 export interface BlockFailure {
     blockId: string;
     blockName: string;
     algorithmName: string;
-    reason: 'error' | 'skipped';
+    reason: 'error' | 'skipped' | 'replay';
     /** The error message (for `reason: 'error'`). */
     error?: string;
     /** The failed/skipped block id this one depended on (for `reason: 'skipped'`). */
     blockedBy?: string;
+    /** What the block does, that kept it from running in the replay (for `reason: 'replay'`). */
+    replay?: ReplayBehaviour;
 }
 
 export interface WorkflowExecutionContext {
@@ -144,30 +150,37 @@ export default class WorkflowExecutionService {
         // a failed block and its downstream cone are skipped, independent branches keep going.
         const stopOnError = context.execution?.errorPolicy === 'stop';
 
-        // Block ids that failed or were skipped in THIS dag — used to skip their dependents.
-        const failedIds = new Set<string>();
+        // Block ids that produced nothing in THIS dag — failed, skipped, or held back by a
+        // replay — used to skip their dependents. Under 'stop' only replay hold-backs land here
+        // (an error throws), so their dependents are skipped under either policy.
+        const unavailableIds = new Set<string>();
 
         for (const block of sorted) {
-            if (!stopOnError) {
-                // Skip a block whose input/order dependency (within this dag) already failed:
-                // its output is missing, so running it would just error on a missing input.
-                const blockedBy = [...block.inputBlockIds, ...block.orderBlockIds]
-                    .find((depId) => failedIds.has(depId));
-                if (blockedBy !== undefined) {
-                    failedIds.add(block.id);
-                    this.recordFailure(context, block, { reason: 'skipped', blockedBy });
-                    continue;
-                }
+            // Skip a block whose input/order dependency (within this dag) produced nothing:
+            // running it would just error on a missing input.
+            const blockedBy = [...block.inputBlockIds, ...block.orderBlockIds]
+                .find((depId) => unavailableIds.has(depId));
+            if (blockedBy !== undefined) {
+                unavailableIds.add(block.id);
+                this.recordFailure(context, block, { reason: 'skipped', blockedBy });
+                continue;
             }
 
             try {
-                await this.executeBlock(block, context);
+                const heldBack = await this.executeBlock(block, context);
+                if (heldBack) {
+                    unavailableIds.add(block.id);
+                    this.recordFailure(context, block, { reason: 'replay', replay: heldBack });
+                }
             } catch (error: any) {
                 if (stopOnError) throw error; // fail-fast (opt-in)
-                failedIds.add(block.id);
+                unavailableIds.add(block.id);
                 const message = error instanceof Error ? error.message : String(error);
                 this.recordFailure(context, block, { reason: 'error', error: message });
-                console.error(`[Execution] ${message} — isolated; independent branches continue.`);
+                // A replay reports its errors in its result; 72 runs would flood the log.
+                if (!context.execution?.replay) {
+                    console.error(`[Execution] ${message} — isolated; independent branches continue.`);
+                }
             }
         }
     }
@@ -176,7 +189,10 @@ export default class WorkflowExecutionService {
     private recordFailure(
         context: WorkflowExecutionContext,
         block: IWorkflowBlock,
-        detail: { reason: 'error'; error: string } | { reason: 'skipped'; blockedBy: string }
+        detail:
+            | { reason: 'error'; error: string }
+            | { reason: 'skipped'; blockedBy: string }
+            | { reason: 'replay'; replay: ReplayBehaviour }
     ): void {
         if (!context.failures) return;
         context.failures.push({
@@ -204,10 +220,11 @@ export default class WorkflowExecutionService {
     //  BLOCK EXECUTION
     // ─────────────────────────────────────────────────────
 
+    /** Runs one block. Returns what it does when a replay held it back (it did not run). */
     private async executeBlock(
         block: IWorkflowBlock,
         context: WorkflowExecutionContext
-    ): Promise<void> {
+    ): Promise<ReplayBehaviour | undefined> {
         try {
             // Gather ordered inputs from upstream blocks
             const inputs = this.resolveInputs(block, context);
@@ -231,7 +248,7 @@ export default class WorkflowExecutionService {
             }
 
             // ── Normal algorithm execution ──
-            await this.executeNormalBlock(block, inputs, context);
+            return await this.executeNormalBlock(block, inputs, context);
         } catch (error: any) {
             // Already tagged by a nested block (FOREACH/IF sub-workflow) — let it bubble
             // up unchanged so the message points at the innermost failing block.
@@ -412,7 +429,7 @@ export default class WorkflowExecutionService {
         block: IWorkflowBlock,
         inputs: unknown[],
         context: WorkflowExecutionContext
-    ): Promise<void> {
+    ): Promise<ReplayBehaviour | undefined> {
         const algorithm = this.registry.get(block.algorithmName);
 
         // Build the algorithm input:
@@ -428,11 +445,19 @@ export default class WorkflowExecutionService {
             algInput = inputs;
         }
 
+        // A replay never runs a block that changes the present or acts outside: decided here,
+        // with the block's actual input (an HTTP command can be wired: a GET reads, a POST acts).
+        if (context.execution?.replay) {
+            const behaviour = replayBehaviourOf(algorithm, block.parameters as AlgorithmParams, algInput);
+            if (isHeldBackInReplay(behaviour)) return behaviour;
+        }
+
         // Build algorithm run context
         const algContext: AlgorithmRunContext = {
             selfNode: context.workNode,
             execution: context.execution,
             inputCount: inputs.length,
+            blockName: block.name,
         };
 
         let output: unknown;
@@ -458,6 +483,7 @@ export default class WorkflowExecutionService {
         if (block.registerAs) {
             context.inputRegisters.set(block.registerAs, output);
         }
+        return undefined;
     }
 
     // ─────────────────────────────────────────────────────

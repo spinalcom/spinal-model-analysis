@@ -17,6 +17,7 @@ import {
 } from './core';
 import { parseValue, resolveBooleanFlag, touchDirectModificationDate } from '../../services/utils';
 import { withKeyLock } from '../../services/concurrency';
+import { valueAt } from './history';
 
 /** Shared description for the updateDirectModificationDate parameter of the endpoint setters. */
 const UPDATE_DIRECT_MODIFICATION_DATE_DESC =
@@ -524,6 +525,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
   }),
   createAlgorithm({
     name: 'SET_NODE_INFO',
+    replay: 'state',
     description:
       'Sets a property on a node\'s info to a dynamic value input. Takes 2 inputs: [node, value]. ' +
       'The property key comes from the "property" parameter. Creates the property if it does not ' +
@@ -553,6 +555,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
   }),
   createAlgorithm({
     name: 'SET_NODE_INFO_PARAM',
+    replay: 'state',
     description:
       'Sets a property on a node\'s info to a static parameter value. Takes 1 input: the node, and ' +
       '"property" + "value" parameters. Creates the property if it does not exist, otherwise updates ' +
@@ -882,26 +885,52 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'ENDPOINT_NODE_CURRENT_VALUE',
+    replay: 'rewind',
     category: 'ENDPOINT',
-    description: 'For a node representing an endpoint, returns the current value.',
+    description:
+      'For a node representing an endpoint, returns the current value. When the analysis is ' +
+      'replayed at a past time, returns the value the endpoint had then, from its timeseries.',
     inputs: [
       { name: 'endpoint', types: ['SpinalNode'], description: 'The endpoint node whose current value to read.', required: true },
     ],
     outputType: 'any', // Can be number, boolean , string, etc. depending on the endpoint
     parameters: [
     ],
-    run: async (input, params): AlgorithmRunResult => {
+    run: async (input, params, context): AlgorithmRunResult => {
       if (!isSpinalNode(input)) throw new Error('Expected SpinalNode input');
       const nodeElement = await input.element?.load();
       if (!nodeElement) throw new Error('Node has no element to load');
       const currentValue = nodeElement.currentValue;
       if (currentValue === undefined) throw new Error('Node element has no currentValue');
-      return currentValue.get();
+      const current = currentValue.get();
+
+      // A replayed run reads the value in force at its time — the last point of the history at or
+      // before it. Without history that far back, the current value is the only one there is.
+      const replay = context?.execution?.replay;
+      if (replay) {
+        const name = input.getName().get();
+        if (typeof current === 'string') {
+          replay.journal.note(
+            `ENDPOINT_NODE_CURRENT_VALUE: « ${name} » holds text, which a timeseries does not keep — ` +
+            'replayed runs read its current value.'
+          );
+          return current;
+        }
+        const past = await valueAt(input, context?.execution?.referenceTime ?? Date.now());
+        // A timeseries keeps a boolean as 1 / 0: give back the endpoint's own type.
+        if (past !== undefined) return typeof current === 'boolean' ? past !== 0 : past;
+        replay.journal.note(
+          `ENDPOINT_NODE_CURRENT_VALUE: « ${name} » has no history at the time of ` +
+          'some replayed runs — they read its current value.'
+        );
+      }
+      return current;
     }
   }),
 
   createAlgorithm({
     name: 'ENDPOINT_NODE_CURRENT_VALUE_MODEL',
+    replay: 'present',
     category: 'ENDPOINT',
     description:
       'For a node representing an endpoint, returns the bindable currentValue MODEL ' +
@@ -924,6 +953,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'SET_ENDPOINT_VALUE',
+    replay: 'state',
     category: 'ENDPOINT',
     description:
       'Sets the current value of an endpoint node. Takes 2 inputs: [endpointNode, value]. ' +
@@ -961,6 +991,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'SET_ENDPOINT_VALUE_PARAM',
+    replay: 'state',
     category: 'ENDPOINT',
     description:
       'Sets the current value of an endpoint node to a static parameter value. ' +
@@ -997,6 +1028,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'CREATE_NODE',
+    replay: 'state',
     description:
       'Creates a node and links it under a parent node — a node that is not linked into the graph is ' +
       'never saved, so creation always attaches it. Give its "name" (or wire a dynamic name, e.g. from ' +
@@ -1077,6 +1109,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'LINK_NODES',
+    replay: 'state',
     description:
       'Links a child node — or every node of a list — under a parent node through the "relationName" ' +
       'relation (e.g. put the rooms kept by a FILTER into a group). Idempotent: a child already linked ' +
@@ -1144,6 +1177,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'SHARE_VALUE',
+    replay: 'state',
     description:
       'Makes two nodes hold the SAME value instead of two copies: the target\'s property becomes the ' +
       'source\'s, so a write on either node — by an analytic, the BOS, or a connector — shows on both at ' +

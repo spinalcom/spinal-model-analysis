@@ -18,6 +18,8 @@ Parameters:
 - `curl` (string, optional) — The curl command to parse and execute (used when no curl input is wired).
 - `timeoutMs` (number, optional, default 30000) — Request timeout in milliseconds (default 30000).
 
+In a replay: a GET or HEAD runs (today's answer, unless the URL holds the run's time); any other method is not run.
+
 ## SEND_MAIL
 
 Send Mail · French label in the builder: « Envoyer un mail »
@@ -38,6 +40,8 @@ Parameters:
 - `bcc` (string, optional) — Optional BCC address(es), separated by "," or ";".
 - `dryRun` (boolean, optional, default false) — Build the mail without sending it (default false) — returns what would be sent.
 
+In a replay: not run — it acts outside (mail, HTTP call, ticket, network check).
+
 ## PING
 
 Ping · French label in the builder: « Ping »
@@ -54,3 +58,5 @@ Parameters:
 - `port` (number, optional) — TCP port to connect to, e.g. 443. Leave empty for an ICMP ping.
 - `timeoutMs` (number, optional, default 5000) — How long each attempt waits for an answer, in milliseconds (default 5000; whole seconds for a ping).
 - `attempts` (number, optional, default 3) — Attempts before the host counts as unreachable (default 3, at most 10).
+
+In a replay: not run — it acts outside (mail, HTTP call, ticket, network check).

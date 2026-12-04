@@ -199,3 +199,5 @@ Inputs, in this order:
 Parameters:
 - `updateCurrentValue` (boolean, optional, default false) — If true, set the endpoint node's currentValue to the value of the latest (max-date) point after inserting. Default false.
 - `updateDirectModificationDate` (boolean, optional, default false) — If true, also stamps node.info.directModificationDate with the current time after inserting, so the BOS can detect the direct modification (default: false).
+
+In a replay: writes its point at the replayed run's time (a preview only lists it).

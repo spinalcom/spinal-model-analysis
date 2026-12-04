@@ -70,6 +70,7 @@ const icmpAttempt = (host, timeoutMs) => new Promise((resolve) => {
 exports.NETWORK_ALGORITHMS = [
     (0, core_1.createAlgorithm)({
         name: 'PING',
+        replay: 'external',
         description: 'Checks that a machine answers on the network, seen from the machine the analytic runs on (the analysis ' +
             'organ): returns true if it answers, false if not. An unreachable host is a result, not an error, so an IF ' +
             'can turn it into an alert (e.g. SEND_MAIL). Without "port", an ICMP ping (the organ\'s machine needs the ' +

@@ -18,6 +18,8 @@ Parameters:
 - `filename` (string, optional) — Name of the document to load (e.g. "report.xlsx"). If omitted, the first .xlsx attached to the node is used.
 - `defaultColor` (string, optional) — Optional default cell background color as a hex string without "#" (e.g. "E3F2FD"), applied to every filled cell.
 
+In a replay: runs, but reads today's value for every past run — it has no history.
+
 ## GET_EXCEL_VARIABLES
 
 Get Excel Variables · French label in the builder: « Lire les variables Excel »
@@ -240,6 +242,8 @@ Parameters:
 - `filename` (string, required) — File name for the saved document (e.g. "report.xlsx"). ".xlsx" is appended if missing.
 - `ifExists` (string, optional, one of "replace", "error", "allow", default "replace") — What to do if the node already has a document with the same name: "replace" (default — overwrite it), "error" (fail without writing), or "allow" (keep both, may create duplicates).
 - `preserveCharts` (boolean, optional, default false) — If true, restores charts from the original template that ExcelJS would otherwise drop (default: false).
+
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
 
 ## EXCEL_TO_BASE64
 

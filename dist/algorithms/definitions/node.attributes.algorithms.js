@@ -24,6 +24,7 @@ const isSpinalNode = (value) => {
 exports.NODE_ATTRIBUTES_ALGORITHMS = [
     (0, core_1.createAlgorithm)({
         name: 'GET_ATTRIBUTE',
+        replay: 'present',
         description: 'Gets the value of an attribute from a node by category and label.',
         inputs: [
             { name: 'node', types: ['SpinalNode'], description: 'The node to read the attribute from.', required: true },
@@ -54,6 +55,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_ATTRIBUTE',
+        replay: 'state',
         description: 'Sets an attribute on a node by category and label. Can create or only update based on the createIfNotExist parameter.',
         inputs: [
             { name: 'node', types: ['SpinalNode'], description: 'The node to set the attribute on.', required: true },
@@ -101,6 +103,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_ATTRIBUTE_PARAM',
+        replay: 'state',
         description: 'Sets an attribute on a node using a static parameter value. Can create or only update based on the createIfNotExist parameter.',
         inputs: [
             { name: 'node', types: ['SpinalNode'], description: 'The node to set the attribute on.', required: true },
@@ -145,6 +148,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_ALL_ATTRIBUTES',
+        replay: 'present',
         description: 'Gets all attributes of a node within a specific category. Returns a string representation.',
         inputs: [
             { name: 'node', types: ['SpinalNode'], description: 'The node whose attributes to return.', required: true },
@@ -180,6 +184,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_ATTRIBUTE_MODEL',
+        replay: 'present',
         description: 'Gets the SpinalAttribute model from a node by category and label. Useful for binding onChange listeners.',
         inputs: [
             { name: 'node', types: ['SpinalNode'], description: 'The node to read the attribute model from.', required: true },
@@ -210,6 +215,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_ALL_ATTRIBUTE_MODELS',
+        replay: 'present',
         description: 'Gets all SpinalAttribute models of a node within a specific category. Useful for binding onChange listeners.',
         inputs: [
             { name: 'node', types: ['SpinalNode'], description: 'The node whose attribute models to return.', required: true },

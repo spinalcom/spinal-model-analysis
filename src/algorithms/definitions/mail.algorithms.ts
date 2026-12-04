@@ -63,6 +63,7 @@ const escapeHtml = (text: string): string =>
 export const MAIL_ALGORITHMS: AlgorithmDefinition[] = [
   createAlgorithm({
     name: 'SEND_MAIL',
+    replay: 'external',
     description:
       'Sends an email from the organ\'s mail account — the company no-reply address, configured on the organ, ' +
       'never in the analytic. Wire the recipient(s) first (one address, a list separated by "," or ";", or a ' +

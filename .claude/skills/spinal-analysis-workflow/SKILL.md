@@ -1,6 +1,6 @@
 ---
 name: spinal-analysis-workflow
-description: Design analytics for a SpinalCom BOS (the spinal-model-analysis module) and load them into the analytics builder web app. Use when the user wants to create, change, explain or debug an analytic / analysis workflow ("analyse", "analytique") — for example "flag the rooms that are too hot", "average the temperature of each floor every hour", "create tickets from an Excel file" — or mentions the analysis module's blocks, triggers, work nodes, or the builder's canvas.
+description: Design analytics for a SpinalCom BOS (the spinal-model-analysis module) and load them into the analytics builder web app. Use when the user wants to create, change, explain or debug an analytic / analysis workflow ("analyse", "analytique") — for example "flag the rooms that are too hot", "average the temperature of each floor every hour", "create tickets from an Excel file" — or mentions the analysis module's blocks, triggers, work nodes, the builder's canvas, or replaying an analytic over a past period (« Rejouer », catch-up).
 ---
 
 # Building a SpinalCom analytic
@@ -164,6 +164,28 @@ Either way the config is now a **local draft**: nothing is on the server yet. Th
 « Simuler », on the canvas, **runs the analytic for real** on its work nodes — blocks that write do
 write. Run it, or set the analytic Active, only when the user asks.
 
+## Replaying the past (« Rejouer »)
+
+« Rejouer », next to « Simuler », runs the saved analytic at every time its CRON or interval triggers
+would have fired over a past period, as if it were that time. GET_ENDPOINT_TIMESERIES windows,
+GENERATE_TIMESTAMPS and GET_EXECUTION_REFERENCE_TIME follow that time, and PUSH_ENDPOINT_VALUE dates
+its point at it. « Aperçu » writes nothing and lists the values; « Rattrapage » writes them, and
+running it again over the same period overwrites the same points. Use it to catch up the runs an
+analytic missed (before it was activated, while its organ was down), or to check it on past data
+before activating it.
+
+- **Replayable analytics read the past from history:** GET_ENDPOINT_TIMESERIES and the TIMESERIES_*
+  blocks, ENDPOINT_NODE_CURRENT_VALUE (in a replay it reads the endpoint's history at the run's time),
+  GET_EXECUTION_REFERENCE_TIME. GET_CURRENT_DATE, attributes and files give today's value to every
+  past run. Each block's reference says what it does in a replay.
+- **What never runs in a replay:** blocks that change the present or act outside (SET_*, CREATE_NODE,
+  LINK_NODES, SHARE_VALUE, tickets, SEND_MAIL, PING, any HTTP call but a GET), nor what depends on them.
+- **History has a limit:** a point keeps only its "timeSeries maxDay" days (attribute, category
+  « default »; 2 by default). Older points are not written, and the dialog says so.
+- **COV triggers cannot be replayed:** they fire on changes, not on a schedule.
+- **A catch-up writes to the building.** Start one only when the user asks, and suggest the preview
+  first.
+
 ## Working from the browser only
 
 Without the module's code at hand — for example in the Claude in Chrome side panel, next to the
@@ -183,8 +205,8 @@ builder — the method is the same, with these differences:
 - **The builder's messages** appear at the top right of the page. An older builder uses the browser's
   own dialog instead: the page then stops responding until someone presses OK — ask the user to.
 - **You act with the user's login.** Saving (« Créer l'analyse », « Valider la modification »),
-  « Simuler », deleting an analytic, activating it or assigning it an organ change the BOS: do them
-  only when the user says so.
+  « Simuler », a « Rattrapage » in « Rejouer », deleting an analytic, activating it or assigning it
+  an organ change the BOS: do them only when the user says so. An « Aperçu » writes nothing.
 
 ## Writing to the building
 

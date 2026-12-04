@@ -86,6 +86,8 @@ Inputs, in this order:
 Parameters:
 - `property` (string, required) — The info property key to set (e.g. "name").
 
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
+
 ## SET_NODE_INFO_PARAM
 
 Set Node Info (constant) · French label in the builder: « Définir une info du nœud (constante) »
@@ -100,6 +102,8 @@ Inputs, in this order:
 Parameters:
 - `property` (string, required) — The info property key to set (e.g. "name").
 - `value` (string, required) — The value to set. Numeric strings ("42") and "true"/"false"/"null" are coerced to their real type, so a new numeric property becomes a Val (number). Pass a genuine string via SET_NODE_INFO (dynamic) if you need "42" to stay text.
+
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
 
 ## GET_NODE_CHILDREN
 
@@ -245,6 +249,8 @@ Parameters:
 - `contextName` (string, optional) — Context to register the link in (e.g. "Spatial"), so the child shows in that context's tree in the BOS. Leave empty for a plain link outside any context. The parent must be that context or belong to it. A child that is already linked gets the context added to its existing link.
 - `ifExists` (string, optional, one of "reuse", "error", "allow", default "reuse") — When a child with the same name and type already exists under the relation: "reuse" (default — return it), "error" (fail), or "allow" (create another one anyway).
 
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
+
 ## LINK_NODES
 
 Link Nodes · French label in the builder: « Lier des nœuds »
@@ -262,6 +268,8 @@ Parameters:
 - `relationType` (string, optional, one of "PtrLst", "LstPtr", "Ref") — PtrLst, LstPtr or Ref. Leave empty to use the type the parent already has for this relation (else PtrLst).
 - `contextName` (string, optional) — Context to register the link in (e.g. "Spatial"), so the child shows in that context's tree in the BOS. Leave empty for a plain link outside any context. The parent must be that context or belong to it. A child that is already linked gets the context added to its existing link.
 
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
+
 ## SHARE_VALUE
 
 Share a Value · French label in the builder: « Partager une valeur »
@@ -277,6 +285,8 @@ Inputs, in this order:
 Parameters:
 - `sourceProperty` (string, required) — The value to share, on the source node: "element.currentValue" (an endpoint's value), "attr.<Category>.<Label>" (an attribute) or "info.<key>" (an info property, e.g. "info.name").
 - `targetProperty` (string, optional) — Where the value goes on the target node, in the same form. Leave empty to use the same place as on the source.
+
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
 
 ## CURRENT_NODE
 

@@ -17,6 +17,7 @@ const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-vie
 const core_1 = require("./core");
 const utils_1 = require("../../services/utils");
 const concurrency_1 = require("../../services/concurrency");
+const history_1 = require("./history");
 /** Shared description for the updateDirectModificationDate parameter of the endpoint setters. */
 const UPDATE_DIRECT_MODIFICATION_DATE_DESC = 'If true, also stamps node.info.directModificationDate with the current time after setting ' +
     'the value, so the BOS can detect the direct modification (default: false).';
@@ -474,6 +475,7 @@ exports.NODE_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_NODE_INFO',
+        replay: 'state',
         description: 'Sets a property on a node\'s info to a dynamic value input. Takes 2 inputs: [node, value]. ' +
             'The property key comes from the "property" parameter. Creates the property if it does not ' +
             'exist, otherwise updates it in place (e.g. rename a node by setting "name"). These info ' +
@@ -502,6 +504,7 @@ exports.NODE_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_NODE_INFO_PARAM',
+        replay: 'state',
         description: 'Sets a property on a node\'s info to a static parameter value. Takes 1 input: the node, and ' +
             '"property" + "value" parameters. Creates the property if it does not exist, otherwise updates ' +
             'it in place (e.g. rename a node by setting "name"). These info properties are what FILTER_NODE ' +
@@ -823,15 +826,17 @@ exports.NODE_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'ENDPOINT_NODE_CURRENT_VALUE',
+        replay: 'rewind',
         category: 'ENDPOINT',
-        description: 'For a node representing an endpoint, returns the current value.',
+        description: 'For a node representing an endpoint, returns the current value. When the analysis is ' +
+            'replayed at a past time, returns the value the endpoint had then, from its timeseries.',
         inputs: [
             { name: 'endpoint', types: ['SpinalNode'], description: 'The endpoint node whose current value to read.', required: true },
         ],
         outputType: 'any',
         parameters: [],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _h;
+        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
+            var _h, _j, _k, _l;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
             const nodeElement = yield ((_h = input.element) === null || _h === void 0 ? void 0 : _h.load());
@@ -840,11 +845,30 @@ exports.NODE_ALGORITHMS = [
             const currentValue = nodeElement.currentValue;
             if (currentValue === undefined)
                 throw new Error('Node element has no currentValue');
-            return currentValue.get();
+            const current = currentValue.get();
+            // A replayed run reads the value in force at its time — the last point of the history at or
+            // before it. Without history that far back, the current value is the only one there is.
+            const replay = (_j = context === null || context === void 0 ? void 0 : context.execution) === null || _j === void 0 ? void 0 : _j.replay;
+            if (replay) {
+                const name = input.getName().get();
+                if (typeof current === 'string') {
+                    replay.journal.note(`ENDPOINT_NODE_CURRENT_VALUE: « ${name} » holds text, which a timeseries does not keep — ` +
+                        'replayed runs read its current value.');
+                    return current;
+                }
+                const past = yield (0, history_1.valueAt)(input, (_l = (_k = context === null || context === void 0 ? void 0 : context.execution) === null || _k === void 0 ? void 0 : _k.referenceTime) !== null && _l !== void 0 ? _l : Date.now());
+                // A timeseries keeps a boolean as 1 / 0: give back the endpoint's own type.
+                if (past !== undefined)
+                    return typeof current === 'boolean' ? past !== 0 : past;
+                replay.journal.note(`ENDPOINT_NODE_CURRENT_VALUE: « ${name} » has no history at the time of ` +
+                    'some replayed runs — they read its current value.');
+            }
+            return current;
         })
     }),
     (0, core_1.createAlgorithm)({
         name: 'ENDPOINT_NODE_CURRENT_VALUE_MODEL',
+        replay: 'present',
         category: 'ENDPOINT',
         description: 'For a node representing an endpoint, returns the bindable currentValue MODEL ' +
             '(not the primitive value). Use this to populate an input register that a COV ' +
@@ -855,10 +879,10 @@ exports.NODE_ALGORITHMS = [
         outputType: 'any',
         parameters: [],
         run: (input) => __awaiter(void 0, void 0, void 0, function* () {
-            var _j;
+            var _m;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
-            const nodeElement = yield ((_j = input.element) === null || _j === void 0 ? void 0 : _j.load());
+            const nodeElement = yield ((_m = input.element) === null || _m === void 0 ? void 0 : _m.load());
             if (!nodeElement)
                 throw new Error('Node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -869,6 +893,7 @@ exports.NODE_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_ENDPOINT_VALUE',
+        replay: 'state',
         category: 'ENDPOINT',
         description: 'Sets the current value of an endpoint node. Takes 2 inputs: [endpointNode, value]. ' +
             'Returns the value that was set.',
@@ -881,7 +906,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _k;
+            var _o;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('SET_ENDPOINT_VALUE expects 2 inputs: [endpointNode, value]');
             }
@@ -890,7 +915,7 @@ exports.NODE_ALGORITHMS = [
             if (!isSpinalNode(node)) {
                 throw new Error('SET_ENDPOINT_VALUE: first input must be a SpinalNode');
             }
-            const nodeElement = yield ((_k = node.element) === null || _k === void 0 ? void 0 : _k.load());
+            const nodeElement = yield ((_o = node.element) === null || _o === void 0 ? void 0 : _o.load());
             if (!nodeElement)
                 throw new Error('SET_ENDPOINT_VALUE: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -906,6 +931,7 @@ exports.NODE_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_ENDPOINT_VALUE_PARAM',
+        replay: 'state',
         category: 'ENDPOINT',
         description: 'Sets the current value of an endpoint node to a static parameter value. ' +
             'Takes 1 input: endpointNode, and a "value" parameter. Returns the value that was set.',
@@ -918,7 +944,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _l;
+            var _p;
             if (!isSpinalNode(input)) {
                 throw new Error('SET_ENDPOINT_VALUE_PARAM expects a SpinalNode input');
             }
@@ -926,7 +952,7 @@ exports.NODE_ALGORITHMS = [
             if (value === undefined) {
                 throw new Error('SET_ENDPOINT_VALUE_PARAM requires a "value" parameter');
             }
-            const nodeElement = yield ((_l = input.element) === null || _l === void 0 ? void 0 : _l.load());
+            const nodeElement = yield ((_p = input.element) === null || _p === void 0 ? void 0 : _p.load());
             if (!nodeElement)
                 throw new Error('SET_ENDPOINT_VALUE_PARAM: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -942,6 +968,7 @@ exports.NODE_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'CREATE_NODE',
+        replay: 'state',
         description: 'Creates a node and links it under a parent node — a node that is not linked into the graph is ' +
             'never saved, so creation always attaches it. Give its "name" (or wire a dynamic name, e.g. from ' +
             'FORMAT_STRING), its "type", and the "relationName" from the parent to it. Analytics run again on ' +
@@ -1020,6 +1047,7 @@ exports.NODE_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'LINK_NODES',
+        replay: 'state',
         description: 'Links a child node — or every node of a list — under a parent node through the "relationName" ' +
             'relation (e.g. put the rooms kept by a FILTER into a group). Idempotent: a child already linked ' +
             'under that relation is not linked again, so re-running the analytic never fails or duplicates. Set ' +
@@ -1082,6 +1110,7 @@ exports.NODE_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'SHARE_VALUE',
+        replay: 'state',
         description: 'Makes two nodes hold the SAME value instead of two copies: the target\'s property becomes the ' +
             'source\'s, so a write on either node — by an analytic, the BOS, or a connector — shows on both at ' +
             'once, with nothing to re-run (e.g. a node created under a room sharing the "element.currentValue" ' +

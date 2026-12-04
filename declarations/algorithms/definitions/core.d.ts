@@ -31,6 +31,63 @@ export interface ExecutionMetadata {
      * FOREACH/IF sub-workflows.
      */
     errorPolicy?: 'stop' | 'continue';
+    /**
+     * Set when this execution is one run of a replay: the analysis run again at a past time (its
+     * referenceTime), to catch up runs that did not happen or to preview them. Absent for a live run.
+     */
+    replay?: ReplayExecution;
+}
+/**
+ * What a block does, as far as a replay is concerned — running an analysis again at past times
+ * ("what would it have computed at 10:00, three days ago?"; see AnalysisReplayService).
+ *
+ * - `history`  writes dated history at the run's time (a timeseries point). In a catch-up the point
+ *              lands at the past time; a preview writes nothing and lists the point instead.
+ * - `state`    changes the present: a current value, an attribute, a node or a link, a file. Never
+ *              runs in a replay: 72 past runs would set it 72 times, to values from the past.
+ * - `external` acts outside the graph: a mail, an HTTP call that changes something, a ticket, a
+ *              network check. Never runs in a replay.
+ * - `present`  reads something that keeps no history (an attribute, a file, the clock, an HTTP
+ *              GET): it runs, but every past run gets today's value.
+ * - `rewind`   reads an endpoint's current value; in a replay, the value it had at the run's time,
+ *              from its timeseries.
+ *
+ * A block without one only computes, or already follows the run's reference time.
+ */
+export type ReplayBehaviour = 'history' | 'state' | 'external' | 'present' | 'rewind';
+/** 'preview': nothing is written, the points a catch-up would write are listed. 'write': the catch-up. */
+export type ReplayMode = 'preview' | 'write';
+/** A dated value a history block wrote during a replay — or, in a preview, would have written. */
+export interface ReplayWrite {
+    /** The replayed run's time (epoch ms). */
+    runTime: number;
+    workNode?: string;
+    block?: string;
+    /** The endpoint written to. */
+    target: string;
+    targetId: string;
+    /** The point's date (epoch ms): the run's time, unless the block sets its own. */
+    date: number;
+    value: number | boolean;
+    /** False in a preview, and for a point the endpoint's history would not keep. */
+    written: boolean;
+    /** Why it is not written, when that is not just the preview. */
+    reason?: string;
+}
+/** Collects, across the runs of one replay, what a person should see: the writes and notes. */
+export interface ReplayJournal {
+    write(entry: ReplayWrite): void;
+    note(message: string): void;
+}
+/** Set on the execution metadata of each run of a replay. */
+export interface ReplayExecution {
+    mode: ReplayMode;
+    journal: ReplayJournal;
+    /**
+     * Catch-up only. A point already this close (ms) to the point being written is overwritten
+     * instead of getting a twin: a live run of the same slot stamped it a few ms after the slot.
+     */
+    snapToleranceMs?: number;
 }
 export interface AlgorithmRunContext {
     selfNode?: SpinalNode<any>;
@@ -42,6 +99,8 @@ export interface AlgorithmRunContext {
      * executor; absent when run() is called directly.
      */
     inputCount?: number;
+    /** The block's name in its workflow, for messages. Set by the DAG executor. */
+    blockName?: string;
 }
 export type AlgorithmInputs = IAlgorithmInput[];
 export interface AlgorithmDefinition {
@@ -61,8 +120,18 @@ export interface AlgorithmDefinition {
      * map (by name), de-duplicated. Never shown, never a filter.
      */
     readonly keywords?: readonly string[];
+    /**
+     * How the block behaves when the analysis is replayed at past times (see ReplayBehaviour). A
+     * function when it depends on what the block is given — e.g. an HTTP GET reads, a POST acts;
+     * `input` is absent when a replay is only being planned. Absent: the block only computes.
+     */
+    readonly replay?: ReplayBehaviour | ((params: AlgorithmParams, input?: unknown) => ReplayBehaviour | undefined);
     run: (input: AlgorithmInputValue | AlgorithmInputValue[], params?: AlgorithmParams, context?: AlgorithmRunContext) => AlgorithmRunResult;
 }
+/** The block's replay behaviour for these parameters (and input, when known). */
+export declare const replayBehaviourOf: (algorithm: AlgorithmDefinition, params?: AlgorithmParams, input?: unknown) => ReplayBehaviour | undefined;
+/** A block that changes the present or acts outside never runs in a replay. */
+export declare const isHeldBackInReplay: (behaviour: ReplayBehaviour | undefined) => boolean;
 /**
  * Coerces a value into a number for numeric algorithms.
  * Accepts a real number or a numeric string (spinal attribute values come through

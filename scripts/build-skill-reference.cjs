@@ -44,6 +44,16 @@ const parameterDetail = (parameter) => {
   return `- \`${parameter.name}\` (${facts.join(', ')}) — ${parameter.description}`;
 };
 
+/** What a block does when the analysis is replayed at past times (the builder's « Rejouer »). */
+const REPLAY = {
+  history: 'writes its point at the replayed run\'s time (a preview only lists it).',
+  state: 'not run — it changes the present (a current value, an attribute, the graph or a file).',
+  external: 'not run — it acts outside (mail, HTTP call, ticket, network check).',
+  present: 'runs, but reads today\'s value for every past run — it has no history.',
+  rewind: 'reads the value the endpoint had at the replayed run\'s time, from its timeseries.',
+  depends: 'a GET or HEAD runs (today\'s answer, unless the URL holds the run\'s time); any other method is not run.',
+};
+
 const blockDetail = (block) => [
   `## ${block.name}`,
   '',
@@ -64,6 +74,7 @@ const blockDetail = (block) => [
   '',
   ...(block.parameters.length > 0 ? ['Parameters:', ...block.parameters.map(parameterDetail)] : ['Parameters: none.']),
   '',
+  ...(block.replay ? [`In a replay: ${REPLAY[block.replay]}`, ''] : []),
 ].join('\n');
 
 const index = [

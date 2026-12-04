@@ -1,6 +1,6 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import { IWorkflowDAG } from '../interfaces/IWorkflowBlock';
-import { AlgorithmRegistry, ExecutionMetadata } from '../algorithms/definitions/core';
+import { AlgorithmRegistry, ExecutionMetadata, ReplayBehaviour } from '../algorithms/definitions/core';
 /**
  * Reserved block ID that is always pre-seeded in blockOutputs with the context work node.
  * Blocks that need the work node can reference this in their inputBlockIds.
@@ -29,19 +29,22 @@ export declare function describeValue(value: unknown): string;
  * Carries the current work node, named input registers, and cached block outputs.
  */
 /**
- * A block that did not produce a value during a `continue`-policy execution — either it
- * threw (`reason: 'error'`) or it was skipped because a dependency failed (`reason: 'skipped'`).
+ * A block that did not produce a value — it threw (`reason: 'error'`, collected under the
+ * `continue` policy), it was skipped because a dependency produced nothing (`reason: 'skipped'`),
+ * or a replay held it back because it changes the present or acts outside (`reason: 'replay'`).
  * Collected so the caller can report per-output failures instead of aborting the whole run.
  */
 export interface BlockFailure {
     blockId: string;
     blockName: string;
     algorithmName: string;
-    reason: 'error' | 'skipped';
+    reason: 'error' | 'skipped' | 'replay';
     /** The error message (for `reason: 'error'`). */
     error?: string;
     /** The failed/skipped block id this one depended on (for `reason: 'skipped'`). */
     blockedBy?: string;
+    /** What the block does, that kept it from running in the replay (for `reason: 'replay'`). */
+    replay?: ReplayBehaviour;
 }
 export interface WorkflowExecutionContext {
     /** The current work node being processed */
@@ -100,6 +103,7 @@ export default class WorkflowExecutionService {
      * Useful for workflows that produce a single result (e.g., worknode resolver).
      */
     executeDAGAndGetOutput(dag: IWorkflowDAG, context: WorkflowExecutionContext, outputBlockId: string): Promise<unknown>;
+    /** Runs one block. Returns what it does when a replay held it back (it did not run). */
     private executeBlock;
     /**
      * Handles FETCH_INPUT_REGISTER: reads a named variable from inputRegisters.

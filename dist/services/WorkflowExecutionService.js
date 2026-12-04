@@ -10,6 +10,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.describeValue = exports.foreachItemVirtualId = exports.FOREACH_ITEM_SUFFIX = exports.FOREACH_ITEM_PREFIX = exports.WORK_NODE_RESERVED_ID = void 0;
+const core_1 = require("../algorithms/definitions/core");
 const concurrency_1 = require("./concurrency");
 const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
 /**
@@ -89,7 +90,7 @@ class WorkflowExecutionService {
      * @param context - The execution context (workNode, registers, outputs)
      */
     executeDAG(dag, context) {
-        var _a;
+        var _a, _b;
         return __awaiter(this, void 0, void 0, function* () {
             // Pre-seed the work node so blocks can reference it directly
             context.blockOutputs.set(exports.WORK_NODE_RESERVED_ID, context.workNode);
@@ -97,30 +98,37 @@ class WorkflowExecutionService {
             // 'stop' → fail-fast (abort on first error). 'continue' (default) → fault-isolated:
             // a failed block and its downstream cone are skipped, independent branches keep going.
             const stopOnError = ((_a = context.execution) === null || _a === void 0 ? void 0 : _a.errorPolicy) === 'stop';
-            // Block ids that failed or were skipped in THIS dag — used to skip their dependents.
-            const failedIds = new Set();
+            // Block ids that produced nothing in THIS dag — failed, skipped, or held back by a
+            // replay — used to skip their dependents. Under 'stop' only replay hold-backs land here
+            // (an error throws), so their dependents are skipped under either policy.
+            const unavailableIds = new Set();
             for (const block of sorted) {
-                if (!stopOnError) {
-                    // Skip a block whose input/order dependency (within this dag) already failed:
-                    // its output is missing, so running it would just error on a missing input.
-                    const blockedBy = [...block.inputBlockIds, ...block.orderBlockIds]
-                        .find((depId) => failedIds.has(depId));
-                    if (blockedBy !== undefined) {
-                        failedIds.add(block.id);
-                        this.recordFailure(context, block, { reason: 'skipped', blockedBy });
-                        continue;
-                    }
+                // Skip a block whose input/order dependency (within this dag) produced nothing:
+                // running it would just error on a missing input.
+                const blockedBy = [...block.inputBlockIds, ...block.orderBlockIds]
+                    .find((depId) => unavailableIds.has(depId));
+                if (blockedBy !== undefined) {
+                    unavailableIds.add(block.id);
+                    this.recordFailure(context, block, { reason: 'skipped', blockedBy });
+                    continue;
                 }
                 try {
-                    yield this.executeBlock(block, context);
+                    const heldBack = yield this.executeBlock(block, context);
+                    if (heldBack) {
+                        unavailableIds.add(block.id);
+                        this.recordFailure(context, block, { reason: 'replay', replay: heldBack });
+                    }
                 }
                 catch (error) {
                     if (stopOnError)
                         throw error; // fail-fast (opt-in)
-                    failedIds.add(block.id);
+                    unavailableIds.add(block.id);
                     const message = error instanceof Error ? error.message : String(error);
                     this.recordFailure(context, block, { reason: 'error', error: message });
-                    console.error(`[Execution] ${message} — isolated; independent branches continue.`);
+                    // A replay reports its errors in its result; 72 runs would flood the log.
+                    if (!((_b = context.execution) === null || _b === void 0 ? void 0 : _b.replay)) {
+                        console.error(`[Execution] ${message} — isolated; independent branches continue.`);
+                    }
                 }
             }
         });
@@ -144,6 +152,7 @@ class WorkflowExecutionService {
     // ─────────────────────────────────────────────────────
     //  BLOCK EXECUTION
     // ─────────────────────────────────────────────────────
+    /** Runs one block. Returns what it does when a replay held it back (it did not run). */
     executeBlock(block, context) {
         return __awaiter(this, void 0, void 0, function* () {
             try {
@@ -165,7 +174,7 @@ class WorkflowExecutionService {
                     return;
                 }
                 // ── Normal algorithm execution ──
-                yield this.executeNormalBlock(block, inputs, context);
+                return yield this.executeNormalBlock(block, inputs, context);
             }
             catch (error) {
                 // Already tagged by a nested block (FOREACH/IF sub-workflow) — let it bubble
@@ -305,6 +314,7 @@ class WorkflowExecutionService {
      * Executes a normal (non-special) block by calling its algorithm from the registry.
      */
     executeNormalBlock(block, inputs, context) {
+        var _a;
         return __awaiter(this, void 0, void 0, function* () {
             const algorithm = this.registry.get(block.algorithmName);
             // Build the algorithm input:
@@ -321,11 +331,19 @@ class WorkflowExecutionService {
             else {
                 algInput = inputs;
             }
+            // A replay never runs a block that changes the present or acts outside: decided here,
+            // with the block's actual input (an HTTP command can be wired: a GET reads, a POST acts).
+            if ((_a = context.execution) === null || _a === void 0 ? void 0 : _a.replay) {
+                const behaviour = (0, core_1.replayBehaviourOf)(algorithm, block.parameters, algInput);
+                if ((0, core_1.isHeldBackInReplay)(behaviour))
+                    return behaviour;
+            }
             // Build algorithm run context
             const algContext = {
                 selfNode: context.workNode,
                 execution: context.execution,
                 inputCount: inputs.length,
+                blockName: block.name,
             };
             let output;
             try {
@@ -343,6 +361,7 @@ class WorkflowExecutionService {
             if (block.registerAs) {
                 context.inputRegisters.set(block.registerAs, output);
             }
+            return undefined;
         });
     }
     // ─────────────────────────────────────────────────────

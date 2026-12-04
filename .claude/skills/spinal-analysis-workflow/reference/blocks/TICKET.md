@@ -25,6 +25,8 @@ Parameters:
 - `attributesCategory` (string, optional, default "default") — Attribute category for the extra keys of the ticket input. Default "default": the ticket's own category, where the ticket service keeps its name, priority, description, step, …
 - `ifExists` (string, optional, one of "allow", "reuse", "error", default "allow") — When the node already has a ticket with the same name in this process (in any step, the archive included): "allow" (default — create another one), "reuse" (return it, unchanged) or "error".
 
+In a replay: not run — it acts outside (mail, HTTP call, ticket, network check).
+
 ## GET_TICKETS_FROM_NODE
 
 Get Node Tickets · French label in the builder: « Tickets d'un nœud »
@@ -37,6 +39,8 @@ Inputs, in this order:
 1. `node` (SpinalNode) — The node whose attached tickets to list.
 
 Parameters: none.
+
+In a replay: runs, but reads today's value for every past run — it has no history.
 
 ## MOVE_TICKET_TO_NEXT_STEP
 
@@ -51,3 +55,5 @@ Inputs, in this order:
 
 Parameters:
 - `contextName` (string, required) — Name of the ticket context (a.k.a. workflow) the ticket belongs to.
+
+In a replay: not run — it acts outside (mail, HTTP call, ticket, network check).

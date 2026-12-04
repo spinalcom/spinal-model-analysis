@@ -53,6 +53,7 @@ exports.REGISTER_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_CURRENT_DATE',
+        replay: 'present',
         description: 'Returns the current date and time (epoch ms).',
         inputs: [],
         outputType: 'number',

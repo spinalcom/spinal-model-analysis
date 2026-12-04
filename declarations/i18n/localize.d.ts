@@ -1,4 +1,4 @@
-import { AlgorithmDefinition } from '../algorithms/definitions/core';
+import { AlgorithmDefinition, ReplayBehaviour } from '../algorithms/definitions/core';
 /** Locales for which the module can serve translated algorithm metadata. */
 export type Locale = 'en' | 'fr';
 export declare const SUPPORTED_LOCALES: readonly Locale[];
@@ -29,6 +29,12 @@ export interface LocalizedAlgorithm {
     parameters: Array<Record<string, unknown>>;
     /** Search keywords (not localized, never shown): synonyms a user may type to find the block. */
     keywords: readonly string[];
+    /**
+     * How the block behaves when the analysis is replayed at past times (see ReplayBehaviour);
+     * "depends" when its parameters or input decide (an HTTP GET reads, a POST acts). Absent: it
+     * only computes, or follows the run's time.
+     */
+    replay?: ReplayBehaviour | 'depends';
 }
 /** Translation of a catalog category, keyed by its id. */
 export type CategoryTranslations = Record<string, {

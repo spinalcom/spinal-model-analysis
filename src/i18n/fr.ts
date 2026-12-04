@@ -269,7 +269,9 @@ export const FR: LocaleTranslations = {
   },
   ENDPOINT_NODE_CURRENT_VALUE: {
     label: 'Valeur courante d\'un endpoint',
-    description: 'Pour un nœud représentant un endpoint, renvoie la valeur courante.',
+    description:
+      'Pour un nœud représentant un endpoint, renvoie la valeur courante. Quand l\'analyse est ' +
+      'rejouée à une heure passée, renvoie la valeur qu\'avait l\'endpoint à cette heure-là, tirée de son historique.',
     inputs: { endpoint: 'Le nœud endpoint dont on lit la valeur courante.' },
   },
   ENDPOINT_NODE_CURRENT_VALUE_MODEL: {

@@ -14,8 +14,8 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.NETWORK_ALGORITHMS = exports.MAIL_ALGORITHMS = exports.EXCEL_ALGORITHMS = exports.TICKET_ALGORITHMS = exports.HTTP_ALGORITHMS = exports.TIMESERIES_ALGORITHMS = exports.STRING_ALGORITHMS = exports.OBJECT_ALGORITHMS = exports.CONVERSION_ALGORITHMS = exports.BOOLEAN_ALGORITHMS = exports.LIST_ALGORITHMS = exports.REGISTER_ALGORITHMS = exports.FLOW_CONTROL_ALGORITHMS = exports.NODE_ATTRIBUTES_ALGORITHMS = exports.NODE_ALGORITHMS = exports.NUMBER_ALGORITHMS = exports.ALGORITHMS = exports.ALGORITHM_REGISTRY = exports.ALGORITHM_DEFINITIONS = exports.TRIGGER_TYPE = exports.isAnalyticAssigned = exports.removeAssignedAnalytic = exports.addAssignedAnalytic = exports.setAssignmentAnalytics = exports.setAssignmentEnabled = exports.readAssignment = exports.listAssignmentOrganNames = exports.loadAssignmentFile = exports.loadOrCreateAssignmentFile = exports.ANALYSIS_ASSIGNMENT_DIR = exports.AnalysisAssignmentModel = exports.serializeExecutionResult = exports.serializeExecutionValue = exports.foreachItemVirtualId = exports.FOREACH_ITEM_SUFFIX = exports.FOREACH_ITEM_PREFIX = exports.WORK_NODE_RESERVED_ID = exports.AnalysisTriggerService = exports.AnalysisFactoryService = exports.AnalysisExecutionService = exports.WorkflowExecutionService = exports.WorkflowBlockManagerService = exports.AnalyticNodeManagerService = exports.VERSION = exports.spinalAnalysisTriggerService = exports.spinalAnalysisFactoryService = exports.spinalAnalysisExecutionService = exports.spinalWorkflowExecutionService = exports.spinalWorkflowBlockManagerService = exports.spinalAnalyticNodeManagerService = void 0;
-exports.SUPPORTED_LOCALES = exports.getLocaleTranslations = exports.localizeAlgorithm = exports.setMailSender = exports.docServiceSupportsFileApi = exports.getAlgorithmCategory = exports.getAlgorithmCatalog = exports.ALGORITHM_CATEGORIES = exports.ALGORITHM_KEYWORDS = exports.AlgorithmRegistry = exports.createAlgorithm = void 0;
+exports.TIMESERIES_ALGORITHMS = exports.STRING_ALGORITHMS = exports.OBJECT_ALGORITHMS = exports.CONVERSION_ALGORITHMS = exports.BOOLEAN_ALGORITHMS = exports.LIST_ALGORITHMS = exports.REGISTER_ALGORITHMS = exports.FLOW_CONTROL_ALGORITHMS = exports.NODE_ATTRIBUTES_ALGORITHMS = exports.NODE_ALGORITHMS = exports.NUMBER_ALGORITHMS = exports.ALGORITHMS = exports.ALGORITHM_REGISTRY = exports.ALGORITHM_DEFINITIONS = exports.TRIGGER_TYPE = exports.isAnalyticAssigned = exports.removeAssignedAnalytic = exports.addAssignedAnalytic = exports.setAssignmentAnalytics = exports.setAssignmentEnabled = exports.readAssignment = exports.listAssignmentOrganNames = exports.loadAssignmentFile = exports.loadOrCreateAssignmentFile = exports.ANALYSIS_ASSIGNMENT_DIR = exports.AnalysisAssignmentModel = exports.serializeExecutionResult = exports.serializeExecutionValue = exports.foreachItemVirtualId = exports.FOREACH_ITEM_SUFFIX = exports.FOREACH_ITEM_PREFIX = exports.WORK_NODE_RESERVED_ID = exports.cronTimesBetween = exports.cronScheduledTime = exports.DEFAULT_MAX_REPLAY_RUNS = exports.AnalysisReplayService = exports.AnalysisTriggerService = exports.AnalysisFactoryService = exports.AnalysisExecutionService = exports.WorkflowExecutionService = exports.WorkflowBlockManagerService = exports.AnalyticNodeManagerService = exports.VERSION = exports.spinalAnalysisReplayService = exports.spinalAnalysisTriggerService = exports.spinalAnalysisFactoryService = exports.spinalAnalysisExecutionService = exports.spinalWorkflowExecutionService = exports.spinalWorkflowBlockManagerService = exports.spinalAnalyticNodeManagerService = void 0;
+exports.SUPPORTED_LOCALES = exports.getLocaleTranslations = exports.localizeAlgorithm = exports.setMailSender = exports.docServiceSupportsFileApi = exports.getAlgorithmCategory = exports.getAlgorithmCatalog = exports.ALGORITHM_CATEGORIES = exports.ALGORITHM_KEYWORDS = exports.AlgorithmRegistry = exports.isHeldBackInReplay = exports.replayBehaviourOf = exports.createAlgorithm = exports.NETWORK_ALGORITHMS = exports.MAIL_ALGORITHMS = exports.EXCEL_ALGORITHMS = exports.TICKET_ALGORITHMS = exports.HTTP_ALGORITHMS = void 0;
 const version_1 = require("./version");
 Object.defineProperty(exports, "VERSION", { enumerable: true, get: function () { return version_1.VERSION; } });
 const AnalyticNodeManagerService_1 = require("./services/AnalyticNodeManagerService");
@@ -30,6 +30,8 @@ const AnalysisFactoryService_1 = require("./services/AnalysisFactoryService");
 exports.AnalysisFactoryService = AnalysisFactoryService_1.default;
 const AnalysisTriggerService_1 = require("./services/AnalysisTriggerService");
 exports.AnalysisTriggerService = AnalysisTriggerService_1.default;
+const AnalysisReplayService_1 = require("./services/AnalysisReplayService");
+exports.AnalysisReplayService = AnalysisReplayService_1.default;
 const algorithms_1 = require("./algorithms/algorithms");
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService_1.default();
 exports.spinalAnalyticNodeManagerService = spinalAnalyticNodeManagerService;
@@ -43,6 +45,14 @@ const spinalAnalysisFactoryService = new AnalysisFactoryService_1.default(spinal
 exports.spinalAnalysisFactoryService = spinalAnalysisFactoryService;
 const spinalAnalysisTriggerService = new AnalysisTriggerService_1.default(spinalAnalyticNodeManagerService, algorithms_1.ALGORITHM_REGISTRY);
 exports.spinalAnalysisTriggerService = spinalAnalysisTriggerService;
+/** Replays an analysis at past times — a preview, or a catch-up that writes the history. */
+const spinalAnalysisReplayService = new AnalysisReplayService_1.default(spinalAnalyticNodeManagerService, algorithms_1.ALGORITHM_REGISTRY);
+exports.spinalAnalysisReplayService = spinalAnalysisReplayService;
+var AnalysisReplayService_2 = require("./services/AnalysisReplayService");
+Object.defineProperty(exports, "DEFAULT_MAX_REPLAY_RUNS", { enumerable: true, get: function () { return AnalysisReplayService_2.DEFAULT_MAX_REPLAY_RUNS; } });
+var cronSchedule_1 = require("./services/cronSchedule");
+Object.defineProperty(exports, "cronScheduledTime", { enumerable: true, get: function () { return cronSchedule_1.cronScheduledTime; } });
+Object.defineProperty(exports, "cronTimesBetween", { enumerable: true, get: function () { return cronSchedule_1.cronTimesBetween; } });
 // Execution context & result types
 var WorkflowExecutionService_2 = require("./services/WorkflowExecutionService");
 Object.defineProperty(exports, "WORK_NODE_RESERVED_ID", { enumerable: true, get: function () { return WorkflowExecutionService_2.WORK_NODE_RESERVED_ID; } });
@@ -106,6 +116,8 @@ Object.defineProperty(exports, "MAIL_ALGORITHMS", { enumerable: true, get: funct
 Object.defineProperty(exports, "NETWORK_ALGORITHMS", { enumerable: true, get: function () { return algorithms_2.NETWORK_ALGORITHMS; } });
 var core_1 = require("./algorithms/definitions/core");
 Object.defineProperty(exports, "createAlgorithm", { enumerable: true, get: function () { return core_1.createAlgorithm; } });
+Object.defineProperty(exports, "replayBehaviourOf", { enumerable: true, get: function () { return core_1.replayBehaviourOf; } });
+Object.defineProperty(exports, "isHeldBackInReplay", { enumerable: true, get: function () { return core_1.isHeldBackInReplay; } });
 Object.defineProperty(exports, "AlgorithmRegistry", { enumerable: true, get: function () { return core_1.AlgorithmRegistry; } });
 var keywords_1 = require("./algorithms/definitions/keywords");
 Object.defineProperty(exports, "ALGORITHM_KEYWORDS", { enumerable: true, get: function () { return keywords_1.ALGORITHM_KEYWORDS; } });

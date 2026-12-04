@@ -9,8 +9,14 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = void 0;
+exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = exports.isHeldBackInReplay = exports.replayBehaviourOf = void 0;
 const keywords_1 = require("./keywords");
+/** The block's replay behaviour for these parameters (and input, when known). */
+const replayBehaviourOf = (algorithm, params = {}, input) => typeof algorithm.replay === 'function' ? algorithm.replay(params, input) : algorithm.replay;
+exports.replayBehaviourOf = replayBehaviourOf;
+/** A block that changes the present or acts outside never runs in a replay. */
+const isHeldBackInReplay = (behaviour) => behaviour === 'state' || behaviour === 'external';
+exports.isHeldBackInReplay = isHeldBackInReplay;
 /**
  * Coerces a value into a number for numeric algorithms.
  * Accepts a real number or a numeric string (spinal attribute values come through

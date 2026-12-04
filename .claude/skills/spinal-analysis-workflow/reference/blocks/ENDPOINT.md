@@ -9,12 +9,14 @@ Endpoint Current Value · French label in the builder: « Valeur courante d'un e
 
 `ENDPOINT_NODE_CURRENT_VALUE(endpoint: SpinalNode) → any`
 
-For a node representing an endpoint, returns the current value.
+For a node representing an endpoint, returns the current value. When the analysis is replayed at a past time, returns the value the endpoint had then, from its timeseries.
 
 Inputs, in this order:
 1. `endpoint` (SpinalNode) — The endpoint node whose current value to read.
 
 Parameters: none.
+
+In a replay: reads the value the endpoint had at the replayed run's time, from its timeseries.
 
 ## ENDPOINT_NODE_CURRENT_VALUE_MODEL
 
@@ -28,6 +30,8 @@ Inputs, in this order:
 1. `endpoint` (SpinalNode) — The endpoint node whose current value model to return.
 
 Parameters: none.
+
+In a replay: runs, but reads today's value for every past run — it has no history.
 
 ## SET_ENDPOINT_VALUE
 
@@ -44,6 +48,8 @@ Inputs, in this order:
 Parameters:
 - `updateDirectModificationDate` (boolean, optional, default false) — If true, also stamps node.info.directModificationDate with the current time after setting the value, so the BOS can detect the direct modification (default: false).
 
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
+
 ## SET_ENDPOINT_VALUE_PARAM
 
 Set Endpoint Value (constant) · French label in the builder: « Définir la valeur d'un endpoint (constante) »
@@ -58,6 +64,8 @@ Inputs, in this order:
 Parameters:
 - `value` (string, required) — The value to set (string, number, or boolean)
 - `updateDirectModificationDate` (boolean, optional, default false) — If true, also stamps node.info.directModificationDate with the current time after setting the value, so the BOS can detect the direct modification (default: false).
+
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
 
 ## PUSH_ENDPOINT_VALUE
 
@@ -74,3 +82,5 @@ Inputs, in this order:
 Parameters:
 - `date` (string, optional) — Timestamp for the timeseries point, epoch ms or a parseable date string. Defaults to the execution reference time (or now if unavailable).
 - `updateDirectModificationDate` (boolean, optional, default false) — If true, also stamps node.info.directModificationDate with the current time after recording the value, so the BOS can detect the direct modification (default: false).
+
+In a replay: writes its point at the replayed run's time (a preview only lists it).

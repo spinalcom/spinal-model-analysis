@@ -49,6 +49,7 @@ export const REGISTER_ALGORITHMS: AlgorithmDefinition[] = [
 
     createAlgorithm({
         name: 'GET_CURRENT_DATE',
+        replay: 'present',
         description:
             'Returns the current date and time (epoch ms).',
         inputs: [],

@@ -16,6 +16,7 @@ const spinal_model_timeseries_1 = require("spinal-model-timeseries");
 const core_1 = require("./core");
 const SingletonTimeSeries_1 = require("../../services/SingletonTimeSeries");
 const utils_1 = require("../../services/utils");
+const history_1 = require("./history");
 const isSpinalNode = (value) => {
     return (Boolean(value) &&
         typeof value === 'object' &&
@@ -298,7 +299,7 @@ exports.TIMESERIES_ALGORITHMS = [
             },
         ],
         run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _g, _h, _j;
+            var _g, _h, _j, _k, _l, _m;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
             // Resolve the timeseries directly from the node via its relation. This avoids
@@ -320,6 +321,13 @@ exports.TIMESERIES_ALGORITHMS = [
             else {
                 const windowMs = resolveWindowMs(params);
                 start = windowMs !== undefined ? end - windowMs : 0;
+            }
+            // In a replay, a run further back than the history reaches reads part of its window, or nothing.
+            const replay = (_k = context === null || context === void 0 ? void 0 : context.execution) === null || _k === void 0 ? void 0 : _k.replay;
+            const historyDays = (_m = (_l = timeseries.maxDay) === null || _l === void 0 ? void 0 : _l.get) === null || _m === void 0 ? void 0 : _m.call(_l);
+            if (replay && typeof historyDays === 'number' && historyDays > 0 && start > 0 && !(0, history_1.historyKeeps)(historyDays, start)) {
+                replay.journal.note(`GET_ENDPOINT_TIMESERIES: « ${input.getName().get()} » keeps ${historyDays} day(s) of history — ` +
+                    'runs that read further back got part of their window, or nothing.');
             }
             const includeValueAtBegin = (params === null || params === void 0 ? void 0 : params.includeValueAtBegin) === true || (params === null || params === void 0 ? void 0 : params.includeValueAtBegin) === 'true';
             const extendToEnd = (params === null || params === void 0 ? void 0 : params.extendToEnd) === true || (params === null || params === void 0 ? void 0 : params.extendToEnd) === 'true';
@@ -411,7 +419,7 @@ exports.TIMESERIES_ALGORITHMS = [
             { name: 'cleanEdges', type: 'boolean', description: 'Whether to also clean the first and last points (default true). At an edge there is no "recovery" reading to confirm a spike, so the preceding/following trend is extrapolated instead. Set false to leave the latest (and earliest) point untouched — useful when the last sample is the current, not-yet-confirmed value and you would rather wait for the next reading to decide.', default: true, required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _k;
+            var _o;
             const raw = asSeries(input, 'TIMESERIES_DESPIKE');
             if (raw.length < 3)
                 return [...raw];
@@ -434,7 +442,7 @@ exports.TIMESERIES_ALGORITHMS = [
                 const median = steps.length % 2 ? steps[mid] : (steps[mid - 1] + steps[mid]) / 2;
                 threshold = factor * median;
             }
-            const action = String((_k = params === null || params === void 0 ? void 0 : params.action) !== null && _k !== void 0 ? _k : 'drop').trim().toLowerCase() === 'interpolate' ? 'interpolate' : 'drop';
+            const action = String((_o = params === null || params === void 0 ? void 0 : params.action) !== null && _o !== void 0 ? _o : 'drop').trim().toLowerCase() === 'interpolate' ? 'interpolate' : 'drop';
             const cleanEdges = (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.cleanEdges, true);
             // Expected value from the local trend, and how consistent the series is across the point
             // (the "recovery" test). Interior points interpolate their neighbours; endpoints linearly
@@ -587,6 +595,7 @@ exports.TIMESERIES_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'PUSH_ENDPOINT_VALUE',
+        replay: 'history',
         category: 'ENDPOINT',
         description: 'Records a value on an endpoint: updates the node element\'s currentValue (like ' +
             'SET_ENDPOINT_VALUE) AND appends a point to the endpoint\'s timeseries (creating ' +
@@ -616,7 +625,7 @@ exports.TIMESERIES_ALGORITHMS = [
             },
         ],
         run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _l, _m, _o;
+            var _p, _q, _r, _s, _t, _u;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('PUSH_ENDPOINT_VALUE expects 2 inputs: [endpointNode, value]');
             }
@@ -638,12 +647,28 @@ exports.TIMESERIES_ALGORITHMS = [
                 value = n;
             }
             // ── 1. Update the node's current value (same as SET_ENDPOINT_VALUE) ──
-            const nodeElement = yield ((_l = node.element) === null || _l === void 0 ? void 0 : _l.load());
+            const nodeElement = yield ((_p = node.element) === null || _p === void 0 ? void 0 : _p.load());
             if (!nodeElement)
                 throw new Error('PUSH_ENDPOINT_VALUE: node has no element to load');
             const currentValue = nodeElement.currentValue;
             if (currentValue === undefined) {
                 throw new Error('PUSH_ENDPOINT_VALUE: node element has no currentValue');
+            }
+            // ── In a replay: the point lands at the run's past time (a preview only lists it), and the
+            //    current value moves only when that point is the newest of the history. ──
+            const replay = (_q = context === null || context === void 0 ? void 0 : context.execution) === null || _q === void 0 ? void 0 : _q.replay;
+            if (replay) {
+                const date = (params === null || params === void 0 ? void 0 : params.date) !== undefined
+                    ? parseTime(params.date, 'date')
+                    : (_s = (_r = context === null || context === void 0 ? void 0 : context.execution) === null || _r === void 0 ? void 0 : _r.referenceTime) !== null && _s !== void 0 ? _s : Date.now();
+                const { latest, series } = yield (0, history_1.writePointsInReplay)(node, [{ date, value }], replay, context);
+                if (latest && series && !(yield (0, history_1.hasPointAfter)(series, latest.date))) {
+                    currentValue.set(value);
+                    if ((0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateDirectModificationDate, false)) {
+                        (0, utils_1.touchDirectModificationDate)(node);
+                    }
+                }
+                return value;
             }
             currentValue.set(value);
             if ((0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateDirectModificationDate, false)) {
@@ -657,7 +682,7 @@ exports.TIMESERIES_ALGORITHMS = [
             const nodeId = node.getId().get();
             const date = (params === null || params === void 0 ? void 0 : params.date) !== undefined
                 ? parseTime(params.date, 'date')
-                : (_o = (_m = context === null || context === void 0 ? void 0 : context.execution) === null || _m === void 0 ? void 0 : _m.referenceTime) !== null && _o !== void 0 ? _o : Date.now();
+                : (_u = (_t = context === null || context === void 0 ? void 0 : context.execution) === null || _t === void 0 ? void 0 : _t.referenceTime) !== null && _u !== void 0 ? _u : Date.now();
             const service = SingletonTimeSeries_1.SingletonServiceTimeseries.getInstance();
             const ok = yield service.insertFromEndpoint(nodeId, value, date);
             if (!ok) {
@@ -668,6 +693,7 @@ exports.TIMESERIES_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'INSERT_TIMESERIES',
+        replay: 'history',
         description: 'Bulk-inserts a timeseries ({ date, value }[]) into an endpoint\'s timeseries, each point ' +
             'at its own timestamp (creating the timeseries if missing) — e.g. to backfill history ' +
             'imported from Excel via COLUMNS_TO_TIMESERIES. Takes 2 inputs: [endpointNode, series]. ' +
@@ -697,8 +723,8 @@ exports.TIMESERIES_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _p, _q;
+        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
+            var _v, _w, _x, _y, _z, _0;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('INSERT_TIMESERIES expects 2 inputs: [endpointNode, series]');
             }
@@ -709,6 +735,22 @@ exports.TIMESERIES_ALGORITHMS = [
             const series = asSeries(input[1], 'INSERT_TIMESERIES');
             if (series.length === 0)
                 return 0;
+            // ── In a replay: the same points (a preview only lists them); the current value moves only
+            //    to a point that is the newest of the history. ──
+            const replay = (_v = context === null || context === void 0 ? void 0 : context.execution) === null || _v === void 0 ? void 0 : _v.replay;
+            if (replay) {
+                const { written, latest, series: history } = yield (0, history_1.writePointsInReplay)(node, series, replay, context);
+                if (latest && history &&
+                    (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateCurrentValue, false) &&
+                    !(yield (0, history_1.hasPointAfter)(history, latest.date))) {
+                    const nodeElement = yield ((_w = node.element) === null || _w === void 0 ? void 0 : _w.load());
+                    (_y = (_x = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _x === void 0 ? void 0 : _x.set) === null || _y === void 0 ? void 0 : _y.call(_x, latest.value);
+                }
+                if (written > 0 && (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateDirectModificationDate, false)) {
+                    (0, utils_1.touchDirectModificationDate)(node);
+                }
+                return written;
+            }
             // The timeseries service resolves the endpoint by id through SpinalGraphService, so
             // register the node first (idempotent) — work nodes from raw traversal may not be in
             // the registry, which would otherwise make the insert silently fail.
@@ -725,8 +767,8 @@ exports.TIMESERIES_ALGORITHMS = [
             // backfilling historical data shouldn't move "current".
             if ((0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateCurrentValue, false)) {
                 const latest = series.reduce((a, b) => (b.date > a.date ? b : a), series[0]);
-                const nodeElement = yield ((_p = node.element) === null || _p === void 0 ? void 0 : _p.load());
-                if ((_q = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _q === void 0 ? void 0 : _q.set) {
+                const nodeElement = yield ((_z = node.element) === null || _z === void 0 ? void 0 : _z.load());
+                if ((_0 = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _0 === void 0 ? void 0 : _0.set) {
                     nodeElement.currentValue.set(latest.value);
                 }
             }

@@ -219,6 +219,18 @@ const DEFAULT_TIMEOUT_MS = 30000;
 export const HTTP_ALGORITHMS: AlgorithmDefinition[] = [
   createAlgorithm({
     name: 'CURL_REQUEST',
+    // A GET or HEAD only reads — today's answer, unless the URL carries the run's time. Any other
+    // method may change something outside, so a replay does not send it.
+    replay: (params, input) => {
+      const curl = typeof input === 'string' && input.trim() !== '' ? input : params?.curl;
+      if (typeof curl !== 'string' || curl.trim() === '') return 'external';
+      try {
+        const { method } = parseCurl(curl);
+        return method === 'GET' || method === 'HEAD' ? 'present' : 'external';
+      } catch {
+        return 'external';
+      }
+    },
     description:
       'Parses a curl command and performs the HTTP request, returning the response body as a ' +
       'string (JSON responses are stringified so they can be fed to GET_PROPERTY / PARSE_NUMBER). ' +

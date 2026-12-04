@@ -1,4 +1,4 @@
-import { AlgorithmDefinition } from '../algorithms/definitions/core';
+import { AlgorithmDefinition, ReplayBehaviour } from '../algorithms/definitions/core';
 import { EN } from './en';
 import { FR, FR_CATEGORIES } from './fr';
 
@@ -35,6 +35,12 @@ export interface LocalizedAlgorithm {
   parameters: Array<Record<string, unknown>>;
   /** Search keywords (not localized, never shown): synonyms a user may type to find the block. */
   keywords: readonly string[];
+  /**
+   * How the block behaves when the analysis is replayed at past times (see ReplayBehaviour);
+   * "depends" when its parameters or input decide (an HTTP GET reads, a POST acts). Absent: it
+   * only computes, or follows the run's time.
+   */
+  replay?: ReplayBehaviour | 'depends';
 }
 
 /** Translation of a catalog category, keyed by its id. */
@@ -79,5 +85,6 @@ export function localizeAlgorithm(def: AlgorithmDefinition, locale = 'en'): Loca
     outputType: def.outputType,
     parameters: def.parameters.map((p) => ({ ...p, description: t?.parameters?.[p.name] ?? p.description })),
     keywords: def.keywords ?? [],
+    ...(def.replay ? { replay: typeof def.replay === 'function' ? 'depends' : def.replay } : {}),
   };
 }

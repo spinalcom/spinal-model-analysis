@@ -49,6 +49,8 @@ class AnalysisExecutionService {
                 trigger: metadata === null || metadata === void 0 ? void 0 : metadata.trigger,
                 // How block failures propagate within each work node's workflow (default 'continue').
                 errorPolicy: yield this.nodeManager.getErrorPolicy(analysisNode),
+                // Set when this is one run of a replay (AnalysisReplayService).
+                replay: metadata === null || metadata === void 0 ? void 0 : metadata.replay,
             };
             (0, utils_1.logMessage)(`[AnalysisExecution] Starting analysis: ${analysisName} (errorPolicy: ${execution.errorPolicy})`);
             // ── Step 1: Resolve the anchor target node ──
@@ -95,6 +97,7 @@ class AnalysisExecutionService {
                 trigger: metadata === null || metadata === void 0 ? void 0 : metadata.trigger,
                 // Same failure semantics as a full run — a COV-triggered run must honor 'stop' too.
                 errorPolicy: yield this.nodeManager.getErrorPolicy(analysisNode),
+                replay: metadata === null || metadata === void 0 ? void 0 : metadata.replay,
             };
             (0, utils_1.logMessage)(`[AnalysisExecution] Starting single-work-node analysis: ${analysisName} ` +
                 `on "${workNode.getName().get()}"`);
@@ -129,9 +132,13 @@ class AnalysisExecutionService {
                 const executionOutputs = yield this.executeExecutionWorkflow(analysisNode, workNode, inputRegisters, execution, failures);
                 const errored = failures.filter((f) => f.reason === 'error');
                 if (failures.length > 0) {
-                    console.warn(`[AnalysisExecution] Work node "${workNodeName}": ${errored.length} block error(s), ` +
-                        `${failures.length - errored.length} skipped (errorPolicy=continue). ` +
-                        `Errors: ${errored.map((f) => `${f.blockName} [${f.algorithmName}]: ${f.error}`).join(' | ')}`);
+                    // A replay reports failures in its own result: a line per run and work node
+                    // would flood the log.
+                    if (!execution.replay) {
+                        console.warn(`[AnalysisExecution] Work node "${workNodeName}": ${errored.length} block error(s), ` +
+                            `${failures.length - errored.length} skipped (errorPolicy=continue). ` +
+                            `Errors: ${errored.map((f) => `${f.blockName} [${f.algorithmName}]: ${f.error}`).join(' | ')}`);
+                    }
                 }
                 else {
                     (0, utils_1.logMessage)(`[AnalysisExecution] Execution workflow complete for: ${workNodeName}`);
@@ -149,7 +156,9 @@ class AnalysisExecutionService {
             }
             catch (error) {
                 const errorMessage = error instanceof Error ? error.message : String(error);
-                console.error(`[AnalysisExecution] Error on work node "${workNodeName}": ${errorMessage}`);
+                if (!execution.replay) {
+                    console.error(`[AnalysisExecution] Error on work node "${workNodeName}": ${errorMessage}`);
+                }
                 return {
                     workNodeId: workNode.getId().get(),
                     workNodeName,

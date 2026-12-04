@@ -480,6 +480,7 @@ function selectColumns(
 export const EXCEL_ALGORITHMS: AlgorithmDefinition[] = [
   createAlgorithm({
     name: 'LOAD_EXCEL',
+    replay: 'present',
     description:
       'Loads an .xlsx document stored on a node and returns an Excel workbook handle. From it ' +
       'you can READ (GET_EXCEL_CELL / GET_EXCEL_COLUMN / GET_EXCEL_RANGE / GET_EXCEL_ROWS / GET_EXCEL_SHEETS) ' +
@@ -879,6 +880,7 @@ export const EXCEL_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'SAVE_EXCEL_TO_NODE',
+    replay: 'state',
     description:
       'Renders the filled workbook and saves it as a document on a node (via the documentation ' +
       'service). Takes 2 inputs: [workbook, targetNode] and a "filename" parameter. "ifExists" ' +

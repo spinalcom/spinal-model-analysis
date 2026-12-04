@@ -6,6 +6,7 @@ import WorkflowExecutionService from './services/WorkflowExecutionService';
 import AnalysisExecutionService from './services/AnalysisExecutionService';
 import AnalysisFactoryService from './services/AnalysisFactoryService';
 import AnalysisTriggerService from './services/AnalysisTriggerService';
+import AnalysisReplayService from './services/AnalysisReplayService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
@@ -23,6 +24,11 @@ const spinalAnalysisTriggerService = new AnalysisTriggerService(
   spinalAnalyticNodeManagerService,
   ALGORITHM_REGISTRY
 );
+/** Replays an analysis at past times — a preview, or a catch-up that writes the history. */
+const spinalAnalysisReplayService = new AnalysisReplayService(
+  spinalAnalyticNodeManagerService,
+  ALGORITHM_REGISTRY
+);
 
 export {
   spinalAnalyticNodeManagerService,
@@ -31,6 +37,7 @@ export {
   spinalAnalysisExecutionService,
   spinalAnalysisFactoryService,
   spinalAnalysisTriggerService,
+  spinalAnalysisReplayService,
   VERSION
 };
 
@@ -42,7 +49,22 @@ export {
   AnalysisExecutionService,
   AnalysisFactoryService,
   AnalysisTriggerService,
+  AnalysisReplayService,
 };
+
+export { DEFAULT_MAX_REPLAY_RUNS } from './services/AnalysisReplayService';
+export { cronScheduledTime, cronTimesBetween } from './services/cronSchedule';
+export type {
+  ReplayRequest,
+  ReplayOptions,
+  ReplayRun,
+  ReplayPlan,
+  ReplayBlockNote,
+  ReplayRunSummary,
+  ReplayResult,
+  ReplayJobStatus,
+  ReplayJobView,
+} from './services/AnalysisReplayService';
 
 // Execution context & result types
 export {
@@ -53,6 +75,7 @@ export {
 } from './services/WorkflowExecutionService';
 export type {
   WorkflowExecutionContext,
+  BlockFailure,
 } from './services/WorkflowExecutionService';
 export type {
   AnalysisExecutionResult,
@@ -160,7 +183,14 @@ export {
   ExecutionMetadata,
   ExecutionTriggerContext,
   PrimitiveValue,
+  ReplayBehaviour,
+  ReplayMode,
+  ReplayWrite,
+  ReplayJournal,
+  ReplayExecution,
   createAlgorithm,
+  replayBehaviourOf,
+  isHeldBackInReplay,
   AlgorithmRegistry,
 } from './algorithms/definitions/core';
 
