@@ -55,7 +55,18 @@ export interface ExecutionMetadata {
    * referenceTime), to catch up runs that did not happen or to preview them. Absent for a live run.
    */
   replay?: ReplayExecution;
+  /**
+   * Keep what the blocks inside FOREACH / FILTER / IF sub-workflows gave at each of their runs
+   * (WorkNodeExecutionResult.subWorkflows), for a report such as the builder's « Simuler ». Off
+   * by default: a scheduled run reports to no one, and the outputs would stay in memory to the
+   * end of the run. `maxRuns`: the runs kept per FOREACH / FILTER — the first ones, plus as
+   * many again among those where a block failed (default DEFAULT_TRACE_MAX_RUNS).
+   */
+  trace?: boolean | { maxRuns?: number };
 }
+
+/** Runs of a FOREACH / FILTER kept in a trace (see ExecutionMetadata.trace), when not given. */
+export const DEFAULT_TRACE_MAX_RUNS = 50;
 
 /**
  * What a block does, as far as a replay is concerned — running an analysis again at past times

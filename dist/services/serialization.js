@@ -111,13 +111,17 @@ function serializeRecord(record) {
     }
     return out;
 }
+/** A FOREACH / FILTER / IF trace, its elements and its blocks' outputs made JSON-safe, nested ones too. */
+function serializeTrace(trace) {
+    return Object.assign(Object.assign({}, trace), { runs: trace.runs.map((run) => (Object.assign(Object.assign(Object.assign(Object.assign({}, run), (run.item !== undefined ? { item: serializeExecutionValue(run.item) } : {})), { outputs: serializeRecord(run.outputs) }), (run.subWorkflows ? { subWorkflows: run.subWorkflows.map(serializeTrace) } : {})))) });
+}
 /**
  * Serializes a full AnalysisExecutionResult into a JSON-safe object, ready for res.json().
  * Per work node, its inputRegisters and executionOutputs are passed through
- * serializeExecutionValue.
+ * serializeExecutionValue — and, traced, the elements and outputs of its sub-workflows.
  */
 function serializeExecutionResult(result) {
-    return Object.assign(Object.assign({}, result), { results: result.results.map((r) => (Object.assign(Object.assign({}, r), { inputRegisters: serializeRecord(r.inputRegisters), executionOutputs: serializeRecord(r.executionOutputs) }))) });
+    return Object.assign(Object.assign({}, result), { results: result.results.map((r) => (Object.assign(Object.assign(Object.assign({}, r), { inputRegisters: serializeRecord(r.inputRegisters), executionOutputs: serializeRecord(r.executionOutputs) }), (r.subWorkflows ? { subWorkflows: r.subWorkflows.map(serializeTrace) } : {})))) });
 }
 exports.serializeExecutionResult = serializeExecutionResult;
 //# sourceMappingURL=serialization.js.map

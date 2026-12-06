@@ -22,7 +22,13 @@ import {
   DEFAULT_ANALYSIS_STATUS,
   ERROR_POLICY_CATEGORY,
   ERROR_POLICY_ATTR,
-  DEFAULT_ERROR_POLICY
+  DEFAULT_ERROR_POLICY,
+  REPORTS_CATEGORY,
+  REPORTS_ATTR_KEEP,
+  REPORTS_ATTR_KEEP_FAILED,
+  REPORTS_ATTR_DETAILED,
+  DEFAULT_REPORT_SETTINGS,
+  MAX_REPORTS_KEPT,
 } from '../constants/analysisNode';
 
 import {
@@ -41,7 +47,7 @@ import { attributeService } from 'spinal-env-viewer-plugin-documentation-service
 import { VERSION } from '../version';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
 import { WORK_NODE_RESERVED_ID, FOREACH_ITEM_PREFIX, FOREACH_ITEM_SUFFIX } from './WorkflowExecutionService';
-import { IAnalysisConfigJSON, IWorkflowConfigJSON, IBlockConfigJSON, ITriggerConfigJSON, IConcurrencyConfig, ConcurrencyMode, AnalysisStatus, ErrorPolicy } from '../interfaces/IAnalysisConfigJSON';
+import { IAnalysisConfigJSON, IWorkflowConfigJSON, IBlockConfigJSON, ITriggerConfigJSON, IConcurrencyConfig, ConcurrencyMode, AnalysisStatus, ErrorPolicy, IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 import { IWorkflowBlock, ISubWorkflow } from '../interfaces/IWorkflowBlock';
 
 export default class AnalyticNodeManagerService {
@@ -132,6 +138,7 @@ export default class AnalyticNodeManagerService {
     concurrency?: IConcurrencyConfig,
     status?: AnalysisStatus,
     errorPolicy?: ErrorPolicy,
+    reports?: IReportSettings,
   ): Promise<SpinalNode<any>> {
 
     const analysisNodeInfo = {
@@ -153,6 +160,7 @@ export default class AnalyticNodeManagerService {
     await this.setConcurrencyConfig(analysisNode, concurrency);
     await this.setStatus(analysisNode, status);
     await this.setErrorPolicy(analysisNode, errorPolicy);
+    await this.setReportSettings(analysisNode, reports);
     this.setLastUpdate(analysisNode);
 
     // Add mandatory sub-nodes (workflows, anchor, trigger, ...).
@@ -347,6 +355,58 @@ export default class AnalyticNodeManagerService {
   }
 
   /**
+   * Coerces arbitrary report settings into valid ones: counts are whole numbers from 0 to
+   * {@link MAX_REPORTS_KEPT}, anything missing or invalid falls back to
+   * {@link DEFAULT_REPORT_SETTINGS}.
+   */
+  public normalizeReportSettings(settings?: unknown): Required<IReportSettings> {
+    const raw = settings && typeof settings === 'object' ? (settings as Record<string, unknown>) : {};
+    const count = (value: unknown, fallback: number) => {
+      const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+      return Number.isFinite(n) ? Math.min(MAX_REPORTS_KEPT, Math.max(0, Math.floor(n))) : fallback;
+    };
+    const flag = (value: unknown, fallback: boolean) => {
+      if (typeof value === 'boolean') return value;
+      if (value === 'true') return true;
+      if (value === 'false') return false;
+      return fallback;
+    };
+    return {
+      keep: count(raw.keep, DEFAULT_REPORT_SETTINGS.keep),
+      keepFailed: count(raw.keepFailed, DEFAULT_REPORT_SETTINGS.keepFailed),
+      detailed: flag(raw.detailed, DEFAULT_REPORT_SETTINGS.detailed),
+    };
+  }
+
+  /**
+   * Reads which execution reports the analysis keeps, from its documentation attributes
+   * (category {@link REPORTS_CATEGORY}). Defaults for analyses that have none.
+   */
+  public async getReportSettings(analysisNode: SpinalNode<any>): Promise<Required<IReportSettings>> {
+    const attrs = await attributeService.getAttributesByCategory(analysisNode, REPORTS_CATEGORY);
+    const value = (label: string) => attrs?.find((a: any) => a.label?.get() === label)?.value?.get();
+    return this.normalizeReportSettings({
+      keep: value(REPORTS_ATTR_KEEP),
+      keepFailed: value(REPORTS_ATTR_KEEP_FAILED),
+      detailed: value(REPORTS_ATTR_DETAILED),
+    });
+  }
+
+  /** Writes which execution reports the analysis keeps, normalized first. */
+  public async setReportSettings(analysisNode: SpinalNode<any>, settings?: IReportSettings): Promise<void> {
+    const normalized = this.normalizeReportSettings(settings);
+    await attributeService.createOrUpdateAttrsAndCategories(
+      analysisNode,
+      REPORTS_CATEGORY,
+      {
+        [REPORTS_ATTR_KEEP]: String(normalized.keep),
+        [REPORTS_ATTR_KEEP_FAILED]: String(normalized.keepFailed),
+        [REPORTS_ATTR_DETAILED]: String(normalized.detailed),
+      }
+    );
+  }
+
+  /**
    * Reads the last-update revision (ms timestamp) from the analysis node's info.
    * Returns 0 when never stamped (e.g. analyses created before this feature). The
    * organ uses this to detect when an analysis was updated and must be re-assessed.
@@ -470,6 +530,9 @@ export default class AnalyticNodeManagerService {
 
     // ── Error policy ── (always emitted so the failure behavior is explicit)
     result.errorPolicy = await this.getErrorPolicy(analysisNode);
+
+    // ── Execution reports kept ── (always emitted, like the other settings)
+    result.reports = await this.getReportSettings(analysisNode);
 
     return result;
   }

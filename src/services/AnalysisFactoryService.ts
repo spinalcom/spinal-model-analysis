@@ -17,6 +17,7 @@ import {
     ConcurrencyMode,
 } from '../interfaces/IAnalysisConfigJSON';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
+import { MAX_REPORTS_KEPT } from '../constants/analysisNode';
 import {
     ISubWorkflowSlot,
     ITERATION_SUB_WORKFLOW_SLOT,
@@ -138,6 +139,9 @@ export default class AnalysisFactoryService {
         if (config.errorPolicy !== undefined && config.errorPolicy !== 'stop' && config.errorPolicy !== 'continue') {
             errors.push('errorPolicy: must be either "stop" or "continue"');
         }
+        if (config.reports !== undefined) {
+            errors.push(...this.validateReportSettings(config.reports));
+        }
 
         return errors;
     }
@@ -208,7 +212,8 @@ export default class AnalysisFactoryService {
             contextNode,
             config.concurrency,
             config.status,
-            config.errorPolicy
+            config.errorPolicy,
+            config.reports
         );
         logMessage(`[AnalysisFactory] Analysis node created: ${config.analysisName}`);
 
@@ -312,7 +317,7 @@ export default class AnalysisFactoryService {
      */
     public async patchAnalysis(
         analysisNode: SpinalNode<any>,
-        patch: Partial<Pick<IAnalysisConfigJSON, 'analysisName' | 'description' | 'concurrency' | 'status' | 'errorPolicy'>>
+        patch: Partial<Pick<IAnalysisConfigJSON, 'analysisName' | 'description' | 'concurrency' | 'status' | 'errorPolicy' | 'reports'>>
     ): Promise<SpinalNode<any>> {
         // ── Validate only the provided fields ──
         const errors: string[] = [];
@@ -330,6 +335,9 @@ export default class AnalysisFactoryService {
         }
         if (patch.errorPolicy !== undefined && patch.errorPolicy !== 'stop' && patch.errorPolicy !== 'continue') {
             errors.push('errorPolicy: must be either "stop" or "continue"');
+        }
+        if (patch.reports !== undefined) {
+            errors.push(...this.validateReportSettings(patch.reports));
         }
         if (errors.length > 0) {
             throw new Error(
@@ -355,12 +363,20 @@ export default class AnalysisFactoryService {
         if (patch.status !== undefined) {
             await this.nodeManager.setStatus(analysisNode, patch.status);
         }
+        if (patch.errorPolicy !== undefined) {
+            await this.nodeManager.setErrorPolicy(analysisNode, patch.errorPolicy);
+        }
+        if (patch.reports !== undefined) {
+            // The fields not given keep their value.
+            const current = await this.nodeManager.getReportSettings(analysisNode);
+            await this.nodeManager.setReportSettings(analysisNode, { ...current, ...patch.reports });
+        }
 
         logMessage(`[AnalysisFactory] Analysis "${analysisNode.getName().get()}" patched`);
         return analysisNode;
     }
 
-    /** Sets name / description / concurrency / status / errorPolicy on the analysis node. */
+    /** Sets name / description / concurrency / status / errorPolicy / reports on the analysis node. */
     private async applyScalarConfig(
         analysisNode: SpinalNode<any>,
         config: IAnalysisConfigJSON
@@ -374,6 +390,29 @@ export default class AnalysisFactoryService {
         await this.nodeManager.setConcurrencyConfig(analysisNode, config.concurrency);
         await this.nodeManager.setStatus(analysisNode, config.status);
         await this.nodeManager.setErrorPolicy(analysisNode, config.errorPolicy);
+        await this.nodeManager.setReportSettings(analysisNode, config.reports);
+    }
+
+    /** Errors of a `reports` setting (IAnalysisConfigJSON.reports); [] when valid. */
+    private validateReportSettings(reports: unknown): string[] {
+        if (!reports || typeof reports !== 'object' || Array.isArray(reports)) {
+            return ['reports: must be an object { keep?, keepFailed?, detailed? }'];
+        }
+        const errors: string[] = [];
+        const settings = reports as Record<string, unknown>;
+        for (const key of ['keep', 'keepFailed'] as const) {
+            const value = settings[key];
+            if (value === undefined) continue;
+            if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_REPORTS_KEPT) {
+                errors.push(`reports.${key}: must be a whole number from 0 to ${MAX_REPORTS_KEPT}`);
+            }
+        }
+        if (settings.detailed !== undefined && typeof settings.detailed !== 'boolean') {
+            errors.push('reports.detailed: must be true or false');
+        }
+        const unknown = Object.keys(settings).filter((key) => !['keep', 'keepFailed', 'detailed'].includes(key));
+        if (unknown.length) errors.push(`reports: unknown field(s) ${unknown.map((key) => `"${key}"`).join(', ')}`);
+        return errors;
     }
 
     /**

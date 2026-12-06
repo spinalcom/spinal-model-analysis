@@ -7,10 +7,11 @@ export declare function serializeExecutionValue(value: unknown, seen?: WeakSet<o
 /**
  * Serializes a full AnalysisExecutionResult into a JSON-safe object, ready for res.json().
  * Per work node, its inputRegisters and executionOutputs are passed through
- * serializeExecutionValue.
+ * serializeExecutionValue — and, traced, the elements and outputs of its sub-workflows.
  */
 export declare function serializeExecutionResult(result: AnalysisExecutionResult): {
     results: {
+        subWorkflows?: unknown[] | undefined;
         inputRegisters: Record<string, unknown> | undefined;
         executionOutputs: Record<string, unknown> | undefined;
         workNodeId: string;

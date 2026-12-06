@@ -50,6 +50,9 @@ in the other two.
 - `errorPolicy` — `"continue"` (default: a failed block skips only what depends on it) or `"stop"`.
 - `concurrency` — `{ "mode": "BOUNDED", "limit": 10 }` (default), `"FULL"` or `"SEQUENTIAL"`: how many
   work nodes run at once.
+- `reports` — `{ "keep": 5, "keepFailed": 5, "detailed": false }` (default): the execution reports kept —
+  the last runs, and the last runs in error or partial. `detailed` also keeps, for the organ's runs, what
+  the blocks inside loops gave. Leave it out unless the user asks.
 - The three workflows are optional; an analytic that does something has an `executionWorkflow`.
 
 ### A block
@@ -97,6 +100,10 @@ SET_INPUT_REGISTER for it). The executionWorkflow reads it with FETCH_INPUT_REGI
 register — so an analytic on a schedule usually needs no inputWorkflow: read from `$node` directly.
 A COV register must hold a **value model**, not a value: wire ENDPOINT_NODE_CURRENT_VALUE_MODEL or
 GET_ATTRIBUTE_MODEL into it.
+
+`registerAs` works on any block, FOREACH / FILTER / IF included: it stores the block's output. A
+register set inside an IF branch still exists after the IF. A register set inside a FOREACH / FILTER
+iteration does not leave that iteration: put `registerAs` on the FOREACH to keep the list of results.
 
 ## Method
 
@@ -165,6 +172,18 @@ Either way the config is now a **local draft**: nothing is on the server yet. Th
 
 « Simuler », on the canvas, **runs the analytic for real** on its work nodes — blocks that write do
 write. Run it, or set the analytic Active, only when the user asks.
+
+Its recap puts a bubble on each block, inside a FOREACH / FILTER / IF too. An inner block's bubble reads,
+for example, « 5 itérations : 4 OK, 1 en erreur ». « Voir les itérations » lists each element (« 2 › 2 »,
+« Étage 2 › Salle 202 ») with what the block gave or why it failed. In « Incidents d'exécution », an
+error inside a loop names its element. Read these to find which element breaks an analytic.
+
+« Historique », next to « Rejouer », lists the reports the analytic kept: the last 5 runs and the last 5
+in error or partial, by default. Each run is shown with its date, who ran it (the organ and its trigger,
+or « Simuler ») and its status. « Ouvrir » shows a report in the same recap, with the same bubbles. « Version
+précédente » marks a run of the analytic before its last modification: its blocks may have changed.
+Each analytic's card shows how it last ran. When the user asks why an analytic did nothing, or failed
+overnight, read its history before running anything.
 
 ## Replaying the past (« Rejouer »)
 

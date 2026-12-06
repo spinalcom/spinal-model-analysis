@@ -101,7 +101,7 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNode<any>>} A Promise that resolves to the newly created analytic info.
      * @memberof AnalyticService
      */
-    addAnalysisNode(analysisNodeName, analysisNodeDescription, contextNode, concurrency, status, errorPolicy) {
+    addAnalysisNode(analysisNodeName, analysisNodeDescription, contextNode, concurrency, status, errorPolicy, reports) {
         return __awaiter(this, void 0, void 0, function* () {
             const analysisNodeInfo = {
                 name: analysisNodeName,
@@ -118,6 +118,7 @@ class AnalyticNodeManagerService {
             yield this.setConcurrencyConfig(analysisNode, concurrency);
             yield this.setStatus(analysisNode, status);
             yield this.setErrorPolicy(analysisNode, errorPolicy);
+            yield this.setReportSettings(analysisNode, reports);
             this.setLastUpdate(analysisNode);
             // Add mandatory sub-nodes (workflows, anchor, trigger, ...).
             yield this.addMandatorySubNodes(analysisNode, contextNode);
@@ -303,6 +304,58 @@ class AnalyticNodeManagerService {
         });
     }
     /**
+     * Coerces arbitrary report settings into valid ones: counts are whole numbers from 0 to
+     * {@link MAX_REPORTS_KEPT}, anything missing or invalid falls back to
+     * {@link DEFAULT_REPORT_SETTINGS}.
+     */
+    normalizeReportSettings(settings) {
+        const raw = settings && typeof settings === 'object' ? settings : {};
+        const count = (value, fallback) => {
+            const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+            return Number.isFinite(n) ? Math.min(analysisNode_1.MAX_REPORTS_KEPT, Math.max(0, Math.floor(n))) : fallback;
+        };
+        const flag = (value, fallback) => {
+            if (typeof value === 'boolean')
+                return value;
+            if (value === 'true')
+                return true;
+            if (value === 'false')
+                return false;
+            return fallback;
+        };
+        return {
+            keep: count(raw.keep, analysisNode_1.DEFAULT_REPORT_SETTINGS.keep),
+            keepFailed: count(raw.keepFailed, analysisNode_1.DEFAULT_REPORT_SETTINGS.keepFailed),
+            detailed: flag(raw.detailed, analysisNode_1.DEFAULT_REPORT_SETTINGS.detailed),
+        };
+    }
+    /**
+     * Reads which execution reports the analysis keeps, from its documentation attributes
+     * (category {@link REPORTS_CATEGORY}). Defaults for analyses that have none.
+     */
+    getReportSettings(analysisNode) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.REPORTS_CATEGORY);
+            const value = (label) => { var _a, _b; return (_b = (_a = attrs === null || attrs === void 0 ? void 0 : attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === label; })) === null || _a === void 0 ? void 0 : _a.value) === null || _b === void 0 ? void 0 : _b.get(); };
+            return this.normalizeReportSettings({
+                keep: value(analysisNode_1.REPORTS_ATTR_KEEP),
+                keepFailed: value(analysisNode_1.REPORTS_ATTR_KEEP_FAILED),
+                detailed: value(analysisNode_1.REPORTS_ATTR_DETAILED),
+            });
+        });
+    }
+    /** Writes which execution reports the analysis keeps, normalized first. */
+    setReportSettings(analysisNode, settings) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const normalized = this.normalizeReportSettings(settings);
+            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.REPORTS_CATEGORY, {
+                [analysisNode_1.REPORTS_ATTR_KEEP]: String(normalized.keep),
+                [analysisNode_1.REPORTS_ATTR_KEEP_FAILED]: String(normalized.keepFailed),
+                [analysisNode_1.REPORTS_ATTR_DETAILED]: String(normalized.detailed),
+            });
+        });
+    }
+    /**
      * Reads the last-update revision (ms timestamp) from the analysis node's info.
      * Returns 0 when never stamped (e.g. analyses created before this feature). The
      * organ uses this to detect when an analysis was updated and must be re-assessed.
@@ -413,6 +466,8 @@ class AnalyticNodeManagerService {
             result.status = yield this.getStatus(analysisNode);
             // ── Error policy ── (always emitted so the failure behavior is explicit)
             result.errorPolicy = yield this.getErrorPolicy(analysisNode);
+            // ── Execution reports kept ── (always emitted, like the other settings)
+            result.reports = yield this.getReportSettings(analysisNode);
             return result;
         });
     }

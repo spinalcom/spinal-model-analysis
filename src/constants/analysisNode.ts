@@ -1,5 +1,5 @@
 import { ANALYSIS_CONTEXT_NODE_TYPE } from './analysisContext';
-import { IConcurrencyConfig, AnalysisStatus, ConcurrencyMode, ErrorPolicy } from '../interfaces/IAnalysisConfigJSON';
+import { IConcurrencyConfig, AnalysisStatus, ConcurrencyMode, ErrorPolicy, IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 
 export const ANALYSIS_NODE_TYPE = 'analysisNode';
 export const ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION = ANALYSIS_CONTEXT_NODE_TYPE + 'Has' + ANALYSIS_NODE_TYPE;
@@ -200,5 +200,61 @@ export const ERROR_POLICY_DEFINITIONS: IErrorPolicyDefinition[] = [
         description:
             'Fail-fast: the first block error aborts the whole workflow for that work node.',
         default: (DEFAULT_ERROR_POLICY as ErrorPolicy) === 'stop',
+    },
+];
+
+/**
+ * Documentation-attribute category holding which execution reports the analysis keeps (like
+ * the concurrency config): read each time a report is saved.
+ */
+export const REPORTS_CATEGORY = 'executionReports';
+/** Attribute labels: the last runs kept, the last failed runs kept, and the detailed flag. */
+export const REPORTS_ATTR_KEEP = 'keep';
+export const REPORTS_ATTR_KEEP_FAILED = 'keepFailed';
+export const REPORTS_ATTR_DETAILED = 'detailed';
+
+/** The most runs either list keeps. */
+export const MAX_REPORTS_KEPT = 50;
+
+/** Reports kept when an analysis has no setting: the last 5 runs, the last 5 failed ones, no detail. */
+export const DEFAULT_REPORT_SETTINGS: Required<IReportSettings> = {
+    keep: 5,
+    keepFailed: 5,
+    detailed: false,
+};
+
+/** One field of the report settings, for a client building the form (analyticOptions). */
+export interface IReportSettingDefinition {
+    name: keyof IReportSettings;
+    type: 'number' | 'boolean';
+    description: string;
+    default: number | boolean;
+    min?: number;
+    max?: number;
+}
+
+/** The report settings (IAnalysisConfigJSON.reports), described for the analyticOptions route. */
+export const REPORT_SETTING_DEFINITIONS: IReportSettingDefinition[] = [
+    {
+        name: 'keep',
+        type: 'number',
+        description: 'How many of the last runs are kept, whatever their outcome. 0 keeps none.',
+        default: DEFAULT_REPORT_SETTINGS.keep,
+        min: 0,
+        max: MAX_REPORTS_KEPT,
+    },
+    {
+        name: 'keepFailed',
+        type: 'number',
+        description: 'How many of the last runs in error, or partly failed, are kept — so an error stays readable after newer runs. 0 keeps none.',
+        default: DEFAULT_REPORT_SETTINGS.keepFailed,
+        min: 0,
+        max: MAX_REPORTS_KEPT,
+    },
+    {
+        name: 'detailed',
+        type: 'boolean',
+        description: "Also keep, for the organ's runs, what the blocks inside FOREACH / FILTER / IF gave at each iteration. Costs memory during the run.",
+        default: DEFAULT_REPORT_SETTINGS.detailed,
     },
 ];

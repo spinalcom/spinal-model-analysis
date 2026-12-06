@@ -9,6 +9,7 @@ import {
     ReplayBehaviour,
     replayBehaviourOf,
     isHeldBackInReplay,
+    DEFAULT_TRACE_MAX_RUNS,
 } from '../algorithms/definitions/core';
 import { runWithConcurrency, normalizeForeachConcurrency } from './concurrency';
 import { isIterationBlock } from '../constants/analysisWorkflowBlock';
@@ -50,6 +51,12 @@ export function describeValue(value: unknown): string {
     return ctor ? `object<${ctor}>` : 'object';
 }
 
+/** The runs of a FOREACH / FILTER a traced execution keeps (see ExecutionMetadata.trace). */
+function traceMaxRuns(execution: ExecutionMetadata | undefined): number {
+    const asked = typeof execution?.trace === 'object' ? Number(execution.trace.maxRuns) : NaN;
+    return Number.isFinite(asked) && asked >= 0 ? Math.floor(asked) : DEFAULT_TRACE_MAX_RUNS;
+}
+
 /** Marks an Error as already carrying block context, so it isn't wrapped again as it bubbles up. */
 const BLOCK_TAGGED = Symbol('blockTagged');
 
@@ -74,6 +81,91 @@ export interface BlockFailure {
     blockedBy?: string;
     /** What the block does, that kept it from running in the replay (for `reason: 'replay'`). */
     replay?: ReplayBehaviour;
+    /**
+     * For a block inside a FOREACH / FILTER / IF: the runs it was in, outermost first — which
+     * element of which loop, which branch. Absent for a block at the top of its workflow.
+     */
+    within?: SubWorkflowStep[];
+}
+
+/** One run of a sub-workflow, as a place: the FOREACH / FILTER element, or the IF branch. */
+export interface SubWorkflowStep {
+    /** The FOREACH / FILTER / IF block. */
+    blockId: string;
+    blockName: string;
+    /** FOREACH / FILTER: the element's index in the array, from 0. IF: 0. */
+    index: number;
+    /** FOREACH / FILTER: a short label of the element — a node's name, a value. */
+    item?: string;
+    /** IF: the branch that ran. */
+    branch?: 'then' | 'else';
+}
+
+/**
+ * What a FOREACH / FILTER / IF ran, kept when the execution is traced (ExecutionMetadata.trace):
+ * its runs, each with what the blocks inside gave.
+ */
+export interface SubWorkflowTrace {
+    /** The FOREACH / FILTER / IF block. */
+    blockId: string;
+    blockName: string;
+    algorithmName: string;
+    /** On a work node's top-level traces: the workflow the block is in. */
+    workflow?: 'input' | 'execution';
+    /** The blocks that run inside, by name — for an IF, those of both branches. */
+    blocks: string[];
+    /** IF: the blocks of each branch, by name. */
+    branches?: { then: string[]; else: string[] };
+    /** How many times it ran: the elements of the array; 1 for an IF. */
+    total: number;
+    /** The runs kept, in order: the first ones, and those where a block failed. */
+    runs: SubWorkflowRun[];
+    /** Runs not kept (`total` − kept). */
+    omitted?: number;
+}
+
+export interface SubWorkflowRun {
+    /** FOREACH / FILTER: the element's index, from 0. IF: 0. */
+    index: number;
+    /** FOREACH / FILTER: the element. */
+    item?: unknown;
+    /** FILTER: whether the element was kept. */
+    kept?: boolean;
+    /** IF: the branch that ran. */
+    branch?: 'then' | 'else';
+    /** What the blocks inside gave, by name. A block that failed is in the failures, with this run in `within`. */
+    outputs: Record<string, unknown>;
+    /** The FOREACH / FILTER / IF inside, as they ran in this run. */
+    subWorkflows?: SubWorkflowTrace[];
+}
+
+/** A short label of a FOREACH element, for a failure's place: a node's name, a value. */
+export function describeItem(value: unknown): string {
+    if (value === null || value === undefined) return String(value);
+    if (typeof value !== 'object') {
+        const text = String(value);
+        return text.length > 60 ? `${text.slice(0, 59)}…` : text;
+    }
+    try {
+        const name = (value as any).getName?.()?.get?.();
+        if (typeof name === 'string') return name;
+        const plain = (value as any).get?.();
+        if (plain === null || ['string', 'number', 'boolean'].includes(typeof plain)) return String(plain);
+    } catch {
+        /* fall back to the type */
+    }
+    return describeValue(value);
+}
+
+/** Where a failure happened, for a log line: ` (in FE1 #3 « Salle 101 » › IF2 then)`, or ''. */
+export function describeFailurePlace(failure: Pick<BlockFailure, 'within'>): string {
+    if (!failure.within?.length) return '';
+    const steps = failure.within.map((step) => (
+        step.branch
+            ? `${step.blockName} ${step.branch}`
+            : `${step.blockName} #${step.index + 1}${step.item !== undefined ? ` « ${step.item} »` : ''}`
+    ));
+    return ` (in ${steps.join(' › ')})`;
 }
 
 export interface WorkflowExecutionContext {
@@ -82,10 +174,17 @@ export interface WorkflowExecutionContext {
 
     /**
      * Sink for block failures under the `continue` error policy (shared by reference across
-     * a work node's input/execution workflows and their FOREACH/IF sub-contexts). Absent for
-     * `stop`-policy runs, which abort on the first error instead of collecting.
+     * a work node's input/execution workflows; each run of a FOREACH/IF sub-workflow collects
+     * its own, then passes them up with the run as their place). Absent for `stop`-policy
+     * runs, which abort on the first error instead of collecting.
      */
     failures?: BlockFailure[];
+
+    /**
+     * Sink for what the FOREACH / FILTER / IF of this dag ran (traced executions only, see
+     * ExecutionMetadata.trace). Each run of a sub-workflow gets its own, kept in the run.
+     */
+    subWorkflows?: SubWorkflowTrace[];
 
     /**
      * Named input variables registered during the input workflow (e.g., I0, I1).
@@ -232,18 +331,21 @@ export default class WorkflowExecutionService {
             // ── FETCH_INPUT_REGISTER (reads from inputRegisters) ──
             if (block.algorithmName === 'FETCH_INPUT_REGISTER') {
                 this.executeFetchInputRegister(block, context);
+                this.registerOutput(block, context);
                 return;
             }
 
             // ── FOREACH / FILTER (iterate a sub-workflow over an array) ──
             if (isIterationBlock(block.algorithmName) && block.subWorkflow) {
                 await this.executeIteration(block, inputs, context);
+                this.registerOutput(block, context);
                 return;
             }
 
             // ── IF (conditional branching) ──
             if (block.algorithmName === 'IF' && (block.thenWorkflow || block.elseWorkflow)) {
                 await this.executeIf(block, inputs, context);
+                this.registerOutput(block, context);
                 return;
             }
 
@@ -326,6 +428,9 @@ export default class WorkflowExecutionService {
         const itemVirtualId = foreachItemVirtualId(block.foreachItemRef);
         const subWorkflow = block.subWorkflow;
         const concurrency = normalizeForeachConcurrency(block.foreachConcurrency);
+        const trace = this.openTrace(context, block, subWorkflow.blocks.map((inner) => inner.name), inputArray.length);
+        const maxRuns = traceMaxRuns(context.execution);
+        let failedRunsKept = 0;
 
         // Dispatch the iterations per the block's concurrency (default SEQUENTIAL). Each
         // iteration runs in its own sub-context — a COPY of the parent block outputs plus the
@@ -333,12 +438,30 @@ export default class WorkflowExecutionService {
         // refs) and any ancestor item (the same inheritance IF branches get), while iterations
         // stay isolated from each other and from the parent. Results come back in input order
         // regardless of mode.
-        const results = await runWithConcurrency(inputArray, concurrency, async (element) => {
+        const results = await runWithConcurrency(inputArray, concurrency, async (element, index) => {
             const subContext = this.createSubContext(context);
             subContext.blockOutputs.set(itemVirtualId, element);
             await this.executeDAG({ blocks: subWorkflow.blocks }, subContext);
+            const failed = this.passFailuresUp(context, subContext, {
+                blockId: block.id,
+                blockName: block.name,
+                index,
+                item: describeItem(element),
+            });
+            // Kept: the first runs, and as many again among those where a block failed.
+            if (trace && (index < maxRuns || (failed && failedRunsKept++ < maxRuns))) {
+                trace.runs.push(this.traceRun(subWorkflow.blocks, subContext, { index, item: element }));
+            }
             return subContext.blockOutputs.get(subWorkflow.outputBlockId);
         });
+
+        if (trace) {
+            trace.runs.sort((a, b) => a.index - b.index);
+            if (kind === 'FILTER') {
+                for (const run of trace.runs) run.kept = results[run.index] === true;
+            }
+            if (trace.runs.length < trace.total) trace.omitted = trace.total - trace.runs.length;
+        }
 
         if (kind === 'FILTER') {
             const kept: unknown[] = [];
@@ -360,9 +483,11 @@ export default class WorkflowExecutionService {
     }
 
     /**
-     * A child execution context for a sub-workflow: same work node and execution metadata,
-     * a copy of the registers and block outputs (so the child reads everything computed so
-     * far without leaking its own outputs upward), and the shared failures sink.
+     * A child execution context for one run of a sub-workflow: same work node and execution
+     * metadata, a copy of the registers and block outputs (so the child reads everything
+     * computed so far without leaking its own outputs upward — an IF passes its branch's
+     * registers back, see executeIf), and sinks of its own for its
+     * failures (passed up by passFailuresUp, with the place) and, traced, its sub-workflows.
      */
     private createSubContext(context: WorkflowExecutionContext): WorkflowExecutionContext {
         return {
@@ -370,8 +495,61 @@ export default class WorkflowExecutionService {
             inputRegisters: new Map(context.inputRegisters),
             blockOutputs: new Map(context.blockOutputs),
             execution: context.execution,
-            failures: context.failures,
+            failures: context.failures ? [] : undefined,
+            subWorkflows: context.subWorkflows ? [] : undefined,
         };
+    }
+
+    /**
+     * Moves the failures of one run of a sub-workflow into the parent's sink, each with the run
+     * added in front of its place (`within`). Returns whether the run had any.
+     */
+    private passFailuresUp(
+        context: WorkflowExecutionContext,
+        subContext: WorkflowExecutionContext,
+        step: SubWorkflowStep
+    ): boolean {
+        const failures = subContext.failures;
+        if (!failures?.length || !context.failures || failures === context.failures) return false;
+        for (const failure of failures) {
+            context.failures.push({ ...failure, within: [step, ...(failure.within ?? [])] });
+        }
+        return true;
+    }
+
+    /** A FOREACH / FILTER / IF's trace, added to the context's — when the execution is traced. */
+    private openTrace(
+        context: WorkflowExecutionContext,
+        block: IWorkflowBlock,
+        blocks: string[],
+        total: number
+    ): SubWorkflowTrace | undefined {
+        if (!context.subWorkflows) return undefined;
+        const trace: SubWorkflowTrace = {
+            blockId: block.id,
+            blockName: block.name,
+            algorithmName: block.algorithmName,
+            blocks,
+            total,
+            runs: [],
+        };
+        context.subWorkflows.push(trace);
+        return trace;
+    }
+
+    /** One run of a sub-workflow, for its trace: what its blocks gave, and its own sub-workflows. */
+    private traceRun(
+        blocks: IWorkflowBlock[],
+        subContext: WorkflowExecutionContext,
+        run: Omit<SubWorkflowRun, 'outputs'>
+    ): SubWorkflowRun {
+        const outputs: Record<string, unknown> = {};
+        for (const inner of blocks) {
+            if (subContext.blockOutputs.has(inner.id)) outputs[inner.name] = subContext.blockOutputs.get(inner.id);
+        }
+        const traced: SubWorkflowRun = { ...run, outputs };
+        if (subContext.subWorkflows?.length) traced.subWorkflows = subContext.subWorkflows;
+        return traced;
     }
 
     /**
@@ -384,7 +562,8 @@ export default class WorkflowExecutionService {
      *
      * IF sub-workflows inherit all parent block outputs (including FOREACH item refs),
      * so branches can reference any block computed before the IF block and any
-     * ancestor FOREACH element.
+     * ancestor FOREACH element. A register set in the branch (SET_INPUT_REGISTER) is kept
+     * after the IF.
      */
     private async executeIf(
         block: IWorkflowBlock,
@@ -400,10 +579,16 @@ export default class WorkflowExecutionService {
         }
 
         // Pick the branch to execute
+        const branchName = predicate ? 'then' : 'else';
         const branch = predicate ? block.thenWorkflow : block.elseWorkflow;
+        const thenBlocks = (block.thenWorkflow?.blocks ?? []).map((inner) => inner.name);
+        const elseBlocks = (block.elseWorkflow?.blocks ?? []).map((inner) => inner.name);
+        const trace = this.openTrace(context, block, [...thenBlocks, ...elseBlocks], 1);
+        if (trace) trace.branches = { then: thenBlocks, else: elseBlocks };
 
         if (!branch) {
             // No branch for this condition — output is undefined
+            trace?.runs.push({ index: 0, branch: branchName, outputs: {} });
             context.blockOutputs.set(block.id, undefined);
             return;
         }
@@ -416,6 +601,11 @@ export default class WorkflowExecutionService {
             { blocks: branch.blocks },
             subContext
         );
+        // The branch runs once: what it registered stays registered after the IF (unlike a
+        // FOREACH iteration's, one per element, which stay in their iteration).
+        for (const [name, value] of subContext.inputRegisters) context.inputRegisters.set(name, value);
+        this.passFailuresUp(context, subContext, { blockId: block.id, blockName: block.name, index: 0, branch: branchName });
+        trace?.runs.push(this.traceRun(branch.blocks, subContext, { index: 0, branch: branchName }));
 
         // Collect the branch output
         const result = subContext.blockOutputs.get(branch.outputBlockId);
@@ -478,12 +668,19 @@ export default class WorkflowExecutionService {
         }
 
         context.blockOutputs.set(block.id, output);
-
-        // If the block registers its output as a named variable
-        if (block.registerAs) {
-            context.inputRegisters.set(block.registerAs, output);
-        }
+        this.registerOutput(block, context);
         return undefined;
+    }
+
+    /**
+     * A block with `registerAs` stores its output under that name, for the blocks after it and
+     * the execution workflow (FETCH_INPUT_REGISTER) — whatever the block, FOREACH / FILTER / IF
+     * included.
+     */
+    private registerOutput(block: IWorkflowBlock, context: WorkflowExecutionContext): void {
+        if (block.registerAs && context.blockOutputs.has(block.id)) {
+            context.inputRegisters.set(block.registerAs, context.blockOutputs.get(block.id));
+        }
     }
 
     // ─────────────────────────────────────────────────────

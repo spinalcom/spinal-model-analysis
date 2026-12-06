@@ -26,6 +26,7 @@ const crypto_1 = require("crypto");
 const core_1 = require("../algorithms/definitions/core");
 const analysisTrigger_1 = require("../constants/analysisTrigger");
 const AnalysisExecutionService_1 = require("./AnalysisExecutionService");
+const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
 const AnalysisTriggerService_1 = require("./AnalysisTriggerService");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const cronSchedule_1 = require("./cronSchedule");
@@ -369,7 +370,7 @@ class AnalysisReplayService {
             for (const failure of (_a = workNode.blockFailures) !== null && _a !== void 0 ? _a : []) {
                 if (failure.reason === 'error') {
                     summary.blockErrors++;
-                    addError(`${workNode.workNodeName}: ${failure.error}`);
+                    addError(`${workNode.workNodeName}${(0, WorkflowExecutionService_1.describeFailurePlace)(failure)}: ${failure.error}`);
                 }
                 else if (failure.reason === 'replay') {
                     summary.heldBack++;

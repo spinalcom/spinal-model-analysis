@@ -3,6 +3,7 @@ import type {
   AnalysisExecutionResult,
   WorkNodeExecutionResult,
 } from './AnalysisExecutionService';
+import type { SubWorkflowRun, SubWorkflowTrace } from './WorkflowExecutionService';
 
 /**
  * Serialization for analysis execution results.
@@ -116,10 +117,23 @@ function serializeRecord(
   return out;
 }
 
+/** A FOREACH / FILTER / IF trace, its elements and its blocks' outputs made JSON-safe, nested ones too. */
+function serializeTrace(trace: SubWorkflowTrace): unknown {
+  return {
+    ...trace,
+    runs: trace.runs.map((run: SubWorkflowRun) => ({
+      ...run,
+      ...(run.item !== undefined ? { item: serializeExecutionValue(run.item) } : {}),
+      outputs: serializeRecord(run.outputs),
+      ...(run.subWorkflows ? { subWorkflows: run.subWorkflows.map(serializeTrace) } : {}),
+    })),
+  };
+}
+
 /**
  * Serializes a full AnalysisExecutionResult into a JSON-safe object, ready for res.json().
  * Per work node, its inputRegisters and executionOutputs are passed through
- * serializeExecutionValue.
+ * serializeExecutionValue — and, traced, the elements and outputs of its sub-workflows.
  */
 export function serializeExecutionResult(result: AnalysisExecutionResult) {
   return {
@@ -128,6 +142,7 @@ export function serializeExecutionResult(result: AnalysisExecutionResult) {
       ...r,
       inputRegisters: serializeRecord(r.inputRegisters),
       executionOutputs: serializeRecord(r.executionOutputs),
+      ...(r.subWorkflows ? { subWorkflows: r.subWorkflows.map(serializeTrace) } : {}),
     })),
   };
 }

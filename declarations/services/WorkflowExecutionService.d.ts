@@ -45,16 +45,82 @@ export interface BlockFailure {
     blockedBy?: string;
     /** What the block does, that kept it from running in the replay (for `reason: 'replay'`). */
     replay?: ReplayBehaviour;
+    /**
+     * For a block inside a FOREACH / FILTER / IF: the runs it was in, outermost first — which
+     * element of which loop, which branch. Absent for a block at the top of its workflow.
+     */
+    within?: SubWorkflowStep[];
 }
+/** One run of a sub-workflow, as a place: the FOREACH / FILTER element, or the IF branch. */
+export interface SubWorkflowStep {
+    /** The FOREACH / FILTER / IF block. */
+    blockId: string;
+    blockName: string;
+    /** FOREACH / FILTER: the element's index in the array, from 0. IF: 0. */
+    index: number;
+    /** FOREACH / FILTER: a short label of the element — a node's name, a value. */
+    item?: string;
+    /** IF: the branch that ran. */
+    branch?: 'then' | 'else';
+}
+/**
+ * What a FOREACH / FILTER / IF ran, kept when the execution is traced (ExecutionMetadata.trace):
+ * its runs, each with what the blocks inside gave.
+ */
+export interface SubWorkflowTrace {
+    /** The FOREACH / FILTER / IF block. */
+    blockId: string;
+    blockName: string;
+    algorithmName: string;
+    /** On a work node's top-level traces: the workflow the block is in. */
+    workflow?: 'input' | 'execution';
+    /** The blocks that run inside, by name — for an IF, those of both branches. */
+    blocks: string[];
+    /** IF: the blocks of each branch, by name. */
+    branches?: {
+        then: string[];
+        else: string[];
+    };
+    /** How many times it ran: the elements of the array; 1 for an IF. */
+    total: number;
+    /** The runs kept, in order: the first ones, and those where a block failed. */
+    runs: SubWorkflowRun[];
+    /** Runs not kept (`total` − kept). */
+    omitted?: number;
+}
+export interface SubWorkflowRun {
+    /** FOREACH / FILTER: the element's index, from 0. IF: 0. */
+    index: number;
+    /** FOREACH / FILTER: the element. */
+    item?: unknown;
+    /** FILTER: whether the element was kept. */
+    kept?: boolean;
+    /** IF: the branch that ran. */
+    branch?: 'then' | 'else';
+    /** What the blocks inside gave, by name. A block that failed is in the failures, with this run in `within`. */
+    outputs: Record<string, unknown>;
+    /** The FOREACH / FILTER / IF inside, as they ran in this run. */
+    subWorkflows?: SubWorkflowTrace[];
+}
+/** A short label of a FOREACH element, for a failure's place: a node's name, a value. */
+export declare function describeItem(value: unknown): string;
+/** Where a failure happened, for a log line: ` (in FE1 #3 « Salle 101 » › IF2 then)`, or ''. */
+export declare function describeFailurePlace(failure: Pick<BlockFailure, 'within'>): string;
 export interface WorkflowExecutionContext {
     /** The current work node being processed */
     workNode: SpinalNode<any>;
     /**
      * Sink for block failures under the `continue` error policy (shared by reference across
-     * a work node's input/execution workflows and their FOREACH/IF sub-contexts). Absent for
-     * `stop`-policy runs, which abort on the first error instead of collecting.
+     * a work node's input/execution workflows; each run of a FOREACH/IF sub-workflow collects
+     * its own, then passes them up with the run as their place). Absent for `stop`-policy
+     * runs, which abort on the first error instead of collecting.
      */
     failures?: BlockFailure[];
+    /**
+     * Sink for what the FOREACH / FILTER / IF of this dag ran (traced executions only, see
+     * ExecutionMetadata.trace). Each run of a sub-workflow gets its own, kept in the run.
+     */
+    subWorkflows?: SubWorkflowTrace[];
     /**
      * Named input variables registered during the input workflow (e.g., I0, I1).
      * Readable during the execution workflow via FETCH_INPUT_REGISTER blocks.
@@ -124,11 +190,22 @@ export default class WorkflowExecutionService {
      */
     private executeIteration;
     /**
-     * A child execution context for a sub-workflow: same work node and execution metadata,
-     * a copy of the registers and block outputs (so the child reads everything computed so
-     * far without leaking its own outputs upward), and the shared failures sink.
+     * A child execution context for one run of a sub-workflow: same work node and execution
+     * metadata, a copy of the registers and block outputs (so the child reads everything
+     * computed so far without leaking its own outputs upward — an IF passes its branch's
+     * registers back, see executeIf), and sinks of its own for its
+     * failures (passed up by passFailuresUp, with the place) and, traced, its sub-workflows.
      */
     private createSubContext;
+    /**
+     * Moves the failures of one run of a sub-workflow into the parent's sink, each with the run
+     * added in front of its place (`within`). Returns whether the run had any.
+     */
+    private passFailuresUp;
+    /** A FOREACH / FILTER / IF's trace, added to the context's — when the execution is traced. */
+    private openTrace;
+    /** One run of a sub-workflow, for its trace: what its blocks gave, and its own sub-workflows. */
+    private traceRun;
     /**
      * Handles IF: conditional branching with sub-workflows.
      *
@@ -139,13 +216,20 @@ export default class WorkflowExecutionService {
      *
      * IF sub-workflows inherit all parent block outputs (including FOREACH item refs),
      * so branches can reference any block computed before the IF block and any
-     * ancestor FOREACH element.
+     * ancestor FOREACH element. A register set in the branch (SET_INPUT_REGISTER) is kept
+     * after the IF.
      */
     private executeIf;
     /**
      * Executes a normal (non-special) block by calling its algorithm from the registry.
      */
     private executeNormalBlock;
+    /**
+     * A block with `registerAs` stores its output under that name, for the blocks after it and
+     * the execution workflow (FETCH_INPUT_REGISTER) — whatever the block, FOREACH / FILTER / IF
+     * included.
+     */
+    private registerOutput;
     /**
      * Resolves the ordered inputs for a block from previously computed block outputs.
      */

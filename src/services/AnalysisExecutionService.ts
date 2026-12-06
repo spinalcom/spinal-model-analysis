@@ -11,10 +11,25 @@ import WorkflowBlockManagerService from './WorkflowBlockManagerService';
 import WorkflowExecutionService, {
     WorkflowExecutionContext,
     BlockFailure,
+    SubWorkflowTrace,
+    describeFailurePlace,
 } from './WorkflowExecutionService';
 import { logMessage } from './utils';
 import { runWithConcurrency } from './concurrency';
 import { toWorkNodes } from './workNodes';
+import AnalysisReportService, { DETAILED_REPORT_MAX_RUNS } from './AnalysisReportService';
+import { ExecutionReportSource } from '../interfaces/IExecutionReport';
+import { IReportSettings } from '../interfaces/IAnalysisConfigJSON';
+
+/** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and whether to keep its report. */
+export interface AnalysisRunOptions extends Partial<ExecutionMetadata> {
+    /**
+     * Keep the report of this run (AnalysisReportService), as run by this source — per the
+     * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
+     * the run, unless `trace` is given.
+     */
+    report?: ExecutionReportSource;
+}
 
 /**
  * Orchestrates the full analysis execution pipeline:
@@ -30,14 +45,17 @@ export default class AnalysisExecutionService {
     private readonly nodeManager: AnalyticNodeManagerService;
     private readonly blockManager: WorkflowBlockManagerService;
     private readonly executor: WorkflowExecutionService;
+    private readonly reports: AnalysisReportService;
 
     constructor(
         nodeManager: AnalyticNodeManagerService,
-        registry: AlgorithmRegistry
+        registry: AlgorithmRegistry,
+        reports?: AnalysisReportService
     ) {
         this.nodeManager = nodeManager;
         this.blockManager = new WorkflowBlockManagerService();
         this.executor = new WorkflowExecutionService(registry);
+        this.reports = reports ?? new AnalysisReportService(nodeManager);
     }
 
     // ─────────────────────────────────────────────────────
@@ -52,6 +70,13 @@ export default class AnalysisExecutionService {
      */
     public async executeAnalysis(
         analysisNode: SpinalNode<any>,
+        metadata?: AnalysisRunOptions
+    ): Promise<AnalysisExecutionResult> {
+        return this.withReport(analysisNode, metadata, undefined, (options) => this.runAnalysis(analysisNode, options));
+    }
+
+    private async runAnalysis(
+        analysisNode: SpinalNode<any>,
         metadata?: Partial<ExecutionMetadata>
     ): Promise<AnalysisExecutionResult> {
         const analysisName = analysisNode.getName().get();
@@ -62,6 +87,8 @@ export default class AnalysisExecutionService {
             errorPolicy: await this.nodeManager.getErrorPolicy(analysisNode),
             // Set when this is one run of a replay (AnalysisReplayService).
             replay: metadata?.replay,
+            // Keep what the blocks inside FOREACH / FILTER / IF gave (a report asked for it).
+            trace: metadata?.trace,
         };
         logMessage(
             `[AnalysisExecution] Starting analysis: ${analysisName} (errorPolicy: ${execution.errorPolicy})`
@@ -122,6 +149,16 @@ export default class AnalysisExecutionService {
     public async executeAnalysisForWorkNode(
         analysisNode: SpinalNode<any>,
         workNode: SpinalNode<any>,
+        metadata?: AnalysisRunOptions
+    ): Promise<AnalysisExecutionResult> {
+        return this.withReport(analysisNode, metadata, workNode, (options) =>
+            this.runAnalysisForWorkNode(analysisNode, workNode, options)
+        );
+    }
+
+    private async runAnalysisForWorkNode(
+        analysisNode: SpinalNode<any>,
+        workNode: SpinalNode<any>,
         metadata?: Partial<ExecutionMetadata>
     ): Promise<AnalysisExecutionResult> {
         const analysisName = analysisNode.getName().get();
@@ -131,6 +168,7 @@ export default class AnalysisExecutionService {
             // Same failure semantics as a full run — a COV-triggered run must honor 'stop' too.
             errorPolicy: await this.nodeManager.getErrorPolicy(analysisNode),
             replay: metadata?.replay,
+            trace: metadata?.trace,
         };
         logMessage(
             `[AnalysisExecution] Starting single-work-node analysis: ${analysisName} ` +
@@ -146,6 +184,44 @@ export default class AnalysisExecutionService {
             totalWorkNodes: 1,
             results: [result],
         };
+    }
+
+    /**
+     * Runs `run` and, when `options.report` asks for it, keeps the report of the run — its result,
+     * or the error that stopped it (which is then thrown again). Saving a report never fails the run.
+     */
+    private async withReport(
+        analysisNode: SpinalNode<any>,
+        options: AnalysisRunOptions | undefined,
+        workNode: SpinalNode<any> | undefined,
+        run: (metadata?: Partial<ExecutionMetadata>) => Promise<AnalysisExecutionResult>
+    ): Promise<AnalysisExecutionResult> {
+        const source = options?.report;
+        if (!source) return run(options);
+
+        let settings: Required<IReportSettings>;
+        try {
+            settings = await this.nodeManager.getReportSettings(analysisNode);
+        } catch (error: any) {
+            console.warn(`[AnalysisExecution] Report settings unreadable, no report kept: ${error?.message ?? error}`);
+            return run(options);
+        }
+        if (settings.keep + settings.keepFailed === 0) return run(options);
+
+        // A detailed report keeps what ran inside the loops — unless the caller chose.
+        const metadata: Partial<ExecutionMetadata> = options.trace === undefined && settings.detailed
+            ? { ...options, trace: { maxRuns: DETAILED_REPORT_MAX_RUNS } }
+            : options;
+        const startedAt = Date.now();
+        let result: AnalysisExecutionResult;
+        try {
+            result = await run(metadata);
+        } catch (error) {
+            await this.reports.record(analysisNode, { source, startedAt, execution: metadata, workNode, error }, settings);
+            throw error;
+        }
+        await this.reports.record(analysisNode, { source, startedAt, execution: metadata, workNode, result }, settings);
+        return result;
     }
 
     /**
@@ -165,13 +241,17 @@ export default class AnalysisExecutionService {
         // input + execution workflows and their sub-workflows) instead of aborting. Under
         // 'stop', a block error throws and is caught below as a hard work-node failure.
         const failures: BlockFailure[] = [];
+        // Traced: what the FOREACH / FILTER / IF of each workflow ran, with their blocks' outputs.
+        const inputTraces: SubWorkflowTrace[] | undefined = execution.trace ? [] : undefined;
+        const executionTraces: SubWorkflowTrace[] | undefined = execution.trace ? [] : undefined;
 
         try {
             const inputRegisters = await this.executeInputWorkflow(
                 analysisNode,
                 workNode,
                 execution,
-                failures
+                failures,
+                inputTraces
             );
 
             logMessage(
@@ -185,7 +265,8 @@ export default class AnalysisExecutionService {
                 workNode,
                 inputRegisters,
                 execution,
-                failures
+                failures,
+                executionTraces
             );
 
             const errored = failures.filter((f) => f.reason === 'error');
@@ -196,7 +277,7 @@ export default class AnalysisExecutionService {
                     console.warn(
                         `[AnalysisExecution] Work node "${workNodeName}": ${errored.length} block error(s), ` +
                         `${failures.length - errored.length} skipped (errorPolicy=continue). ` +
-                        `Errors: ${errored.map((f) => `${f.blockName} [${f.algorithmName}]: ${f.error}`).join(' | ')}`
+                        `Errors: ${errored.map((f) => `${f.blockName} [${f.algorithmName}]${describeFailurePlace(f)}: ${f.error}`).join(' | ')}`
                     );
                 }
             } else {
@@ -212,6 +293,14 @@ export default class AnalysisExecutionService {
                 inputRegisters: Object.fromEntries(inputRegisters),
                 executionOutputs,
                 blockFailures: failures.length > 0 ? failures : undefined,
+                ...(inputTraces && executionTraces
+                    ? {
+                        subWorkflows: [
+                            ...inputTraces.map((trace) => ({ ...trace, workflow: 'input' as const })),
+                            ...executionTraces.map((trace) => ({ ...trace, workflow: 'execution' as const })),
+                        ],
+                    }
+                    : {}),
             };
         } catch (error: any) {
             const errorMessage =
@@ -314,7 +403,8 @@ export default class AnalysisExecutionService {
         analysisNode: SpinalNode<any>,
         workNode: SpinalNode<any>,
         execution: ExecutionMetadata,
-        failures?: BlockFailure[]
+        failures?: BlockFailure[],
+        subWorkflows?: SubWorkflowTrace[]
     ): Promise<Map<string, unknown>> {
         const inputNode =
             await this.nodeManager.getAnalysisInputNode(analysisNode);
@@ -331,6 +421,7 @@ export default class AnalysisExecutionService {
             blockOutputs: new Map(),
             execution,
             failures,
+            subWorkflows,
         };
 
         await this.executor.executeDAG(dag, context);
@@ -353,7 +444,8 @@ export default class AnalysisExecutionService {
         workNode: SpinalNode<any>,
         inputRegisters: Map<string, unknown>,
         execution: ExecutionMetadata,
-        failures?: BlockFailure[]
+        failures?: BlockFailure[],
+        subWorkflows?: SubWorkflowTrace[]
     ): Promise<Record<string, unknown>> {
         const workflowNode =
             await this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode);
@@ -370,6 +462,7 @@ export default class AnalysisExecutionService {
             blockOutputs: new Map(),
             execution,
             failures,
+            subWorkflows,
         };
 
         await this.executor.executeDAG(dag, context);
@@ -462,4 +555,10 @@ export interface WorkNodeExecutionResult {
      * the first error becomes a hard work-node failure in `error`).
      */
     blockFailures?: BlockFailure[];
+    /**
+     * Traced executions only (ExecutionMetadata.trace): what each FOREACH / FILTER / IF ran —
+     * per iteration (or branch), the element and what the blocks inside gave. The blocks inside
+     * a sub-workflow are not in executionOutputs, which holds the top-level blocks only.
+     */
+    subWorkflows?: SubWorkflowTrace[];
 }

@@ -14,6 +14,7 @@ import {
 import { TRIGGER_TYPE } from '../constants/analysisTrigger';
 import { IWorkflowBlock } from '../interfaces/IWorkflowBlock';
 import AnalysisExecutionService, { AnalysisExecutionResult } from './AnalysisExecutionService';
+import { describeFailurePlace } from './WorkflowExecutionService';
 import AnalysisTriggerService, { IResolvedTrigger } from './AnalysisTriggerService';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
@@ -508,7 +509,7 @@ export default class AnalysisReplayService {
             for (const failure of workNode.blockFailures ?? []) {
                 if (failure.reason === 'error') {
                     summary.blockErrors++;
-                    addError(`${workNode.workNodeName}: ${failure.error}`);
+                    addError(`${workNode.workNodeName}${describeFailurePlace(failure)}: ${failure.error}`);
                 } else if (failure.reason === 'replay') {
                     summary.heldBack++;
                 }
