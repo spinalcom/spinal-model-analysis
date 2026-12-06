@@ -202,6 +202,9 @@ builder — the method is the same, with these differences:
 - **Paste the config** — into « Importer une analyse » for a new analytic, into « Modifier JSON »
   for an existing one (see « Loading it into the builder »). Both say under the text area when the
   JSON is wrong.
+- **Groups on the canvas**: a card « Groupe · N blocs » stands for blocks folded together, for
+  readability only — the analytic and its JSON are the same with or without it. « Déplier » (or a
+  double-click on the card) shows its blocks; « Dissocier » removes the group and keeps the blocks.
 - **The save is the check**: `scripts/validate.cjs` needs the module, so it cannot run here. When the
   user has seen the analytic and asks to save, a refusal lists its reasons, by block, in a dialog.
 - **The builder's messages** appear at the top right of the page. An older builder uses the browser's
