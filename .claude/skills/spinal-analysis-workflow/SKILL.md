@@ -141,13 +141,15 @@ The builder is the "analysis" app of the BOS portal (French interface). Analytic
 on a context's page each analytic is a card. **The analytic goes into the context whose page is
 open**, whatever `contextName` the file holds — open (or create) the right context first.
 
-- **With a file you can hand to the page**: « Importer une analyse » fills a hidden
-  `input[type=file]` (`.json`). Upload the config there; a new card appears first in the list, marked
-  « Non enregistré ».
-- **By pasting**: the « Modifier JSON » icon of a card opens a text area holding that analytic's whole
-  config. Replace its content with yours and press « Enregistrer »; the card is then marked
-  « Modification non validée ». To start a new analytic this way, « Créer une analyse » first, then
-  « Modifier JSON » on the new card.
+- **A new analytic**: « Importer une analyse » opens a dialog. Paste the config in its text area
+  (« JSON de l’analyse à importer »); under it, the builder names the analytic and counts its blocks,
+  or says why the JSON is wrong. Then press « Importer » (or Ctrl+Entrée). « Choisir un fichier… » in
+  the same dialog imports a `.json` file at once. Either way a new card appears first in the list,
+  marked « Non enregistré ». An older builder has no dialog: « Importer une analyse » only opens a file
+  chooser — then « Créer une analyse », and « Modifier JSON » on the new card.
+- **An existing analytic**: the « Modifier JSON » icon of a card opens a text area holding that
+  analytic's whole config. Replace its content with yours and press « Enregistrer »; the card is then
+  marked « Modification non validée ».
 
 Either way the config is now a **local draft**: nothing is on the server yet. Then:
 
@@ -197,9 +199,9 @@ builder — the method is the same, with these differences:
   describes. When they differ, the BOS does not have the same blocks: before using a block, find it in
   « Ajouter un bloc », and tell the user this skill should be updated. When the canvas shows no such
   line, the builder predates this check: look every block up the same way.
-- **Paste the config** with « Modifier JSON » (the card's text area « Configuration JSON de
-  l'analyse »): « Importer une analyse » needs a file you may not be able to hand to the page. A JSON
-  syntax error shows in red under the text area.
+- **Paste the config** — into « Importer une analyse » for a new analytic, into « Modifier JSON »
+  for an existing one (see « Loading it into the builder »). Both say under the text area when the
+  JSON is wrong.
 - **The save is the check**: `scripts/validate.cjs` needs the module, so it cannot run here. When the
   user has seen the analytic and asks to save, a refusal lists its reasons, by block, in a dialog.
 - **The builder's messages** appear at the top right of the page. An older builder uses the browser's
