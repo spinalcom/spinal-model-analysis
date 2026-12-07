@@ -1,4 +1,4 @@
-import { AlgorithmDefinition, ReplayBehaviour } from '../algorithms/definitions/core';
+import { AlgorithmDefinition, DryRunBehaviour, ReplayBehaviour, dryRunBehaviourOf } from '../algorithms/definitions/core';
 import { EN } from './en';
 import { FR, FR_CATEGORIES } from './fr';
 
@@ -41,6 +41,12 @@ export interface LocalizedAlgorithm {
    * only computes, or follows the run's time.
    */
   replay?: ReplayBehaviour | 'depends';
+  /**
+   * How the block behaves in an execution that writes nothing — a dry run, a simulation (see
+   * DryRunBehaviour): `held` it does not run, `listed` it lists its points; "depends" when its
+   * parameters or input decide (an HTTP GET runs, a POST does not). Absent: it runs.
+   */
+  dryRun?: DryRunBehaviour | 'depends';
 }
 
 /** Translation of a catalog category, keyed by its id. */
@@ -86,5 +92,13 @@ export function localizeAlgorithm(def: AlgorithmDefinition, locale = 'en'): Loca
     parameters: def.parameters.map((p) => ({ ...p, description: t?.parameters?.[p.name] ?? p.description })),
     keywords: def.keywords ?? [],
     ...(def.replay ? { replay: typeof def.replay === 'function' ? 'depends' : def.replay } : {}),
+    ...dryRunField(def),
   };
+}
+
+/** The catalog's dryRun field: what the block does in a run that writes nothing, when it is not just running. */
+function dryRunField(def: AlgorithmDefinition): { dryRun?: DryRunBehaviour | 'depends' } {
+  if (def.dryRun === undefined && typeof def.replay === 'function') return { dryRun: 'depends' };
+  const behaviour = dryRunBehaviourOf(def);
+  return behaviour ? { dryRun: behaviour } : {};
 }

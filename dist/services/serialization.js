@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.serializeExecutionResult = exports.serializeExecutionValue = void 0;
+exports.serializeExecutionResult = exports.compactValue = exports.serializeExecutionValue = void 0;
 /**
  * Serialization for analysis execution results.
  *
@@ -102,6 +102,41 @@ function serializeExecutionValue(value, seen) {
     return out;
 }
 exports.serializeExecutionValue = serializeExecutionValue;
+/**
+ * A value made JSON-safe and small: texts and arrays shortened, deep objects cut. An array
+ * shortened is given as `{ _truncatedArray: { length, items } }`, so a reader can still say how
+ * long it was. `flags.values` turns true when anything was shortened.
+ */
+function compactValue(value, limits, depth = 0, flags = { values: false }) {
+    const plain = depth === 0 ? serializeExecutionValue(value) : value;
+    if (plain === null || plain === undefined)
+        return plain;
+    if (typeof plain === 'string') {
+        if (plain.length <= limits.maxStringChars)
+            return plain;
+        flags.values = true;
+        return `${plain.slice(0, limits.maxStringChars)}…`;
+    }
+    if (typeof plain !== 'object')
+        return plain;
+    if (depth >= limits.maxDepth) {
+        flags.values = true;
+        return '…';
+    }
+    if (Array.isArray(plain)) {
+        const items = plain.slice(0, limits.maxArrayItems).map((item) => compactValue(item, limits, depth + 1, flags));
+        if (plain.length <= limits.maxArrayItems)
+            return items;
+        flags.values = true;
+        return { _truncatedArray: { length: plain.length, items } };
+    }
+    const out = {};
+    for (const [key, item] of Object.entries(plain)) {
+        out[key] = compactValue(item, limits, depth + 1, flags);
+    }
+    return out;
+}
+exports.compactValue = compactValue;
 function serializeRecord(record) {
     if (!record)
         return record;
@@ -111,13 +146,17 @@ function serializeRecord(record) {
     }
     return out;
 }
+/** A FOREACH / FILTER / IF trace, its elements and its blocks' outputs made JSON-safe, nested ones too. */
+function serializeTrace(trace) {
+    return Object.assign(Object.assign({}, trace), { runs: trace.runs.map((run) => (Object.assign(Object.assign(Object.assign(Object.assign({}, run), (run.item !== undefined ? { item: serializeExecutionValue(run.item) } : {})), { outputs: serializeRecord(run.outputs) }), (run.subWorkflows ? { subWorkflows: run.subWorkflows.map(serializeTrace) } : {})))) });
+}
 /**
  * Serializes a full AnalysisExecutionResult into a JSON-safe object, ready for res.json().
  * Per work node, its inputRegisters and executionOutputs are passed through
- * serializeExecutionValue.
+ * serializeExecutionValue — and, traced, the elements and outputs of its sub-workflows.
  */
 function serializeExecutionResult(result) {
-    return Object.assign(Object.assign({}, result), { results: result.results.map((r) => (Object.assign(Object.assign({}, r), { inputRegisters: serializeRecord(r.inputRegisters), executionOutputs: serializeRecord(r.executionOutputs) }))) });
+    return Object.assign(Object.assign({}, result), { results: result.results.map((r) => (Object.assign(Object.assign(Object.assign({}, r), { inputRegisters: serializeRecord(r.inputRegisters), executionOutputs: serializeRecord(r.executionOutputs) }), (r.subWorkflows ? { subWorkflows: r.subWorkflows.map(serializeTrace) } : {})))) });
 }
 exports.serializeExecutionResult = serializeExecutionResult;
 //# sourceMappingURL=serialization.js.map

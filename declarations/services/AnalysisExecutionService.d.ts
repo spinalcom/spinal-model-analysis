@@ -1,7 +1,31 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
-import { AlgorithmRegistry, ExecutionMetadata } from '../algorithms/definitions/core';
+import { AlgorithmRegistry, DryRunExecution, DryRunWrite, ExecutionMetadata } from '../algorithms/definitions/core';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
-import { BlockFailure } from './WorkflowExecutionService';
+import { BlockFailure, SubWorkflowTrace } from './WorkflowExecutionService';
+import AnalysisReportService from './AnalysisReportService';
+import { ExecutionReportSource } from '../interfaces/IExecutionReport';
+/** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
+export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun'> {
+    /**
+     * Keep the report of this run (AnalysisReportService), as run by this source — per the
+     * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
+     * the run, unless `trace` is given. Never for a dry run.
+     */
+    report?: ExecutionReportSource;
+    /**
+     * Write nothing: the blocks that change something do not run, the history blocks only list
+     * their points (AnalysisExecutionResult.dryRun). Everything else runs on the real nodes.
+     * Given a journal (ExecutionMetadata.dryRun), the points also go to it.
+     */
+    dryRun?: boolean | DryRunExecution;
+    /**
+     * Run on this node instead of the analysis's anchor target — for an analysis that is not
+     * linked to its anchor (a simulation, AnalysisSimulationService).
+     */
+    anchorTarget?: SpinalNode<any>;
+}
+/** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
+export declare const MAX_DRY_RUN_WRITES = 500;
 /**
  * Orchestrates the full analysis execution pipeline:
  *
@@ -16,14 +40,16 @@ export default class AnalysisExecutionService {
     private readonly nodeManager;
     private readonly blockManager;
     private readonly executor;
-    constructor(nodeManager: AnalyticNodeManagerService, registry: AlgorithmRegistry);
+    private readonly reports;
+    constructor(nodeManager: AnalyticNodeManagerService, registry: AlgorithmRegistry, reports?: AnalysisReportService);
     /**
      * Executes the complete analysis pipeline for a given analysis node.
      *
      * @param analysisNode - The analysis SpinalNode containing anchor, workflows, etc.
      * @returns A summary of execution results per work node
      */
-    executeAnalysis(analysisNode: SpinalNode<any>, metadata?: Partial<ExecutionMetadata>): Promise<AnalysisExecutionResult>;
+    executeAnalysis(analysisNode: SpinalNode<any>, metadata?: AnalysisRunOptions): Promise<AnalysisExecutionResult>;
+    private runAnalysis;
     /**
      * Executes the analysis pipeline for a single, already-resolved work node.
      *
@@ -36,7 +62,13 @@ export default class AnalysisExecutionService {
      * @param workNode - The specific work node to run the input + execution workflows on
      * @param metadata - Optional execution metadata (referenceTime, trigger info)
      */
-    executeAnalysisForWorkNode(analysisNode: SpinalNode<any>, workNode: SpinalNode<any>, metadata?: Partial<ExecutionMetadata>): Promise<AnalysisExecutionResult>;
+    executeAnalysisForWorkNode(analysisNode: SpinalNode<any>, workNode: SpinalNode<any>, metadata?: AnalysisRunOptions): Promise<AnalysisExecutionResult>;
+    private runAnalysisForWorkNode;
+    /**
+     * Runs `run` and, when `options.report` asks for it, keeps the report of the run — its result,
+     * or the error that stopped it (which is then thrown again). Saving a report never fails the run.
+     */
+    private withReport;
     /**
      * Runs the input + execution workflows for one work node and reports the
      * outcome. Failures are caught and reported as an unsuccessful result rather
@@ -92,6 +124,14 @@ export interface AnalysisExecutionResult {
     };
     totalWorkNodes: number;
     results: WorkNodeExecutionResult[];
+    /**
+     * A dry run only (AnalysisRunOptions.dryRun): the points the history blocks would have
+     * written. The blocks it did not run are in each work node's blockFailures (reason 'dryRun').
+     */
+    dryRun?: {
+        writes: DryRunWrite[];
+        omittedWrites?: number;
+    };
 }
 export interface WorkNodeExecutionResult {
     workNodeId: string;
@@ -106,4 +146,10 @@ export interface WorkNodeExecutionResult {
      * the first error becomes a hard work-node failure in `error`).
      */
     blockFailures?: BlockFailure[];
+    /**
+     * Traced executions only (ExecutionMetadata.trace): what each FOREACH / FILTER / IF ran —
+     * per iteration (or branch), the element and what the blocks inside gave. The blocks inside
+     * a sub-workflow are not in executionOutputs, which holds the top-level blocks only.
+     */
+    subWorkflows?: SubWorkflowTrace[];
 }

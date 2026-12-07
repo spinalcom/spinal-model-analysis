@@ -69,6 +69,8 @@ export const NETWORK_ALGORITHMS: AlgorithmDefinition[] = [
   createAlgorithm({
     name: 'PING',
     replay: 'external',
+    // It only checks a machine answers: an execution that writes nothing still runs it.
+    dryRun: 'run',
     description:
       'Checks that a machine answers on the network, seen from the machine the analytic runs on (the analysis ' +
       'organ): returns true if it answers, false if not. An unreachable host is a result, not an error, so an IF ' +

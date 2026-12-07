@@ -10,7 +10,7 @@ import {
 } from './core';
 import { SingletonServiceTimeseries } from '../../services/SingletonTimeSeries';
 import { resolveBooleanFlag, touchDirectModificationDate } from '../../services/utils';
-import { hasPointAfter, historyKeeps, writePointsInReplay } from './history';
+import { dryRunWrite, hasPointAfter, historyKeeps, writePointsInReplay } from './history';
 
 const isSpinalNode = (value: unknown): value is SpinalNode<any> => {
   return (
@@ -706,6 +706,17 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
         throw new Error('PUSH_ENDPOINT_VALUE: node element has no currentValue');
       }
 
+      // ── In an execution that writes nothing: the point and the current value are only listed. ──
+      const dryRun = context?.execution?.dryRun;
+      if (dryRun) {
+        const date =
+          params?.date !== undefined
+            ? parseTime(params.date, 'date')
+            : context?.execution?.referenceTime ?? Date.now();
+        dryRun.journal.write(dryRunWrite(context, node as SpinalNode<any>, [{ date, value }], value));
+        return value as any;
+      }
+
       // ── In a replay: the point lands at the run's past time (a preview only lists it), and the
       //    current value moves only when that point is the newest of the history. ──
       const replay = context?.execution?.replay;
@@ -797,6 +808,19 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
       }
       const series = asSeries(input[1], 'INSERT_TIMESERIES');
       if (series.length === 0) return 0 as any;
+
+      // ── In an execution that writes nothing: the points (and the current value) are only listed. ──
+      const dryRun = context?.execution?.dryRun;
+      if (dryRun) {
+        const latest = series.reduce((a, b) => (b.date > a.date ? b : a), series[0]);
+        dryRun.journal.write(dryRunWrite(
+          context,
+          node,
+          series,
+          resolveBooleanFlag(params?.updateCurrentValue, false) ? latest.value : undefined
+        ));
+        return series.length as any;
+      }
 
       // ── In a replay: the same points (a preview only lists them); the current value moves only
       //    to a point that is the newest of the history. ──

@@ -1,6 +1,6 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import { SpinalTimeSeries } from 'spinal-model-timeseries';
-import { AlgorithmRunContext, ReplayExecution } from './core';
+import { AlgorithmRunContext, DryRunWrite, ReplayExecution } from './core';
 /** The endpoint's timeseries, or undefined while it has none. */
 export declare function loadTimeSeries(endpoint: SpinalNode<any>): Promise<SpinalTimeSeries | undefined>;
 /**
@@ -25,6 +25,16 @@ export declare function hasPointAfter(series: SpinalTimeSeries, date: number): P
  * timeseries, or its history does not reach back that far.
  */
 export declare function valueAt(endpoint: SpinalNode<any>, time: number): Promise<number | undefined>;
+/** Points listed per block run by an execution that writes nothing (DryRunWrite.points); `count` says how many there were. */
+export declare const DRY_RUN_MAX_POINTS = 20;
+/**
+ * What an execution that writes nothing reports for points the block running in `context` would
+ * have written on `endpoint` — and the current value it would have set, if any.
+ */
+export declare function dryRunWrite(context: AlgorithmRunContext | undefined, endpoint: SpinalNode<any>, points: {
+    date: number;
+    value: number | boolean;
+}[], currentValue?: number | boolean): DryRunWrite;
 /**
  * Writes dated points on an endpoint's timeseries during a replay — or, in a preview, only lists
  * them. A point the history would delete at once is listed, not written. A point a live run

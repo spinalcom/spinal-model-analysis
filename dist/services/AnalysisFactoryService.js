@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const analysisAnchor_1 = require("../constants/analysisAnchor");
+const analysisNode_1 = require("../constants/analysisNode");
 const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
 const utils_1 = require("./utils");
@@ -105,6 +106,9 @@ class AnalysisFactoryService {
         if (config.errorPolicy !== undefined && config.errorPolicy !== 'stop' && config.errorPolicy !== 'continue') {
             errors.push('errorPolicy: must be either "stop" or "continue"');
         }
+        if (config.reports !== undefined) {
+            errors.push(...this.validateReportSettings(config.reports));
+        }
         return errors;
     }
     /**
@@ -153,7 +157,7 @@ class AnalysisFactoryService {
             const contextNode = yield this.nodeManager.createContext(config.contextName, graph);
             (0, utils_1.logMessage)(`[AnalysisFactory] Context: ${config.contextName}`);
             // ── 2. Create analysis node (creates all mandatory sub-nodes) ──
-            const analysisNode = yield this.nodeManager.addAnalysisNode(config.analysisName, (_b = config.description) !== null && _b !== void 0 ? _b : '', contextNode, config.concurrency, config.status, config.errorPolicy);
+            const analysisNode = yield this.nodeManager.addAnalysisNode(config.analysisName, (_b = config.description) !== null && _b !== void 0 ? _b : '', contextNode, config.concurrency, config.status, config.errorPolicy, config.reports);
             (0, utils_1.logMessage)(`[AnalysisFactory] Analysis node created: ${config.analysisName}`);
             // ── 3. Link anchor, build workflows, store triggers ──
             // validateConfig can't catch everything the build rejects (e.g. an anchor node that
@@ -262,6 +266,9 @@ class AnalysisFactoryService {
             if (patch.errorPolicy !== undefined && patch.errorPolicy !== 'stop' && patch.errorPolicy !== 'continue') {
                 errors.push('errorPolicy: must be either "stop" or "continue"');
             }
+            if (patch.reports !== undefined) {
+                errors.push(...this.validateReportSettings(patch.reports));
+            }
             if (errors.length > 0) {
                 throw new Error(`[AnalysisFactory] Invalid patch for "${analysisNode.getName().get()}": \n` +
                     errors.map((e) => `  - ${e}`).join('\n'));
@@ -284,11 +291,19 @@ class AnalysisFactoryService {
             if (patch.status !== undefined) {
                 yield this.nodeManager.setStatus(analysisNode, patch.status);
             }
+            if (patch.errorPolicy !== undefined) {
+                yield this.nodeManager.setErrorPolicy(analysisNode, patch.errorPolicy);
+            }
+            if (patch.reports !== undefined) {
+                // The fields not given keep their value.
+                const current = yield this.nodeManager.getReportSettings(analysisNode);
+                yield this.nodeManager.setReportSettings(analysisNode, Object.assign(Object.assign({}, current), patch.reports));
+            }
             (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${analysisNode.getName().get()}" patched`);
             return analysisNode;
         });
     }
-    /** Sets name / description / concurrency / status / errorPolicy on the analysis node. */
+    /** Sets name / description / concurrency / status / errorPolicy / reports on the analysis node. */
     applyScalarConfig(analysisNode, config) {
         var _a, _b;
         return __awaiter(this, void 0, void 0, function* () {
@@ -302,7 +317,31 @@ class AnalysisFactoryService {
             yield this.nodeManager.setConcurrencyConfig(analysisNode, config.concurrency);
             yield this.nodeManager.setStatus(analysisNode, config.status);
             yield this.nodeManager.setErrorPolicy(analysisNode, config.errorPolicy);
+            yield this.nodeManager.setReportSettings(analysisNode, config.reports);
         });
+    }
+    /** Errors of a `reports` setting (IAnalysisConfigJSON.reports); [] when valid. */
+    validateReportSettings(reports) {
+        if (!reports || typeof reports !== 'object' || Array.isArray(reports)) {
+            return ['reports: must be an object { keep?, keepFailed?, detailed? }'];
+        }
+        const errors = [];
+        const settings = reports;
+        for (const key of ['keep', 'keepFailed']) {
+            const value = settings[key];
+            if (value === undefined)
+                continue;
+            if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > analysisNode_1.MAX_REPORTS_KEPT) {
+                errors.push(`reports.${key}: must be a whole number from 0 to ${analysisNode_1.MAX_REPORTS_KEPT}`);
+            }
+        }
+        if (settings.detailed !== undefined && typeof settings.detailed !== 'boolean') {
+            errors.push('reports.detailed: must be true or false');
+        }
+        const unknown = Object.keys(settings).filter((key) => !['keep', 'keepFailed', 'detailed'].includes(key));
+        if (unknown.length)
+            errors.push(`reports: unknown field(s) ${unknown.map((key) => `"${key}"`).join(', ')}`);
+        return errors;
     }
     /**
      * Best-effort undo of a create whose build failed: removes the partial analysis (its

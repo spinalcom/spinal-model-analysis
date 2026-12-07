@@ -93,6 +93,27 @@ export interface IAnalysisConfigJSON {
      * The worknode resolver always runs fail-fast regardless of this setting.
      */
     errorPolicy?: ErrorPolicy;
+
+    /**
+     * Which execution reports are kept, to be read later (optional): the last `keep` runs and
+     * the last `keepFailed` runs that did not fully succeed — 5 and 5 when omitted. `detailed`
+     * also keeps, for the organ's runs, what the blocks inside FOREACH / FILTER / IF gave.
+     * See AnalysisReportService.
+     */
+    reports?: IReportSettings;
+}
+
+/** Which execution reports an analysis keeps (IAnalysisConfigJSON.reports). */
+export interface IReportSettings {
+    /** The last runs kept, whatever their outcome. 0 to 50; default 5. */
+    keep?: number;
+    /** The last runs kept among those in error or partial. 0 to 50; default 5. */
+    keepFailed?: number;
+    /**
+     * Keep, for the organ's runs too, what the blocks inside FOREACH / FILTER / IF gave at each
+     * iteration (it costs memory during the run). « Simuler » always reports it. Default false.
+     */
+    detailed?: boolean;
 }
 
 /**

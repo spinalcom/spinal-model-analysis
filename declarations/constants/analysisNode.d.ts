@@ -1,4 +1,4 @@
-import { IConcurrencyConfig, AnalysisStatus, ConcurrencyMode, ErrorPolicy } from '../interfaces/IAnalysisConfigJSON';
+import { IConcurrencyConfig, AnalysisStatus, ConcurrencyMode, ErrorPolicy, IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 export declare const ANALYSIS_NODE_TYPE = "analysisNode";
 export declare const ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION: string;
 /**
@@ -117,3 +117,27 @@ export interface IErrorPolicyDefinition {
  * The available error policies. Keep in sync with ErrorPolicy.
  */
 export declare const ERROR_POLICY_DEFINITIONS: IErrorPolicyDefinition[];
+/**
+ * Documentation-attribute category holding which execution reports the analysis keeps (like
+ * the concurrency config): read each time a report is saved.
+ */
+export declare const REPORTS_CATEGORY = "executionReports";
+/** Attribute labels: the last runs kept, the last failed runs kept, and the detailed flag. */
+export declare const REPORTS_ATTR_KEEP = "keep";
+export declare const REPORTS_ATTR_KEEP_FAILED = "keepFailed";
+export declare const REPORTS_ATTR_DETAILED = "detailed";
+/** The most runs either list keeps. */
+export declare const MAX_REPORTS_KEPT = 50;
+/** Reports kept when an analysis has no setting: the last 5 runs, the last 5 failed ones, no detail. */
+export declare const DEFAULT_REPORT_SETTINGS: Required<IReportSettings>;
+/** One field of the report settings, for a client building the form (analyticOptions). */
+export interface IReportSettingDefinition {
+    name: keyof IReportSettings;
+    type: 'number' | 'boolean';
+    description: string;
+    default: number | boolean;
+    min?: number;
+    max?: number;
+}
+/** The report settings (IAnalysisConfigJSON.reports), described for the analyticOptions route. */
+export declare const REPORT_SETTING_DEFINITIONS: IReportSettingDefinition[];

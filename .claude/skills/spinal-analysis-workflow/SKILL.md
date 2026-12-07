@@ -50,6 +50,9 @@ in the other two.
 - `errorPolicy` — `"continue"` (default: a failed block skips only what depends on it) or `"stop"`.
 - `concurrency` — `{ "mode": "BOUNDED", "limit": 10 }` (default), `"FULL"` or `"SEQUENTIAL"`: how many
   work nodes run at once.
+- `reports` — `{ "keep": 5, "keepFailed": 5, "detailed": false }` (default): the execution reports kept —
+  the last runs, and the last runs in error or partial. `detailed` also keeps, for the organ's runs, what
+  the blocks inside loops gave. Leave it out unless the user asks.
 - The three workflows are optional; an analytic that does something has an `executionWorkflow`.
 
 ### A block
@@ -98,6 +101,10 @@ register — so an analytic on a schedule usually needs no inputWorkflow: read f
 A COV register must hold a **value model**, not a value: wire ENDPOINT_NODE_CURRENT_VALUE_MODEL or
 GET_ATTRIBUTE_MODEL into it.
 
+`registerAs` works on any block, FOREACH / FILTER / IF included: it stores the block's output. A
+register set inside an IF branch still exists after the IF. A register set inside a FOREACH / FILTER
+iteration does not leave that iteration: put `registerAs` on the FOREACH to keep the list of results.
+
 ## Method
 
 1. **Pin down the need**: what starts it, which nodes it works on, what it reads, what it decides,
@@ -141,13 +148,15 @@ The builder is the "analysis" app of the BOS portal (French interface). Analytic
 on a context's page each analytic is a card. **The analytic goes into the context whose page is
 open**, whatever `contextName` the file holds — open (or create) the right context first.
 
-- **With a file you can hand to the page**: « Importer une analyse » fills a hidden
-  `input[type=file]` (`.json`). Upload the config there; a new card appears first in the list, marked
-  « Non enregistré ».
-- **By pasting**: the « Modifier JSON » icon of a card opens a text area holding that analytic's whole
-  config. Replace its content with yours and press « Enregistrer »; the card is then marked
-  « Modification non validée ». To start a new analytic this way, « Créer une analyse » first, then
-  « Modifier JSON » on the new card.
+- **A new analytic**: « Importer une analyse » opens a dialog. Paste the config in its text area
+  (« JSON de l’analyse à importer »); under it, the builder names the analytic and counts its blocks,
+  or says why the JSON is wrong. Then press « Importer » (or Ctrl+Entrée). « Choisir un fichier… » in
+  the same dialog imports a `.json` file at once. Either way a new card appears first in the list,
+  marked « Non enregistré ». An older builder has no dialog: « Importer une analyse » only opens a file
+  chooser — then « Créer une analyse », and « Modifier JSON » on the new card.
+- **An existing analytic**: the « Modifier JSON » icon of a card opens a text area holding that
+  analytic's whole config. Replace its content with yours and press « Enregistrer »; the card is then
+  marked « Modification non validée ».
 
 Either way the config is now a **local draft**: nothing is on the server yet. Then:
 
@@ -161,12 +170,30 @@ Either way the config is now a **local draft**: nothing is on the server yet. Th
    A refusal such as `FILTER block must have "itemRef"` for a FILTER that does have one means the
    builder is an old version that drops the content of FILTER blocks on import: tell the user.
 
-« Simuler », on the canvas, **runs the analytic for real** on its work nodes — blocks that write do
-write. Run it, or set the analytic Active, only when the user asks.
+Two buttons on the canvas run the analytic on its work nodes:
+- **« Simuler » writes nothing.** It runs the canvas as it is, saved or not, on the real nodes. The
+  blocks that write or act outside do not run: attributes, current values, nodes, links, files,
+  mails, tickets, and HTTP calls other than GET. Their bubble reads « Non exécuté » and gives what
+  they would have received. The timeseries blocks only list their points, and « Voir ce qui aurait
+  été écrit » lists it all. Use it freely to test an analytic, saved or not.
+- **« Exécuter » runs the saved version for real**: the blocks that write do write. It asks first,
+  listing those blocks. Run it, or set the analytic Active, only when the user asks.
+
+The recap of either run puts a bubble on each block, inside a FOREACH / FILTER / IF too. An inner block's bubble reads,
+for example, « 5 itérations : 4 OK, 1 en erreur ». « Voir les itérations » lists each element (« 2 › 2 »,
+« Étage 2 › Salle 202 ») with what the block gave or why it failed. In « Incidents d'exécution », an
+error inside a loop names its element. Read these to find which element breaks an analytic.
+
+« Historique », next to « Rejouer », lists the reports the analytic kept: the last 5 runs and the last 5
+in error or partial, by default. Each run is shown with its date, who ran it (the organ and its trigger,
+or « Exécuter ») and its status; a simulation writes nothing and is not kept. « Ouvrir » shows a report in the same recap, with the same bubbles. « Version
+précédente » marks a run of the analytic before its last modification: its blocks may have changed.
+Each analytic's card shows how it last ran. When the user asks why an analytic did nothing, or failed
+overnight, read its history before running anything.
 
 ## Replaying the past (« Rejouer »)
 
-« Rejouer », next to « Simuler », runs the saved analytic at every time its CRON or interval triggers
+« Rejouer », next to « Exécuter », runs the saved analytic at every time its CRON or interval triggers
 would have fired over a past period, as if it were that time. GET_ENDPOINT_TIMESERIES windows,
 GENERATE_TIMESTAMPS and GET_EXECUTION_REFERENCE_TIME follow that time, and PUSH_ENDPOINT_VALUE dates
 its point at it. « Aperçu » writes nothing and lists the values; « Rattrapage » writes them, and
@@ -197,16 +224,20 @@ builder — the method is the same, with these differences:
   describes. When they differ, the BOS does not have the same blocks: before using a block, find it in
   « Ajouter un bloc », and tell the user this skill should be updated. When the canvas shows no such
   line, the builder predates this check: look every block up the same way.
-- **Paste the config** with « Modifier JSON » (the card's text area « Configuration JSON de
-  l'analyse »): « Importer une analyse » needs a file you may not be able to hand to the page. A JSON
-  syntax error shows in red under the text area.
+- **Paste the config** — into « Importer une analyse » for a new analytic, into « Modifier JSON »
+  for an existing one (see « Loading it into the builder »). Both say under the text area when the
+  JSON is wrong.
+- **Groups on the canvas**: a card « Groupe · N blocs » stands for blocks folded together, for
+  readability only — the analytic and its JSON are the same with or without it. « Déplier » (or a
+  double-click on the card) shows its blocks; « Dissocier » removes the group and keeps the blocks.
 - **The save is the check**: `scripts/validate.cjs` needs the module, so it cannot run here. When the
   user has seen the analytic and asks to save, a refusal lists its reasons, by block, in a dialog.
 - **The builder's messages** appear at the top right of the page. An older builder uses the browser's
   own dialog instead: the page then stops responding until someone presses OK — ask the user to.
 - **You act with the user's login.** Saving (« Créer l'analyse », « Valider la modification »),
-  « Simuler », a « Rattrapage » in « Rejouer », deleting an analytic, activating it or assigning it
-  an organ change the BOS: do them only when the user says so. An « Aperçu » writes nothing.
+  « Exécuter », a « Rattrapage » in « Rejouer », deleting an analytic, activating it or assigning it
+  an organ change the BOS: do them only when the user says so. « Simuler » and an « Aperçu » write
+  nothing: use them to check your work.
 
 ## Writing to the building
 

@@ -3,6 +3,7 @@ import type {
   AnalysisExecutionResult,
   WorkNodeExecutionResult,
 } from './AnalysisExecutionService';
+import type { SubWorkflowRun, SubWorkflowTrace } from './WorkflowExecutionService';
 
 /**
  * Serialization for analysis execution results.
@@ -105,6 +106,52 @@ export function serializeExecutionValue(value: unknown, seen?: WeakSet<object>):
   return out;
 }
 
+/** How small compactValue makes a value. */
+export interface CompactLimits {
+  /** Elements kept of an array. */
+  maxArrayItems: number;
+  /** Characters kept of a text. */
+  maxStringChars: number;
+  /** Depth of nested objects kept. */
+  maxDepth: number;
+}
+
+/**
+ * A value made JSON-safe and small: texts and arrays shortened, deep objects cut. An array
+ * shortened is given as `{ _truncatedArray: { length, items } }`, so a reader can still say how
+ * long it was. `flags.values` turns true when anything was shortened.
+ */
+export function compactValue(
+  value: unknown,
+  limits: CompactLimits,
+  depth = 0,
+  flags: { values: boolean } = { values: false }
+): unknown {
+  const plain = depth === 0 ? serializeExecutionValue(value) : value;
+  if (plain === null || plain === undefined) return plain;
+  if (typeof plain === 'string') {
+    if (plain.length <= limits.maxStringChars) return plain;
+    flags.values = true;
+    return `${plain.slice(0, limits.maxStringChars)}…`;
+  }
+  if (typeof plain !== 'object') return plain;
+  if (depth >= limits.maxDepth) {
+    flags.values = true;
+    return '…';
+  }
+  if (Array.isArray(plain)) {
+    const items = plain.slice(0, limits.maxArrayItems).map((item) => compactValue(item, limits, depth + 1, flags));
+    if (plain.length <= limits.maxArrayItems) return items;
+    flags.values = true;
+    return { _truncatedArray: { length: plain.length, items } };
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(plain as Record<string, unknown>)) {
+    out[key] = compactValue(item, limits, depth + 1, flags);
+  }
+  return out;
+}
+
 function serializeRecord(
   record: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
@@ -116,10 +163,23 @@ function serializeRecord(
   return out;
 }
 
+/** A FOREACH / FILTER / IF trace, its elements and its blocks' outputs made JSON-safe, nested ones too. */
+function serializeTrace(trace: SubWorkflowTrace): unknown {
+  return {
+    ...trace,
+    runs: trace.runs.map((run: SubWorkflowRun) => ({
+      ...run,
+      ...(run.item !== undefined ? { item: serializeExecutionValue(run.item) } : {}),
+      outputs: serializeRecord(run.outputs),
+      ...(run.subWorkflows ? { subWorkflows: run.subWorkflows.map(serializeTrace) } : {}),
+    })),
+  };
+}
+
 /**
  * Serializes a full AnalysisExecutionResult into a JSON-safe object, ready for res.json().
  * Per work node, its inputRegisters and executionOutputs are passed through
- * serializeExecutionValue.
+ * serializeExecutionValue — and, traced, the elements and outputs of its sub-workflows.
  */
 export function serializeExecutionResult(result: AnalysisExecutionResult) {
   return {
@@ -128,6 +188,7 @@ export function serializeExecutionResult(result: AnalysisExecutionResult) {
       ...r,
       inputRegisters: serializeRecord(r.inputRegisters),
       executionOutputs: serializeRecord(r.executionOutputs),
+      ...(r.subWorkflows ? { subWorkflows: r.subWorkflows.map(serializeTrace) } : {}),
     })),
   };
 }

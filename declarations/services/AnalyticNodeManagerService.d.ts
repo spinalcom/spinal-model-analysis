@@ -1,5 +1,5 @@
 import { SpinalNode, SpinalGraph, SpinalContext } from 'spinal-env-viewer-graph-service';
-import { IAnalysisConfigJSON, IConcurrencyConfig, AnalysisStatus, ErrorPolicy } from '../interfaces/IAnalysisConfigJSON';
+import { IAnalysisConfigJSON, IConcurrencyConfig, AnalysisStatus, ErrorPolicy, IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 export default class AnalyticNodeManagerService {
     constructor();
     /**
@@ -34,7 +34,7 @@ export default class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNode<any>>} A Promise that resolves to the newly created analytic info.
      * @memberof AnalyticService
      */
-    addAnalysisNode(analysisNodeName: string, analysisNodeDescription: string, contextNode: SpinalNode<any>, concurrency?: IConcurrencyConfig, status?: AnalysisStatus, errorPolicy?: ErrorPolicy): Promise<SpinalNode<any>>;
+    addAnalysisNode(analysisNodeName: string, analysisNodeDescription: string, contextNode: SpinalNode<any>, concurrency?: IConcurrencyConfig, status?: AnalysisStatus, errorPolicy?: ErrorPolicy, reports?: IReportSettings): Promise<SpinalNode<any>>;
     /**
      * Creates the mandatory sub-node structure under an analysis node (execution /
      * input / output workflows, trigger, worknode resolver, anchor). Used both when
@@ -110,6 +110,19 @@ export default class AnalyticNodeManagerService {
      * category/attribute on first write). Normalizes first so the stored value is always valid.
      */
     setErrorPolicy(analysisNode: SpinalNode<any>, policy?: ErrorPolicy): Promise<void>;
+    /**
+     * Coerces arbitrary report settings into valid ones: counts are whole numbers from 0 to
+     * {@link MAX_REPORTS_KEPT}, anything missing or invalid falls back to
+     * {@link DEFAULT_REPORT_SETTINGS}.
+     */
+    normalizeReportSettings(settings?: unknown): Required<IReportSettings>;
+    /**
+     * Reads which execution reports the analysis keeps, from its documentation attributes
+     * (category {@link REPORTS_CATEGORY}). Defaults for analyses that have none.
+     */
+    getReportSettings(analysisNode: SpinalNode<any>): Promise<Required<IReportSettings>>;
+    /** Writes which execution reports the analysis keeps, normalized first. */
+    setReportSettings(analysisNode: SpinalNode<any>, settings?: IReportSettings): Promise<void>;
     /**
      * Reads the last-update revision (ms timestamp) from the analysis node's info.
      * Returns 0 when never stamped (e.g. analyses created before this feature). The

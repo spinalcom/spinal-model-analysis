@@ -77,9 +77,11 @@ export default class AnalysisFactoryService {
      * @param patch - The subset of metadata fields to change
      * @returns The same analysis node, updated
      */
-    patchAnalysis(analysisNode: SpinalNode<any>, patch: Partial<Pick<IAnalysisConfigJSON, 'analysisName' | 'description' | 'concurrency' | 'status' | 'errorPolicy'>>): Promise<SpinalNode<any>>;
-    /** Sets name / description / concurrency / status / errorPolicy on the analysis node. */
+    patchAnalysis(analysisNode: SpinalNode<any>, patch: Partial<Pick<IAnalysisConfigJSON, 'analysisName' | 'description' | 'concurrency' | 'status' | 'errorPolicy' | 'reports'>>): Promise<SpinalNode<any>>;
+    /** Sets name / description / concurrency / status / errorPolicy / reports on the analysis node. */
     private applyScalarConfig;
+    /** Errors of a `reports` setting (IAnalysisConfigJSON.reports); [] when valid. */
+    private validateReportSettings;
     /**
      * Best-effort undo of a create whose build failed: removes the partial analysis (its
      * anchor target is detached first, so the linked building node survives), plus the

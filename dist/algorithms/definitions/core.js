@@ -9,14 +9,31 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = exports.isHeldBackInReplay = exports.replayBehaviourOf = void 0;
+exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = exports.dryRunBehaviourOf = exports.isHeldBackInReplay = exports.replayBehaviourOf = exports.DEFAULT_TRACE_MAX_RUNS = void 0;
 const keywords_1 = require("./keywords");
+/** Runs of a FOREACH / FILTER kept in a trace (see ExecutionMetadata.trace), when not given. */
+exports.DEFAULT_TRACE_MAX_RUNS = 50;
 /** The block's replay behaviour for these parameters (and input, when known). */
 const replayBehaviourOf = (algorithm, params = {}, input) => typeof algorithm.replay === 'function' ? algorithm.replay(params, input) : algorithm.replay;
 exports.replayBehaviourOf = replayBehaviourOf;
 /** A block that changes the present or acts outside never runs in a replay. */
 const isHeldBackInReplay = (behaviour) => behaviour === 'state' || behaviour === 'external';
 exports.isHeldBackInReplay = isHeldBackInReplay;
+/**
+ * The block's behaviour in an execution that writes nothing, for these parameters (and input,
+ * when known): its own `dryRun`, else what its replay behaviour implies.
+ */
+const dryRunBehaviourOf = (algorithm, params = {}, input) => {
+    if (algorithm.dryRun !== undefined)
+        return algorithm.dryRun === 'run' ? undefined : algorithm.dryRun;
+    const replay = (0, exports.replayBehaviourOf)(algorithm, params, input);
+    if (replay === 'state' || replay === 'external')
+        return 'held';
+    if (replay === 'history')
+        return 'listed';
+    return undefined;
+};
+exports.dryRunBehaviourOf = dryRunBehaviourOf;
 /**
  * Coerces a value into a number for numeric algorithms.
  * Accepts a real number or a numeric string (spinal attribute values come through

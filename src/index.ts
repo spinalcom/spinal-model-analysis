@@ -7,20 +7,30 @@ import AnalysisExecutionService from './services/AnalysisExecutionService';
 import AnalysisFactoryService from './services/AnalysisFactoryService';
 import AnalysisTriggerService from './services/AnalysisTriggerService';
 import AnalysisReplayService from './services/AnalysisReplayService';
+import AnalysisReportService from './services/AnalysisReportService';
+import AnalysisSimulationService from './services/AnalysisSimulationService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
 const spinalWorkflowBlockManagerService = new WorkflowBlockManagerService();
 const spinalWorkflowExecutionService = new WorkflowExecutionService(ALGORITHM_REGISTRY);
+/** The execution reports each analysis keeps: its last runs, and its last failed ones. */
+const spinalAnalysisReportService = new AnalysisReportService(spinalAnalyticNodeManagerService);
 const spinalAnalysisExecutionService = new AnalysisExecutionService(
   spinalAnalyticNodeManagerService,
-  ALGORITHM_REGISTRY
+  ALGORITHM_REGISTRY,
+  spinalAnalysisReportService
 );
 const spinalAnalysisFactoryService = new AnalysisFactoryService(
   spinalAnalyticNodeManagerService,
   spinalWorkflowBlockManagerService
 );
 const spinalAnalysisTriggerService = new AnalysisTriggerService(
+  spinalAnalyticNodeManagerService,
+  ALGORITHM_REGISTRY
+);
+/** Runs an analysis config that is not created, on the building, writing nothing. */
+const spinalAnalysisSimulationService = new AnalysisSimulationService(
   spinalAnalyticNodeManagerService,
   ALGORITHM_REGISTRY
 );
@@ -38,6 +48,8 @@ export {
   spinalAnalysisFactoryService,
   spinalAnalysisTriggerService,
   spinalAnalysisReplayService,
+  spinalAnalysisReportService,
+  spinalAnalysisSimulationService,
   VERSION
 };
 
@@ -72,14 +84,20 @@ export {
   FOREACH_ITEM_PREFIX,
   FOREACH_ITEM_SUFFIX,
   foreachItemVirtualId,
+  describeItem,
+  describeFailurePlace,
 } from './services/WorkflowExecutionService';
 export type {
   WorkflowExecutionContext,
   BlockFailure,
+  SubWorkflowStep,
+  SubWorkflowTrace,
+  SubWorkflowRun,
 } from './services/WorkflowExecutionService';
 export type {
   AnalysisExecutionResult,
   WorkNodeExecutionResult,
+  AnalysisRunOptions,
 } from './services/AnalysisExecutionService';
 
 // Execution-result serialization (JSON-safe): shared by the api-server execute route and
@@ -125,7 +143,27 @@ export type {
   IConcurrencyConfig,
   ConcurrencyMode,
   AnalysisStatus,
+  ErrorPolicy,
+  IReportSettings,
 } from './interfaces/IAnalysisConfigJSON';
+
+// Execution reports kept per analysis (AnalysisReportService)
+export type {
+  ExecutionReport,
+  ExecutionReportSummary,
+  ExecutionReportListing,
+  ExecutionReportSource,
+  ExecutionReportStatus,
+  ExecutionReportTrim,
+} from './interfaces/IExecutionReport';
+export type { ExecutionReportInput } from './services/AnalysisReportService';
+
+// Runs that write nothing: a dry run of an analysis, a simulation of a config
+export { AnalysisConfigError } from './services/AnalysisSimulationService';
+export type { SimulationOptions } from './services/AnalysisSimulationService';
+export { MAX_DRY_RUN_WRITES } from './services/AnalysisExecutionService';
+export { DRY_RUN_INPUT_LIMITS } from './services/WorkflowExecutionService';
+export { REPORT_LIMITS, DETAILED_REPORT_MAX_RUNS } from './services/AnalysisReportService';
 
 // Trigger types
 export type {
@@ -143,6 +181,7 @@ export * from './constants/analysisAnchor';
 export * from './constants/analysisExecutionWorkflow';
 export * from './constants/analysisInput';
 export * from './constants/analysisOutput';
+export * from './constants/analysisReports';
 export * from './constants/analysisTrigger';
 export * from './constants/analysisWorknodeResolver';
 export * from './constants/analysisAlgorithm';
@@ -188,9 +227,16 @@ export {
   ReplayWrite,
   ReplayJournal,
   ReplayExecution,
+  DryRunBehaviour,
+  DryRunWrite,
+  DryRunJournal,
+  DryRunExecution,
+  RunStep,
   createAlgorithm,
   replayBehaviourOf,
   isHeldBackInReplay,
+  dryRunBehaviourOf,
+  DEFAULT_TRACE_MAX_RUNS,
   AlgorithmRegistry,
 } from './algorithms/definitions/core';
 

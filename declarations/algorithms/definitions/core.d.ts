@@ -36,7 +36,75 @@ export interface ExecutionMetadata {
      * referenceTime), to catch up runs that did not happen or to preview them. Absent for a live run.
      */
     replay?: ReplayExecution;
+    /**
+     * Keep what the blocks inside FOREACH / FILTER / IF sub-workflows gave at each of their runs
+     * (WorkNodeExecutionResult.subWorkflows), for a report such as the builder's recap. Off
+     * by default: a scheduled run reports to no one, and the outputs would stay in memory to the
+     * end of the run. `maxRuns`: the runs kept per FOREACH / FILTER — the first ones, plus as
+     * many again among those where a block failed (default DEFAULT_TRACE_MAX_RUNS).
+     */
+    trace?: boolean | {
+        maxRuns?: number;
+    };
+    /**
+     * Set when this execution writes nothing (a dry run of an analysis, or the simulation of a
+     * config): the blocks that change something do not run — the executor reports what they would
+     * have been given — and the history blocks only list their points (see DryRunBehaviour).
+     */
+    dryRun?: DryRunExecution;
 }
+/**
+ * What a block does in an execution that writes nothing — a dry run, a simulation:
+ * - `held`   it does not run: it changes the building's data (an attribute, a current value, a
+ *            node, a link, a file) or acts outside (a mail, a ticket, an HTTP call that is not a
+ *            GET). The run reports what it would have been given; what depends on it is skipped.
+ * - `listed` it runs, but only lists the points it would write (timeseries).
+ * Absent: it runs as usual — it reads or computes.
+ *
+ * Derived from the block's replay behaviour (state / external → held, history → listed) unless
+ * the definition sets its own `dryRun` — e.g. PING, which acts outside but changes nothing.
+ */
+export type DryRunBehaviour = 'held' | 'listed';
+/** A place in a run: the FOREACH / FILTER element, or the IF branch, a block ran in. */
+export interface RunStep {
+    /** The FOREACH / FILTER / IF block. */
+    blockId: string;
+    blockName: string;
+    /** FOREACH / FILTER: the element's index in the array, from 0. IF: 0. */
+    index: number;
+    /** FOREACH / FILTER: a short label of the element — a node's name, a value. */
+    item?: string;
+    /** IF: the branch that ran. */
+    branch?: 'then' | 'else';
+}
+/** Points a history block would have written, in an execution that writes nothing. */
+export interface DryRunWrite {
+    workNode?: string;
+    workNodeId?: string;
+    block?: string;
+    /** Inside FOREACH / FILTER / IF: the runs the block was in, outermost first. */
+    within?: RunStep[];
+    /** The endpoint it would have written to. */
+    target: string;
+    targetId: string;
+    /** The points, the first ones when there are many (`count` says how many). */
+    points: {
+        date: number;
+        value: number | boolean;
+    }[];
+    count: number;
+    /** The value it would also have set as the endpoint's current value. */
+    currentValue?: number | boolean;
+}
+/** Collects what an execution that writes nothing would have written. */
+export interface DryRunJournal {
+    write(entry: DryRunWrite): void;
+}
+export interface DryRunExecution {
+    journal: DryRunJournal;
+}
+/** Runs of a FOREACH / FILTER kept in a trace (see ExecutionMetadata.trace), when not given. */
+export declare const DEFAULT_TRACE_MAX_RUNS = 50;
 /**
  * What a block does, as far as a replay is concerned — running an analysis again at past times
  * ("what would it have computed at 10:00, three days ago?"; see AnalysisReplayService).
@@ -101,6 +169,8 @@ export interface AlgorithmRunContext {
     inputCount?: number;
     /** The block's name in its workflow, for messages. Set by the DAG executor. */
     blockName?: string;
+    /** Inside FOREACH / FILTER / IF: the runs the block is in, outermost first. Set by the DAG executor. */
+    within?: RunStep[];
 }
 export type AlgorithmInputs = IAlgorithmInput[];
 export interface AlgorithmDefinition {
@@ -126,12 +196,23 @@ export interface AlgorithmDefinition {
      * `input` is absent when a replay is only being planned. Absent: the block only computes.
      */
     readonly replay?: ReplayBehaviour | ((params: AlgorithmParams, input?: unknown) => ReplayBehaviour | undefined);
+    /**
+     * How the block behaves in an execution that writes nothing, when that is not what its replay
+     * behaviour says (see DryRunBehaviour): `run` for a block that acts outside but changes
+     * nothing — PING only checks a machine answers.
+     */
+    readonly dryRun?: DryRunBehaviour | 'run';
     run: (input: AlgorithmInputValue | AlgorithmInputValue[], params?: AlgorithmParams, context?: AlgorithmRunContext) => AlgorithmRunResult;
 }
 /** The block's replay behaviour for these parameters (and input, when known). */
 export declare const replayBehaviourOf: (algorithm: AlgorithmDefinition, params?: AlgorithmParams, input?: unknown) => ReplayBehaviour | undefined;
 /** A block that changes the present or acts outside never runs in a replay. */
 export declare const isHeldBackInReplay: (behaviour: ReplayBehaviour | undefined) => boolean;
+/**
+ * The block's behaviour in an execution that writes nothing, for these parameters (and input,
+ * when known): its own `dryRun`, else what its replay behaviour implies.
+ */
+export declare const dryRunBehaviourOf: (algorithm: AlgorithmDefinition, params?: AlgorithmParams, input?: unknown) => DryRunBehaviour | undefined;
 /**
  * Coerces a value into a number for numeric algorithms.
  * Accepts a real number or a numeric string (spinal attribute values come through

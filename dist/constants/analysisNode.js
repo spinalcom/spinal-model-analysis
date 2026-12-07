@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ERROR_POLICY_DEFINITIONS = exports.ANALYSIS_STATUS_DEFINITIONS = exports.CONCURRENCY_MODE_DEFINITIONS = exports.DEFAULT_ERROR_POLICY = exports.ERROR_POLICY_VALUES = exports.ERROR_POLICY_ATTR = exports.ERROR_POLICY_CATEGORY = exports.DEFAULT_ANALYSIS_STATUS = exports.ANALYSIS_STATUS_VALUES = exports.STATUS_ATTR = exports.STATUS_CATEGORY = exports.DEFAULT_CONCURRENCY = exports.DEFAULT_CONCURRENCY_LIMIT = exports.CONCURRENCY_ATTR_LIMIT = exports.CONCURRENCY_ATTR_MODE = exports.CONCURRENCY_CATEGORY = exports.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION = exports.ANALYSIS_NODE_TYPE = void 0;
+exports.REPORT_SETTING_DEFINITIONS = exports.DEFAULT_REPORT_SETTINGS = exports.MAX_REPORTS_KEPT = exports.REPORTS_ATTR_DETAILED = exports.REPORTS_ATTR_KEEP_FAILED = exports.REPORTS_ATTR_KEEP = exports.REPORTS_CATEGORY = exports.ERROR_POLICY_DEFINITIONS = exports.ANALYSIS_STATUS_DEFINITIONS = exports.CONCURRENCY_MODE_DEFINITIONS = exports.DEFAULT_ERROR_POLICY = exports.ERROR_POLICY_VALUES = exports.ERROR_POLICY_ATTR = exports.ERROR_POLICY_CATEGORY = exports.DEFAULT_ANALYSIS_STATUS = exports.ANALYSIS_STATUS_VALUES = exports.STATUS_ATTR = exports.STATUS_CATEGORY = exports.DEFAULT_CONCURRENCY = exports.DEFAULT_CONCURRENCY_LIMIT = exports.CONCURRENCY_ATTR_LIMIT = exports.CONCURRENCY_ATTR_MODE = exports.CONCURRENCY_CATEGORY = exports.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION = exports.ANALYSIS_NODE_TYPE = void 0;
 const analysisContext_1 = require("./analysisContext");
 exports.ANALYSIS_NODE_TYPE = 'analysisNode';
 exports.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION = analysisContext_1.ANALYSIS_CONTEXT_NODE_TYPE + 'Has' + exports.ANALYSIS_NODE_TYPE;
@@ -119,6 +119,48 @@ exports.ERROR_POLICY_DEFINITIONS = [
         value: 'stop',
         description: 'Fail-fast: the first block error aborts the whole workflow for that work node.',
         default: exports.DEFAULT_ERROR_POLICY === 'stop',
+    },
+];
+/**
+ * Documentation-attribute category holding which execution reports the analysis keeps (like
+ * the concurrency config): read each time a report is saved.
+ */
+exports.REPORTS_CATEGORY = 'executionReports';
+/** Attribute labels: the last runs kept, the last failed runs kept, and the detailed flag. */
+exports.REPORTS_ATTR_KEEP = 'keep';
+exports.REPORTS_ATTR_KEEP_FAILED = 'keepFailed';
+exports.REPORTS_ATTR_DETAILED = 'detailed';
+/** The most runs either list keeps. */
+exports.MAX_REPORTS_KEPT = 50;
+/** Reports kept when an analysis has no setting: the last 5 runs, the last 5 failed ones, no detail. */
+exports.DEFAULT_REPORT_SETTINGS = {
+    keep: 5,
+    keepFailed: 5,
+    detailed: false,
+};
+/** The report settings (IAnalysisConfigJSON.reports), described for the analyticOptions route. */
+exports.REPORT_SETTING_DEFINITIONS = [
+    {
+        name: 'keep',
+        type: 'number',
+        description: 'How many of the last runs are kept, whatever their outcome. 0 keeps none.',
+        default: exports.DEFAULT_REPORT_SETTINGS.keep,
+        min: 0,
+        max: exports.MAX_REPORTS_KEPT,
+    },
+    {
+        name: 'keepFailed',
+        type: 'number',
+        description: 'How many of the last runs in error, or partly failed, are kept — so an error stays readable after newer runs. 0 keeps none.',
+        default: exports.DEFAULT_REPORT_SETTINGS.keepFailed,
+        min: 0,
+        max: exports.MAX_REPORTS_KEPT,
+    },
+    {
+        name: 'detailed',
+        type: 'boolean',
+        description: "Also keep, for the organ's runs, what the blocks inside FOREACH / FILTER / IF gave at each iteration. Costs memory during the run.",
+        default: exports.DEFAULT_REPORT_SETTINGS.detailed,
     },
 ];
 //# sourceMappingURL=analysisNode.js.map

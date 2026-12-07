@@ -9,12 +9,51 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.MAX_DRY_RUN_WRITES = void 0;
 const analysisAnchor_1 = require("../constants/analysisAnchor");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
 const utils_1 = require("./utils");
 const concurrency_1 = require("./concurrency");
 const workNodes_1 = require("./workNodes");
+const AnalysisReportService_1 = require("./AnalysisReportService");
+/** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
+exports.MAX_DRY_RUN_WRITES = 500;
+/** The metadata of a run from its options: a dry run gets a journal for what it would have written. */
+function executionFrom(options, errorPolicy, writes, omitted) {
+    var _a;
+    if ((options === null || options === void 0 ? void 0 : options.dryRun) && options.replay)
+        throw new Error('A replay cannot also be a dry run.');
+    return Object.assign({ referenceTime: (_a = options === null || options === void 0 ? void 0 : options.referenceTime) !== null && _a !== void 0 ? _a : Date.now(), trigger: options === null || options === void 0 ? void 0 : options.trigger, 
+        // How block failures propagate within each work node's workflow (default 'continue').
+        errorPolicy, 
+        // Set when this is one run of a replay (AnalysisReplayService).
+        replay: options === null || options === void 0 ? void 0 : options.replay, 
+        // Keep what the blocks inside FOREACH / FILTER / IF gave (a report asked for it).
+        trace: options === null || options === void 0 ? void 0 : options.trace }, ((options === null || options === void 0 ? void 0 : options.dryRun)
+        ? {
+            dryRun: {
+                journal: {
+                    write: (entry) => {
+                        var _a;
+                        if (writes.length < exports.MAX_DRY_RUN_WRITES)
+                            writes.push(entry);
+                        else
+                            omitted.count++;
+                        if (typeof options.dryRun === 'object')
+                            (_a = options.dryRun.journal) === null || _a === void 0 ? void 0 : _a.write(entry);
+                    },
+                },
+            },
+        }
+        : {}));
+}
+/** What a dry run would have written, for its result. */
+function dryRunResult(options, writes, omitted) {
+    if (!(options === null || options === void 0 ? void 0 : options.dryRun))
+        return {};
+    return { dryRun: Object.assign({ writes }, (omitted.count ? { omittedWrites: omitted.count } : {})) };
+}
 /**
  * Orchestrates the full analysis execution pipeline:
  *
@@ -26,10 +65,11 @@ const workNodes_1 = require("./workNodes");
  *    b. Run the **Execution Workflow** DAG → performs the actual work, using input registers
  */
 class AnalysisExecutionService {
-    constructor(nodeManager, registry) {
+    constructor(nodeManager, registry, reports) {
         this.nodeManager = nodeManager;
         this.blockManager = new WorkflowBlockManagerService_1.default();
         this.executor = new WorkflowExecutionService_1.default(registry);
+        this.reports = reports !== null && reports !== void 0 ? reports : new AnalysisReportService_1.default(nodeManager);
     }
     // ─────────────────────────────────────────────────────
     //  FULL PIPELINE
@@ -41,20 +81,21 @@ class AnalysisExecutionService {
      * @returns A summary of execution results per work node
      */
     executeAnalysis(analysisNode, metadata) {
+        return __awaiter(this, void 0, void 0, function* () {
+            return this.withReport(analysisNode, metadata, undefined, (options) => this.runAnalysis(analysisNode, options));
+        });
+    }
+    runAnalysis(analysisNode, options) {
         var _a;
         return __awaiter(this, void 0, void 0, function* () {
             const analysisName = analysisNode.getName().get();
-            const execution = {
-                referenceTime: (_a = metadata === null || metadata === void 0 ? void 0 : metadata.referenceTime) !== null && _a !== void 0 ? _a : Date.now(),
-                trigger: metadata === null || metadata === void 0 ? void 0 : metadata.trigger,
-                // How block failures propagate within each work node's workflow (default 'continue').
-                errorPolicy: yield this.nodeManager.getErrorPolicy(analysisNode),
-                // Set when this is one run of a replay (AnalysisReplayService).
-                replay: metadata === null || metadata === void 0 ? void 0 : metadata.replay,
-            };
-            (0, utils_1.logMessage)(`[AnalysisExecution] Starting analysis: ${analysisName} (errorPolicy: ${execution.errorPolicy})`);
+            const writes = [];
+            const omitted = { count: 0 };
+            const execution = executionFrom(options, yield this.nodeManager.getErrorPolicy(analysisNode), writes, omitted);
+            (0, utils_1.logMessage)(`[AnalysisExecution] Starting analysis: ${analysisName} (errorPolicy: ${execution.errorPolicy}` +
+                `${execution.dryRun ? ', dry run' : ''})`);
             // ── Step 1: Resolve the anchor target node ──
-            const targetNode = yield this.resolveAnchorTarget(analysisNode);
+            const targetNode = (_a = options === null || options === void 0 ? void 0 : options.anchorTarget) !== null && _a !== void 0 ? _a : (yield this.resolveAnchorTarget(analysisNode));
             (0, utils_1.logMessage)(`[AnalysisExecution] Anchor target resolved: ${targetNode.getName().get()}`);
             // ── Step 2: Resolve work nodes via the worknode resolver workflow ──
             const workNodes = yield this.resolveWorkNodes(analysisNode, targetNode, execution);
@@ -67,13 +108,7 @@ class AnalysisExecutionService {
             const results = yield (0, concurrency_1.runWithConcurrency)(workNodes, concurrency, (workNode) => this.executeOnWorkNode(analysisNode, workNode, execution));
             (0, utils_1.logMessage)(`[AnalysisExecution] Analysis complete: ${analysisName} — ` +
                 `${results.filter((r) => r.success).length}/${results.length} succeeded`);
-            return {
-                analysisName,
-                referenceTime: execution.referenceTime,
-                trigger: execution.trigger,
-                totalWorkNodes: workNodes.length,
-                results,
-            };
+            return Object.assign({ analysisName, referenceTime: execution.referenceTime, trigger: execution.trigger, totalWorkNodes: workNodes.length, results }, dryRunResult(options, writes, omitted));
         });
     }
     /**
@@ -89,26 +124,58 @@ class AnalysisExecutionService {
      * @param metadata - Optional execution metadata (referenceTime, trigger info)
      */
     executeAnalysisForWorkNode(analysisNode, workNode, metadata) {
-        var _a;
+        return __awaiter(this, void 0, void 0, function* () {
+            return this.withReport(analysisNode, metadata, workNode, (options) => this.runAnalysisForWorkNode(analysisNode, workNode, options));
+        });
+    }
+    runAnalysisForWorkNode(analysisNode, workNode, options) {
         return __awaiter(this, void 0, void 0, function* () {
             const analysisName = analysisNode.getName().get();
-            const execution = {
-                referenceTime: (_a = metadata === null || metadata === void 0 ? void 0 : metadata.referenceTime) !== null && _a !== void 0 ? _a : Date.now(),
-                trigger: metadata === null || metadata === void 0 ? void 0 : metadata.trigger,
-                // Same failure semantics as a full run — a COV-triggered run must honor 'stop' too.
-                errorPolicy: yield this.nodeManager.getErrorPolicy(analysisNode),
-                replay: metadata === null || metadata === void 0 ? void 0 : metadata.replay,
-            };
+            const writes = [];
+            const omitted = { count: 0 };
+            // Same failure semantics as a full run — a COV-triggered run must honor 'stop' too.
+            const execution = executionFrom(options, yield this.nodeManager.getErrorPolicy(analysisNode), writes, omitted);
             (0, utils_1.logMessage)(`[AnalysisExecution] Starting single-work-node analysis: ${analysisName} ` +
                 `on "${workNode.getName().get()}"`);
             const result = yield this.executeOnWorkNode(analysisNode, workNode, execution);
-            return {
-                analysisName,
-                referenceTime: execution.referenceTime,
-                trigger: execution.trigger,
-                totalWorkNodes: 1,
-                results: [result],
-            };
+            return Object.assign({ analysisName, referenceTime: execution.referenceTime, trigger: execution.trigger, totalWorkNodes: 1, results: [result] }, dryRunResult(options, writes, omitted));
+        });
+    }
+    /**
+     * Runs `run` and, when `options.report` asks for it, keeps the report of the run — its result,
+     * or the error that stopped it (which is then thrown again). Saving a report never fails the run.
+     */
+    withReport(analysisNode, options, workNode, run) {
+        var _a;
+        return __awaiter(this, void 0, void 0, function* () {
+            const source = options === null || options === void 0 ? void 0 : options.report;
+            // A dry run changed nothing: the history keeps what happened.
+            if (!source || (options === null || options === void 0 ? void 0 : options.dryRun))
+                return run(options);
+            let settings;
+            try {
+                settings = yield this.nodeManager.getReportSettings(analysisNode);
+            }
+            catch (error) {
+                console.warn(`[AnalysisExecution] Report settings unreadable, no report kept: ${(_a = error === null || error === void 0 ? void 0 : error.message) !== null && _a !== void 0 ? _a : error}`);
+                return run(options);
+            }
+            if (settings.keep + settings.keepFailed === 0)
+                return run(options);
+            // A detailed report keeps what ran inside the loops — unless the caller chose.
+            const metadata = options.trace === undefined && settings.detailed
+                ? Object.assign(Object.assign({}, options), { trace: { maxRuns: AnalysisReportService_1.DETAILED_REPORT_MAX_RUNS } }) : options;
+            const startedAt = Date.now();
+            let result;
+            try {
+                result = yield run(metadata);
+            }
+            catch (error) {
+                yield this.reports.record(analysisNode, { source, startedAt, execution: metadata, workNode, error }, settings);
+                throw error;
+            }
+            yield this.reports.record(analysisNode, { source, startedAt, execution: metadata, workNode, result }, settings);
+            return result;
         });
     }
     /**
@@ -124,12 +191,15 @@ class AnalysisExecutionService {
             // input + execution workflows and their sub-workflows) instead of aborting. Under
             // 'stop', a block error throws and is caught below as a hard work-node failure.
             const failures = [];
+            // Traced: what the FOREACH / FILTER / IF of each workflow ran, with their blocks' outputs.
+            const inputTraces = execution.trace ? [] : undefined;
+            const executionTraces = execution.trace ? [] : undefined;
             try {
-                const inputRegisters = yield this.executeInputWorkflow(analysisNode, workNode, execution, failures);
+                const inputRegisters = yield this.executeInputWorkflow(analysisNode, workNode, execution, failures, inputTraces);
                 (0, utils_1.logMessage)(`[AnalysisExecution] Input workflow complete. Registers: [${[
                     ...inputRegisters.keys(),
                 ].join(', ')}]`);
-                const executionOutputs = yield this.executeExecutionWorkflow(analysisNode, workNode, inputRegisters, execution, failures);
+                const executionOutputs = yield this.executeExecutionWorkflow(analysisNode, workNode, inputRegisters, execution, failures, executionTraces);
                 const errored = failures.filter((f) => f.reason === 'error');
                 if (failures.length > 0) {
                     // A replay reports failures in its own result: a line per run and work node
@@ -137,22 +207,23 @@ class AnalysisExecutionService {
                     if (!execution.replay) {
                         console.warn(`[AnalysisExecution] Work node "${workNodeName}": ${errored.length} block error(s), ` +
                             `${failures.length - errored.length} skipped (errorPolicy=continue). ` +
-                            `Errors: ${errored.map((f) => `${f.blockName} [${f.algorithmName}]: ${f.error}`).join(' | ')}`);
+                            `Errors: ${errored.map((f) => `${f.blockName} [${f.algorithmName}]${(0, WorkflowExecutionService_1.describeFailurePlace)(f)}: ${f.error}`).join(' | ')}`);
                     }
                 }
                 else {
                     (0, utils_1.logMessage)(`[AnalysisExecution] Execution workflow complete for: ${workNodeName}`);
                 }
-                return {
-                    workNodeId: workNode.getId().get(),
-                    workNodeName,
+                return Object.assign({ workNodeId: workNode.getId().get(), workNodeName, 
                     // The work node ran; partial block failures are reported in blockFailures rather
                     // than marking the whole node failed (that's reserved for a hard 'stop' abort).
-                    success: true,
-                    inputRegisters: Object.fromEntries(inputRegisters),
-                    executionOutputs,
-                    blockFailures: failures.length > 0 ? failures : undefined,
-                };
+                    success: true, inputRegisters: Object.fromEntries(inputRegisters), executionOutputs, blockFailures: failures.length > 0 ? failures : undefined }, (inputTraces && executionTraces
+                    ? {
+                        subWorkflows: [
+                            ...inputTraces.map((trace) => (Object.assign(Object.assign({}, trace), { workflow: 'input' }))),
+                            ...executionTraces.map((trace) => (Object.assign(Object.assign({}, trace), { workflow: 'execution' }))),
+                        ],
+                    }
+                    : {}));
             }
             catch (error) {
                 const errorMessage = error instanceof Error ? error.message : String(error);
@@ -226,7 +297,7 @@ class AnalysisExecutionService {
      *
      * @returns The populated input registers map
      */
-    executeInputWorkflow(analysisNode, workNode, execution, failures) {
+    executeInputWorkflow(analysisNode, workNode, execution, failures, subWorkflows) {
         return __awaiter(this, void 0, void 0, function* () {
             const inputNode = yield this.nodeManager.getAnalysisInputNode(analysisNode);
             const dag = yield this.blockManager.loadWorkflowDAG(inputNode);
@@ -239,6 +310,7 @@ class AnalysisExecutionService {
                 blockOutputs: new Map(),
                 execution,
                 failures,
+                subWorkflows,
             };
             yield this.executor.executeDAG(dag, context);
             return context.inputRegisters;
@@ -253,7 +325,7 @@ class AnalysisExecutionService {
      *
      * @returns A record of block outputs keyed by block name (ref)
      */
-    executeExecutionWorkflow(analysisNode, workNode, inputRegisters, execution, failures) {
+    executeExecutionWorkflow(analysisNode, workNode, inputRegisters, execution, failures, subWorkflows) {
         return __awaiter(this, void 0, void 0, function* () {
             const workflowNode = yield this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode);
             const dag = yield this.blockManager.loadWorkflowDAG(workflowNode);
@@ -266,6 +338,7 @@ class AnalysisExecutionService {
                 blockOutputs: new Map(),
                 execution,
                 failures,
+                subWorkflows,
             };
             yield this.executor.executeDAG(dag, context);
             // Convert ID-keyed blockOutputs to name-keyed results

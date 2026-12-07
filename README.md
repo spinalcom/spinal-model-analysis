@@ -25,6 +25,91 @@ describes the blocks of the version it was built from, and the builder's canvas 
 version a BOS runs (« Module d'analyse … »). Bump the version in `package.json` when blocks change, so the
 two can be compared.
 
+## Execution reports
+
+`executeAnalysis(node, metadata)` returns, per work node, the outputs of the top-level blocks
+(`executionOutputs`) and the blocks that failed or were skipped (`blockFailures`).
+
+- **Inside loops.** A failure inside a FOREACH / FILTER / IF says where it happened, in `within`: the
+  element's index and a short label of it (a node's name), or the IF branch, for each level. For
+  example: `Par étage #2 « Étage 2 » › Par salle #2 « Salle 202 »` (`describeFailurePlace`).
+- **Traced runs.** With `metadata.trace`, each work node also gets `subWorkflows`: per FOREACH /
+  FILTER / IF, its runs (the element, or the branch taken), with what each block inside gave. Nested
+  loops are kept in the run they ran in. A FOREACH keeps its first 50 runs, plus up to 50 more where a
+  block failed; set the limit with `trace: { maxRuns }`. Every failure stays in `blockFailures`.
+- **Cost.** Tracing is off by default. A scheduled run reports to no one, and a trace would hold the
+  outputs in memory until the run ends. A replay never traces.
+
+The api-server's `POST /api/v1/analysis/analytics/:id/execute` traces, unless its body says
+`"trace": false`. The builder's « Exécuter » and « Simuler » show the result on every block, inside
+loops too. `serializeExecutionResult` makes it JSON-safe.
+
+## Running without writing
+
+An execution can run on the building's real nodes and write nothing.
+- **A dry run of an analysis.** Call `executeAnalysis(node, { dryRun: true })`.
+- **A simulation of a config that is not created.** Call `spinalAnalysisSimulationService.simulate(config, { anchorTarget })`.
+
+In both:
+
+- **What does not run.** A block runs unless it writes. Its `dryRun` behaviour (derived from
+  `replay`, see `dryRunBehaviourOf`) says so:
+  - `held`: a block that changes data (attributes, current values, nodes, links, files) or acts
+    outside (mails, tickets, HTTP other than GET) does not run. Its failure, reason `dryRun`, gives
+    what it would have received: its input, made JSON-safe and short, and its parameters. What
+    depends on it is skipped.
+  - `listed`: PUSH_ENDPOINT_VALUE and INSERT_TIMESERIES run but only list their points, in
+    `result.dryRun.writes`.
+  - PING and an HTTP GET run: they change nothing.
+- **Inside loops.** A block held back inside a FOREACH has its place in `within`, and so do the
+  points listed.
+- **Not kept.** A dry run is never saved in the analysis's history, and cannot be a replay.
+- **A simulation.** It is built by the same factory as a creation, so it gives the same checks and
+  the same errors (`AnalysisConfigError.errors`). The build happens in a private graph that is never
+  sent to the hub. The anchor is not linked: the target is given to the run, so the building's node
+  is not touched. Triggers are not checked. Afterwards, the private nodes are removed from
+  `SpinalGraphService`'s index.
+
+The api-server serves them at:
+- `POST /api/v1/analysis/simulate`: the config, with `anchorNodeId` as a server id;
+- `POST /api/v1/analysis/analytics/:id/dry-run`.
+
+The builder's « Simuler » simulates the canvas as it is; « Exécuter » runs the saved version for real.
+
+## Execution history
+
+`spinalAnalysisReportService` keeps reports of an analysis's runs, so they can be read later: who ran
+it (the organ on a trigger, or the API), when, how long it took, its status, and what it gave.
+
+- **What is kept.** Each analysis keeps its last `keep` runs, plus its last `keepFailed` runs in error
+  or partial (`reports` in the config: 5 and 5 by default, 0 to 50). An error stays readable after
+  newer runs. `detailed: true` also traces the organ's runs (their FOREACH / FILTER / IF, 20 runs per
+  loop).
+- **Who saves.** `executeAnalysis(node, { report: { kind, name } })` saves the run's report, whether it
+  runs or throws. Saving never fails the run. The organ passes `{ kind: 'organ', name: ORGAN_NAME }`;
+  the api-server's execute route passes `{ kind: 'api' }`. A replay saves nothing.
+- **Where.** The reports are stored in the graph, under the analysis node (relation
+  `analysisNodeHasanalysisExecutionReports`, outside its context). An update of the analysis keeps
+  them; each report records the analysis's revision, so `outdated` marks a run of an older version.
+- **Size.** Reports are stored in a fixed set of slots, at most `keep + keepFailed`, overwritten in
+  place. A process does not create a new model per run: the connector keeps every model it loads, and
+  the hub keeps every model it receives. Each slot holds a small summary, and the report behind a
+  pointer that is loaded only when the report is read. A report is shrunk to about 100 kB
+  (`REPORT_LIMITS`):
+  - failing work nodes are kept first, up to 50 work nodes;
+  - long arrays are stored as `{ _truncatedArray: { length, items } }`, and long texts are cut;
+  - if the report is still too big, traces, outputs and extra failures are dropped;
+  - `trimmed` lists what was left out.
+- **Reading.**
+  - `listReports(node)` returns the summaries, newest first, without loading any report;
+  - `getReport(node, id)` returns one report in full;
+  - `getLatestSummary(node)` returns the newest summary;
+  - `clearReports(node)` empties the history.
+
+The api-server serves them at `/api/v1/analysis/analytics/:id/reports` (list, `/:reportId`, `DELETE`)
+and `/api/v1/analysis/contexts/:id/analytics/reports/latest`. The builder's « Historique » button
+shows them, and each analysis card shows its last run.
+
 ## Replaying the past
 
 `spinalAnalysisReplayService` runs an analysis again at past times: every time its CRON / INTERVAL_TIME
@@ -63,4 +148,4 @@ replayed over the last 3 days, writes the 72 points it would have written.
   server stays responsive.
 
 The api-server serves it at `/api/v1/analysis/analytics/:id/replay` (`plan`, start, poll, cancel), and
-the builder's « Rejouer » button, next to « Simuler », drives it.
+the builder's « Rejouer » button, next to « Exécuter », drives it.
