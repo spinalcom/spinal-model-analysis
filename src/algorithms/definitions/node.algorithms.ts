@@ -137,7 +137,7 @@ const loadByServerId = (serverId: number): Promise<unknown> => {
   });
 };
 
-// ── Graph writes (CREATE_NODE / LINK_NODES) ──────────────────────────────────
+// ── Graph writes (CREATE_NODE / LINK_NODES / UNLINK_NODES) ───────────────────
 
 /** The relation types a link can use, as the graph library names them. */
 const RELATION_TYPES: string[] = [SPINAL_RELATION_PTR_LST_TYPE, SPINAL_RELATION_LST_PTR_TYPE, SPINAL_RELATION_TYPE];
@@ -274,6 +274,74 @@ const addLink = async (
 ): Promise<void> => {
   if (context) await parent.addChildInContext(child, relationName, relationType, context);
   else await parent.addChild(child, relationName, relationType);
+};
+
+const UNLINK_RELATION_TYPE_PARAM = {
+  name: 'relationType',
+  type: 'string',
+  description: 'Only unlink through this relation type: PtrLst, LstPtr or Ref. Leave empty for any type (the usual case).',
+  options: RELATION_TYPES,
+  required: false,
+};
+
+/** The relation types UNLINK_NODES looks in: the one asked for, else all of them. */
+const resolveUnlinkTypes = (raw: unknown): string[] => {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return RELATION_TYPES;
+  const requested = RELATION_TYPES.find((type) => type.toLowerCase() === String(raw).trim().toLowerCase());
+  if (!requested) {
+    throw new Error(`UNLINK_NODES: "relationType" must be one of ${RELATION_TYPES.join(', ')}, got ${JSON.stringify(raw)}`);
+  }
+  return [requested];
+};
+
+/**
+ * The parent or child input of UNLINK_NODES as a list. Null — a lookup that found nothing, with
+ * "ifNotFound": "null" — is nothing to unlink, in a list too.
+ */
+const asUnlinkNodes = (value: unknown, role: string): SpinalNode<any>[] => {
+  if (value === null || value === undefined) return [];
+  if (isSpinalNode(value)) return [value];
+  if (Array.isArray(value)) {
+    const present = value.filter((item) => item !== null && item !== undefined);
+    if (isNodeArray(present)) return mergeUnique([present]);
+  }
+  throw new Error(`UNLINK_NODES expects a SpinalNode or a list of SpinalNodes as the ${role}`);
+};
+
+/** Relation objects, as removeChild works on them; not part of SpinalNode's public typings. */
+const relationOf = (parent: SpinalNode<any>, relationName: string, type: string): any =>
+  (parent as any)._getRelation(relationName, type);
+
+/** The ids of the children `parent` holds through its relations named `relationName` of these types. */
+const childIdsThrough = (parent: SpinalNode<any>, relationName: string, types: string[]): Set<string> => {
+  const ids = new Set<string>();
+  for (const type of types) {
+    if (!parent.hasRelation(relationName, type)) continue;
+    for (const id of relationOf(parent, relationName, type).getChildrenIds() as string[]) ids.add(id);
+  }
+  return ids;
+};
+
+/** Removes every link from `parent` to `child` through `relationName`, in each of these types that holds it. */
+const removeLinks = async (
+  parent: SpinalNode<any>,
+  child: SpinalNode<any>,
+  relationName: string,
+  types: string[]
+): Promise<void> => {
+  const childId = child.getId().get();
+  for (const type of types) {
+    if (!parent.hasRelation(relationName, type)) continue;
+    if (!(relationOf(parent, relationName, type).getChildrenIds() as string[]).includes(childId)) continue;
+    try {
+      await parent.removeChild(child, relationName, type);
+    } catch (error) {
+      throw new Error(
+        `UNLINK_NODES: could not unlink ${nodeLabel(child)} from ${nodeLabel(parent)} through "${relationName}" ` +
+        `(${type}): ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
 };
 
 /** The "ifExists" parameter of CREATE_NODE. */
@@ -1116,7 +1184,8 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
       'under that relation is not linked again, so re-running the analytic never fails or duplicates. Set ' +
       '"contextName" to register the links in a context, so the children show in its tree in the BOS; leave ' +
       'it empty for plain links. Refuses to link a node to itself, or under its own child through the same ' +
-      'relation (a cycle). Takes 2 inputs: [parent, child(ren)]; returns the child input unchanged, for chaining.',
+      'relation (a cycle). A node already linked elsewhere stays linked there — to move it, see UNLINK_NODES. ' +
+      'Takes 2 inputs: [parent, child(ren)]; returns the child input unchanged, for chaining.',
     inputs: [
       { name: 'parent', types: ['SpinalNode'], description: 'The node to link under.', required: true },
       { name: 'child', types: ['SpinalNode', 'SpinalNode[]'], description: 'The node, or list of nodes, to link under the parent.', required: true },
@@ -1170,6 +1239,85 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
           }
           await addLink(parent, child, relationName, relationType, linkContext);
         });
+      }
+      return childInput as any;
+    },
+  }),
+
+  createAlgorithm({
+    name: 'UNLINK_NODES',
+    replay: 'state',
+    description:
+      'Unlinks a child node — or every node of a list — from a parent node, or from each node of a list ' +
+      'of parents, through the "relationName" relation: the counterpart of LINK_NODES. Only the link is ' +
+      'removed; the nodes, their other links and their children stay — but a node unlinked from its only ' +
+      'parent is linked to nothing, and the BOS no longer shows it. Idempotent: a child that is not ' +
+      'linked under a parent is left as is, so re-running the analytic never fails. To MOVE a node — e.g. ' +
+      'an equipment into another group of its category, which the BOS group service does by itself but an ' +
+      'analytic does not — link it under the new parent with LINK_NODES, and wire the other candidates ' +
+      'here as the parent (e.g. every group of the category: GET_NODE_CHILDREN with regex "^hasGroup$") ' +
+      'and the new parent into "keep": it is never unlinked from it, whatever order the two blocks run in. ' +
+      'A parent or child that is null (a lookup that found nothing, with "ifNotFound": "null") unlinks ' +
+      'nothing. Takes 2 or 3 inputs: [parent(s), child(ren), keep]; returns the child input unchanged, ' +
+      'for chaining.',
+    inputs: [
+      { name: 'parent', types: ['SpinalNode', 'SpinalNode[]'], description: 'The node to unlink from — or a list of nodes: the child is unlinked from each one that holds it.', required: true },
+      { name: 'child', types: ['SpinalNode', 'SpinalNode[]'], description: 'The node, or list of nodes, to unlink.', required: true },
+      { name: 'keep', types: ['SpinalNode', 'SpinalNode[]'], description: 'The parent(s) never to unlink from, even when wired as the parent — typically the new parent given to LINK_NODES, when moving a node. Leave it unwired to keep none.', required: false },
+    ],
+    outputType: 'any',
+    parameters: [RELATION_NAME_PARAM, UNLINK_RELATION_TYPE_PARAM],
+    run: async (input, params, context): AlgorithmRunResult => {
+      // Positional inputs; the executor's wired-input count tells [parent, child] from a lone list
+      // of two nodes, and from [parent, child, keep].
+      const wired = context?.inputCount ?? (Array.isArray(input) ? input.length : 1);
+      if ((wired !== 2 && wired !== 3) || !Array.isArray(input) || input.length !== wired) {
+        throw new Error('UNLINK_NODES expects 2 or 3 inputs: [parent(s), child(ren), keep] — wire at least the parent and the child');
+      }
+      const [parentInput, childInput, keepInput] = input as unknown[];
+      const parents = asUnlinkNodes(parentInput, 'parent');
+      const children = asUnlinkNodes(childInput, 'child');
+      // Unlike a missing parent or child, a missing node to keep is no reason to do nothing: what it
+      // was meant to protect would be unlinked. So a wired "keep" must hold nodes.
+      let keep: SpinalNode<any>[] = [];
+      if (wired === 3) {
+        if (isSpinalNode(keepInput)) keep = [keepInput];
+        else if (isNodeArray(keepInput)) keep = keepInput;
+        else {
+          const got = keepInput === null ? 'null' : Array.isArray(keepInput) ? 'a list holding something else' : typeof keepInput;
+          throw new Error(
+            `UNLINK_NODES: "keep" must be a SpinalNode or a list of SpinalNodes, got ${got} — the parent(s) to ` +
+            'keep are unknown, so nothing is unlinked'
+          );
+        }
+      }
+
+      const relationName = requireRelationName(params, 'UNLINK_NODES');
+      const types = resolveUnlinkTypes(params?.relationType);
+
+      // LINK_NODES returns its CHILD: wired into "keep" by mistake, it would protect the child and
+      // leave the new parent unprotected — the child would be unlinked from where it was just linked.
+      const childIds = new Set(children.map((child) => child.getId().get()));
+      const keptChild = keep.find((node) => childIds.has(node.getId().get()));
+      if (keptChild) {
+        throw new Error(
+          `UNLINK_NODES: ${nodeLabel(keptChild)} is wired both as a child to unlink and as a parent to keep — wire ` +
+          'the parent(s) to keep (e.g. the new group) into "keep"; LINK_NODES returns its child, not its parent'
+        );
+      }
+      const keepIds = new Set(keep.map((node) => node.getId().get()));
+
+      for (const parent of parents) {
+        const parentId = parent.getId().get();
+        if (keepIds.has(parentId)) continue;
+        const linked = childIdsThrough(parent, relationName, types);
+        for (const child of children) {
+          const childId = child.getId().get();
+          if (!linked.has(childId)) continue;
+          // Same lock as LINK_NODES: a link and an unlink of the same pair never interleave, and
+          // parallel unlinks of it remove it once (the check runs again inside).
+          await withKeyLock(`link|${parentId}|${relationName}|${childId}`, () => removeLinks(parent, child, relationName, types));
+        }
       }
       return childInput as any;
     },

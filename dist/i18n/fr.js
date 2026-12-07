@@ -304,7 +304,7 @@ exports.FR = {
     },
     LINK_NODES: {
         label: 'Lier des nœuds',
-        description: 'Lie un nœud enfant — ou chaque nœud d\'une liste — sous un nœud parent via la relation « relationName » (par ex. placer dans un groupe les pièces retenues par un FILTER). Idempotent : un enfant déjà lié par cette relation n\'est pas lié à nouveau, ré-exécuter l\'analytique n\'échoue donc jamais et ne crée pas de doublon. Renseignez « contextName » pour enregistrer les liens dans un contexte, afin que les enfants apparaissent dans son arborescence dans le BOS ; laissez-le vide pour des liens simples. Refuse de lier un nœud à lui-même, ou sous son propre enfant via la même relation (un cycle). Prend 2 entrées : [parent, enfant(s)] ; renvoie l\'entrée enfant inchangée, pour enchaîner.',
+        description: 'Lie un nœud enfant — ou chaque nœud d\'une liste — sous un nœud parent via la relation « relationName » (par ex. placer dans un groupe les pièces retenues par un FILTER). Idempotent : un enfant déjà lié par cette relation n\'est pas lié à nouveau, ré-exécuter l\'analytique n\'échoue donc jamais et ne crée pas de doublon. Renseignez « contextName » pour enregistrer les liens dans un contexte, afin que les enfants apparaissent dans son arborescence dans le BOS ; laissez-le vide pour des liens simples. Refuse de lier un nœud à lui-même, ou sous son propre enfant via la même relation (un cycle). Un nœud déjà lié ailleurs y reste lié — pour le déplacer, voir UNLINK_NODES. Prend 2 entrées : [parent, enfant(s)] ; renvoie l\'entrée enfant inchangée, pour enchaîner.',
         inputs: {
             parent: 'Le nœud sous lequel lier.',
             child: 'Le nœud, ou la liste de nœuds, à lier sous le parent.',
@@ -313,6 +313,19 @@ exports.FR = {
             relationName: RELATION_NAME_FR,
             relationType: RELATION_TYPE_FR,
             contextName: CONTEXT_NAME_FR,
+        },
+    },
+    UNLINK_NODES: {
+        label: 'Délier des nœuds',
+        description: 'Délie un nœud enfant — ou chaque nœud d\'une liste — d\'un nœud parent, ou de chaque nœud d\'une liste de parents, via la relation « relationName » : l\'inverse de LINK_NODES. Seul le lien est retiré ; les nœuds, leurs autres liens et leurs enfants restent — mais un nœud délié de son seul parent n\'est plus lié à rien, et le BOS ne l\'affiche plus. Idempotent : un enfant qui n\'est pas lié sous un parent est laissé tel quel, ré-exécuter l\'analytique n\'échoue donc jamais. Pour DÉPLACER un nœud — par ex. un équipement vers un autre groupe de sa catégorie, ce que le service de groupes du BOS fait de lui-même mais pas une analytique — liez-le sous son nouveau parent avec LINK_NODES, et câblez ici les autres candidats comme parent (par ex. tous les groupes de la catégorie : GET_NODE_CHILDREN avec la regex « ^hasGroup$ ») et le nouveau parent dans « keep » : il n\'en est jamais délié, quel que soit l\'ordre d\'exécution des deux blocs. Un parent ou un enfant null (une recherche qui n\'a rien trouvé, avec « ifNotFound » à « null ») ne délie rien. Prend 2 ou 3 entrées : [parent(s), enfant(s), keep] ; renvoie l\'entrée enfant inchangée, pour enchaîner.',
+        inputs: {
+            parent: 'Le nœud dont délier — ou une liste de nœuds : l\'enfant est délié de chacun de ceux qui le portent.',
+            child: 'Le nœud, ou la liste de nœuds, à délier.',
+            keep: 'Le ou les parents dont ne jamais délier, même câblés comme parent — typiquement le nouveau parent donné à LINK_NODES, pour déplacer un nœud. Entrée facultative : laissez-la non reliée pour n\'en garder aucun.',
+        },
+        parameters: {
+            relationName: RELATION_NAME_FR,
+            relationType: 'Ne délier que via ce type de relation : PtrLst, LstPtr ou Ref. Laissez vide pour tous les types (le cas habituel).',
         },
     },
     SHARE_VALUE: {

@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-137 blocks, from spinal-model-analysis 3.3.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+138 blocks, from spinal-model-analysis 3.3.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -26,6 +26,7 @@ Find nodes through the graph, read their info, create and link them.
 - `FIND_NODE(nodes: SpinalNode | SpinalNode[]) → SpinalNode` · filterProperty*, regexFilter*, ifNotFound — Returns the first node matching the specified criteria (like FILTER_NODE but returns a single node).
 - `CREATE_NODE(parent: SpinalNode, name?: string | number) → SpinalNode` · name, type*, relationName*, relationType, contextName, ifExists — Creates a node and links it under a parent node — a node that is not linked into the graph is never saved, so creation always attaches it.
 - `LINK_NODES(parent: SpinalNode, child: SpinalNode | SpinalNode[]) → any` · relationName*, relationType, contextName — Links a child node — or every node of a list — under a parent node through the "relationName" relation (e.g.
+- `UNLINK_NODES(parent: SpinalNode | SpinalNode[], child: SpinalNode | SpinalNode[], keep?: SpinalNode | SpinalNode[]) → any` · relationName*, relationType — Unlinks a child node — or every node of a list — from a parent node, or from each node of a list of parents, through the "relationName" relation: the counterpart of LINK_NODES.
 - `SHARE_VALUE(source: SpinalNode, target: SpinalNode) → SpinalNode` · sourceProperty*, targetProperty — Makes two nodes hold the SAME value instead of two copies: the target's property becomes the source's, so a write on either node — by an analytic, the BOS, or a connector — shows on both at once, w…
 - `CURRENT_NODE() → SpinalNode` — Returns the current work node from the execution context.
 

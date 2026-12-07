@@ -5,7 +5,9 @@ const H = require('./helpers');
 const {
   SpinalContext,
   SpinalGraphService,
+  SpinalNode,
   SPINAL_RELATION_PTR_LST_TYPE: PTR_LST,
+  SPINAL_RELATION_LST_PTR_TYPE: LST_PTR,
 } = require('spinal-env-viewer-graph-service');
 
 const algo = (name) => H.mod.ALGORITHM_REGISTRY.get(name);
@@ -14,6 +16,11 @@ const makeNode = (name, type = 'geographicRoom') =>
 const names = (nodes) => nodes.map((n) => n.getName().get()).sort();
 const createNode = (input, params, context) => algo('CREATE_NODE').run(input, params, context);
 const linkNodes = (parent, child, params, context) => algo('LINK_NODES').run([parent, child], params, context);
+/** UNLINK_NODES as the executor calls it: [parent, child], or [parent, child, keep] when keep is given. */
+const unlinkNodes = (parent, child, params, keep) =>
+  keep === undefined
+    ? algo('UNLINK_NODES').run([parent, child], params, { inputCount: 2 })
+    : algo('UNLINK_NODES').run([parent, child, keep], params, { inputCount: 3 });
 /** Whether the BOS tree of `context` shows `child` under `parent` — the check the tree itself makes. */
 const visibleIn = async (parent, context, child) =>
   (await parent.getChildrenInContext(context)).some((n) => n.getId().get() === child.getId().get());
@@ -173,6 +180,186 @@ describe('LINK_NODES', () => {
 
   it('rejects a non-node child', async () => {
     await assert.rejects(() => linkNodes(group, 'Bureau 1', params), /a SpinalNode or a list of SpinalNodes as the child/);
+  });
+});
+
+describe('UNLINK_NODES', () => {
+  // A category « Lots » of three groups, and a group of another category; three equipments of a room,
+  // all in « CVC » and in « R+1 » — as the BOS group contexts hold them.
+  const rel = 'groupHasBIMObject';
+  const params = { relationName: rel };
+  let lots;
+  let cvc;
+  let plumbing;
+  let electricity;
+  let firstFloor;
+  let equipments;
+  const makeGroup = (category, name) =>
+    createNode(category, { name, type: 'BIMObjectGroup', relationName: 'hasGroup', contextName: 'Groupes' });
+  const membersOf = async (group) => names(await group.getChildren(rel));
+  const groupsOf = async (equipment) => names(await equipment.getParents(rel));
+
+  before(async () => {
+    lots = await createNode(groups, { name: 'Lots', type: 'groupingCategory', relationName: 'hasCategory', contextName: 'Groupes' });
+    const floors = await createNode(groups, { name: 'Étages', type: 'groupingCategory', relationName: 'hasCategory', contextName: 'Groupes' });
+    cvc = await makeGroup(lots, 'CVC');
+    plumbing = await makeGroup(lots, 'Plomberie');
+    electricity = await makeGroup(lots, 'Électricité');
+    firstFloor = await makeGroup(floors, 'R+1');
+    equipments = ['CTA 1', 'CTA 2', 'Pompe'].map((name) => makeNode(name, 'BIMObject'));
+    for (const equipment of equipments) await rooms[0].addChildInContext(equipment, 'hasBimObject', PTR_LST, spatial);
+    await linkNodes(cvc, equipments, { relationName: rel, contextName: 'Groupes' });
+    await linkNodes(firstFloor, equipments, { relationName: rel, contextName: 'Groupes' });
+  });
+
+  it('unlinks one node, or every node of a list — only that link; returns the child input', async () => {
+    const [cta1, cta2, pump] = equipments;
+    assert.equal(await unlinkNodes(cvc, pump, params), pump);
+    assert.deepEqual(await membersOf(cvc), ['CTA 1', 'CTA 2']);
+    assert.deepEqual(await groupsOf(pump), ['R+1'], 'its parents no longer list the group');
+    assert.equal(await visibleIn(cvc, groups, pump), false, 'gone from the Groupes tree under CVC');
+    assert.equal(await visibleIn(firstFloor, groups, pump), true, 'still in its other group');
+    assert.ok((await rooms[0].getChildren('hasBimObject')).includes(pump), 'and still in its room');
+
+    const both = [cta1, cta2];
+    assert.equal(await unlinkNodes(cvc, both, params), both);
+    assert.deepEqual(await membersOf(cvc), []);
+    await linkNodes(cvc, equipments, { relationName: rel, contextName: 'Groupes' });
+  });
+
+  it('is idempotent — a child that is not linked is left as is, even when runs overlap', async () => {
+    await unlinkNodes(plumbing, equipments, params); // never linked there
+    await unlinkNodes(cvc, equipments[0], { relationName: 'noSuchRelation' });
+    assert.deepEqual(await membersOf(cvc), ['CTA 1', 'CTA 2', 'Pompe']);
+
+    await Promise.all(Array.from({ length: 6 }, () => unlinkNodes(cvc, equipments[2], params)));
+    assert.deepEqual(await membersOf(cvc), ['CTA 1', 'CTA 2']);
+    assert.deepEqual(await groupsOf(equipments[2]), ['R+1']);
+    await linkNodes(cvc, equipments[2], { relationName: rel, contextName: 'Groupes' });
+  });
+
+  it('moves a node to another group of its category, with LINK_NODES and "keep" — in either order, and writes nothing once moved', async () => {
+    const [cta1] = equipments;
+    const categoryGroups = await lots.getChildren('hasGroup');
+    assert.equal(categoryGroups.length, 3);
+
+    // Link, then unlink from the category's other groups.
+    await linkNodes(plumbing, cta1, { relationName: rel, contextName: 'Groupes' });
+    await unlinkNodes(categoryGroups, cta1, params, plumbing);
+    assert.deepEqual(await groupsOf(cta1), ['Plomberie', 'R+1'], 'out of CVC, still in the group of the other category');
+    assert.equal(await visibleIn(plumbing, groups, cta1), true);
+
+    // Counts the graph library's removals, to tell a run that rewrites links from one that does not.
+    const proto = Object.getPrototypeOf(cvc);
+    assert.equal(proto, SpinalNode.prototype);
+    const original = proto.removeChild;
+    let removals = 0;
+    proto.removeChild = function (...args) {
+      removals += 1;
+      return original.apply(this, args);
+    };
+    try {
+      // The other order gives the same.
+      await unlinkNodes(categoryGroups, cta1, params, electricity);
+      await linkNodes(electricity, cta1, { relationName: rel, contextName: 'Groupes' });
+      assert.deepEqual(await groupsOf(cta1), ['R+1', 'Électricité']);
+      assert.equal(removals, 1, 'unlinked from « Plomberie » only');
+
+      // Run again: already in place — nothing is unlinked, so nothing is rewritten.
+      await linkNodes(electricity, cta1, { relationName: rel, contextName: 'Groupes' });
+      await unlinkNodes(categoryGroups, cta1, params, electricity);
+    } finally {
+      proto.removeChild = original;
+    }
+    assert.equal(removals, 1, 'no removal on the run that found it in place');
+    assert.deepEqual(await groupsOf(cta1), ['R+1', 'Électricité']);
+  });
+
+  it('refuses a "keep" that holds no node, or the child itself (LINK_NODES\' output) — and then unlinks nothing', async () => {
+    const [, cta2] = equipments;
+    const categoryGroups = await lots.getChildren('hasGroup');
+    await assert.rejects(() => unlinkNodes(categoryGroups, cta2, params, null), /"keep" must be a SpinalNode or a list of SpinalNodes, got null/);
+    await assert.rejects(() => unlinkNodes(categoryGroups, cta2, params, [plumbing, null]), /"keep" must be a SpinalNode or a list of SpinalNodes, got a list holding something else/);
+    await assert.rejects(() => unlinkNodes(categoryGroups, cta2, params, cta2), /"CTA 2" is wired both as a child to unlink and as a parent to keep/);
+    assert.deepEqual(await groupsOf(cta2), ['CVC', 'R+1']);
+
+    await unlinkNodes(categoryGroups, cta2, params, []); // an empty list keeps nothing
+    assert.deepEqual(await groupsOf(cta2), ['R+1']);
+    await linkNodes(cvc, cta2, { relationName: rel, contextName: 'Groupes' });
+  });
+
+  it('a null parent or child — a lookup that found nothing — unlinks nothing; nulls in a list are skipped', async () => {
+    const [, cta2, pump] = equipments;
+    assert.equal(await unlinkNodes(null, cta2, params), cta2);
+    assert.equal(await unlinkNodes(cvc, null, params), null);
+    assert.deepEqual(await membersOf(cvc), ['CTA 2', 'Pompe']);
+    await unlinkNodes([null, cvc], [cta2, null], params);
+    assert.deepEqual(await membersOf(cvc), ['Pompe']);
+    assert.deepEqual(await groupsOf(pump), ['CVC', 'R+1']);
+    await linkNodes(cvc, cta2, { relationName: rel, contextName: 'Groupes' });
+  });
+
+  it('relationType: any type by default, else only that one; refuses an unknown one', async () => {
+    const parent = makeNode('Two relations', 'custom');
+    const child = makeNode('Held twice', 'custom');
+    await parent.addChild(child, 'hasTwin', PTR_LST);
+    await parent.addChild(child, 'hasTwin', LST_PTR);
+    await assert.rejects(() => unlinkNodes(parent, child, { relationName: 'hasTwin', relationType: 'bogus' }), /"relationType" must be one of PtrLst, LstPtr, Ref/);
+
+    await unlinkNodes(parent, child, { relationName: 'hasTwin', relationType: 'lstptr' }); // case-insensitive
+    assert.deepEqual(parent._getRelation('hasTwin', LST_PTR).getChildrenIds(), []);
+    assert.deepEqual(parent._getRelation('hasTwin', PTR_LST).getChildrenIds(), [child.getId().get()]);
+
+    await parent.addChild(child, 'hasTwin', LST_PTR);
+    await unlinkNodes(parent, child, { relationName: 'hasTwin' });
+    assert.deepEqual(await parent.getChildren('hasTwin'), []);
+    assert.deepEqual(await child.getParents('hasTwin'), []);
+  });
+
+  it('rejects a lone node list wired as the parent, a non-node child, a missing relation name', async () => {
+    await assert.rejects(
+      () => algo('UNLINK_NODES').run([cvc, equipments[0]], params, { inputCount: 1 }),
+      /expects 2 or 3 inputs/
+    );
+    await assert.rejects(() => unlinkNodes(cvc, 'CTA 1', params), /a SpinalNode or a list of SpinalNodes as the child/);
+    await assert.rejects(() => unlinkNodes('CVC', equipments[0], params), /a SpinalNode or a list of SpinalNodes as the parent/);
+    await assert.rejects(() => unlinkNodes(cvc, equipments[0], {}), /non-empty "relationName"/);
+    assert.deepEqual(await membersOf(cvc), ['CTA 2', 'Pompe'], 'nothing was unlinked');
+  });
+
+  it('writes the building, so it never runs in a replay nor in an execution that writes nothing', () => {
+    assert.equal(H.core.replayBehaviourOf(algo('UNLINK_NODES'), params, undefined), 'state');
+    assert.equal(H.core.dryRunBehaviourOf(algo('UNLINK_NODES'), params, undefined), 'held');
+  });
+
+  it('end to end: an analytic moves the pumps of a room into « Plomberie », however often it runs', async () => {
+    const config = {
+      contextName: 'Ctx graph-write',
+      analysisName: 'Move the pumps to Plomberie',
+      executionWorkflow: { blocks: [
+        { ref: 'Groups ctx', algorithmName: 'GET_CONTEXT', parameters: { name: 'Groupes' } },
+        { ref: 'Category', algorithmName: 'GET_NODE_CHILD', inputs: ['Groups ctx'], parameters: { regex: '^hasCategory$', regexFilter: '^Lots$' } },
+        { ref: 'Category groups', algorithmName: 'GET_NODE_CHILDREN', inputs: ['Category'], parameters: { regex: '^hasGroup$' } },
+        { ref: 'Target', algorithmName: 'FIND_NODE', inputs: ['Category groups'], parameters: { filterProperty: 'name', regexFilter: '^Plomberie$' } },
+        { ref: 'Equipments', algorithmName: 'GET_NODE_CHILDREN', inputs: ['$node'], parameters: { regex: '^hasBimObject$' } },
+        { ref: 'Pumps', algorithmName: 'FILTER_NODE', inputs: ['Equipments'], parameters: { filterProperty: 'name', regexFilter: '^Pompe' } },
+        { ref: 'Link', algorithmName: 'LINK_NODES', inputs: ['Target', 'Pumps'], parameters: { relationName: rel, contextName: 'Groupes' } },
+        { ref: 'Unlink', algorithmName: 'UNLINK_NODES', inputs: ['Category groups', 'Link', 'Target'], parameters: { relationName: rel } },
+      ] },
+    };
+    assert.deepEqual(H.factory.validateConfig(config), []);
+    const { dag } = await H.createAndLoad(config, graph);
+    const executor = H.makeExecutor(H.makeRegistry({}));
+    const pump = equipments[2];
+    assert.deepEqual(await groupsOf(pump), ['CVC', 'R+1']);
+
+    for (let run = 1; run <= 3; run++) {
+      const ctx = await H.runDag(executor, dag, { workNode: rooms[0] });
+      assert.deepEqual(ctx.failures, [], `run ${run}: no failures`);
+      assert.deepEqual(await groupsOf(pump), ['Plomberie', 'R+1'], `run ${run}: moved within its category only`);
+      assert.equal(await visibleIn(plumbing, groups, pump), true, `run ${run}: shown under « Plomberie »`);
+      assert.deepEqual(await membersOf(cvc), ['CTA 2'], `run ${run}: the other equipments stay`);
+    }
   });
 });
 

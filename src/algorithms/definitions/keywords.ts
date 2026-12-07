@@ -92,6 +92,7 @@ export const ALGORITHM_KEYWORDS: Record<string, readonly string[]> = {
   FIND_NODE: ['recherche', 'search', 'regex'],
   CREATE_NODE: ['ajouter', 'add', 'nouveau', 'new'],
   LINK_NODES: ['relation', 'attacher', 'attach', 'groupe', 'group', 'addChild'],
+  UNLINK_NODES: ['délier', 'détacher', 'detach', 'retirer', 'enlever', 'remove', 'supprimer', 'déplacer', 'move', 'groupe', 'group', 'relation', 'removeChild'],
   SHARE_VALUE: ['lier', 'lien', 'link', 'partage', 'shared', 'commun', 'miroir', 'mirror', 'synchroniser', 'sync', 'référence', 'reference', 'modelRef', 'alias', 'jumeau', 'twin'],
   CURRENT_NODE: ['$node', 'work node', 'self'],
 

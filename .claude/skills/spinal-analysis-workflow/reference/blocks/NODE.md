@@ -257,7 +257,7 @@ Link Nodes · French label in the builder: « Lier des nœuds »
 
 `LINK_NODES(parent: SpinalNode, child: SpinalNode | SpinalNode[]) → any`
 
-Links a child node — or every node of a list — under a parent node through the "relationName" relation (e.g. put the rooms kept by a FILTER into a group). Idempotent: a child already linked under that relation is not linked again, so re-running the analytic never fails or duplicates. Set "contextName" to register the links in a context, so the children show in its tree in the BOS; leave it empty for plain links. Refuses to link a node to itself, or under its own child through the same relation (a cycle). Takes 2 inputs: [parent, child(ren)]; returns the child input unchanged, for chaining.
+Links a child node — or every node of a list — under a parent node through the "relationName" relation (e.g. put the rooms kept by a FILTER into a group). Idempotent: a child already linked under that relation is not linked again, so re-running the analytic never fails or duplicates. Set "contextName" to register the links in a context, so the children show in its tree in the BOS; leave it empty for plain links. Refuses to link a node to itself, or under its own child through the same relation (a cycle). A node already linked elsewhere stays linked there — to move it, see UNLINK_NODES. Takes 2 inputs: [parent, child(ren)]; returns the child input unchanged, for chaining.
 
 Inputs, in this order:
 1. `parent` (SpinalNode) — The node to link under.
@@ -267,6 +267,25 @@ Parameters:
 - `relationName` (string, required) — Name of the relation from the parent to the child, e.g. "hasCustomNode" (matched exactly).
 - `relationType` (string, optional, one of "PtrLst", "LstPtr", "Ref") — PtrLst, LstPtr or Ref. Leave empty to use the type the parent already has for this relation (else PtrLst).
 - `contextName` (string, optional) — Context to register the link in (e.g. "Spatial"), so the child shows in that context's tree in the BOS. Leave empty for a plain link outside any context. The parent must be that context or belong to it. A child that is already linked gets the context added to its existing link.
+
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
+
+## UNLINK_NODES
+
+Unlink Nodes · French label in the builder: « Délier des nœuds »
+
+`UNLINK_NODES(parent: SpinalNode | SpinalNode[], child: SpinalNode | SpinalNode[], keep?: SpinalNode | SpinalNode[]) → any`
+
+Unlinks a child node — or every node of a list — from a parent node, or from each node of a list of parents, through the "relationName" relation: the counterpart of LINK_NODES. Only the link is removed; the nodes, their other links and their children stay — but a node unlinked from its only parent is linked to nothing, and the BOS no longer shows it. Idempotent: a child that is not linked under a parent is left as is, so re-running the analytic never fails. To MOVE a node — e.g. an equipment into another group of its category, which the BOS group service does by itself but an analytic does not — link it under the new parent with LINK_NODES, and wire the other candidates here as the parent (e.g. every group of the category: GET_NODE_CHILDREN with regex "^hasGroup$") and the new parent into "keep": it is never unlinked from it, whatever order the two blocks run in. A parent or child that is null (a lookup that found nothing, with "ifNotFound": "null") unlinks nothing. Takes 2 or 3 inputs: [parent(s), child(ren), keep]; returns the child input unchanged, for chaining.
+
+Inputs, in this order:
+1. `parent` (SpinalNode | SpinalNode[]) — The node to unlink from — or a list of nodes: the child is unlinked from each one that holds it.
+2. `child` (SpinalNode | SpinalNode[]) — The node, or list of nodes, to unlink.
+3. `keep` (SpinalNode | SpinalNode[], optional) — The parent(s) never to unlink from, even when wired as the parent — typically the new parent given to LINK_NODES, when moving a node. Leave it unwired to keep none.
+
+Parameters:
+- `relationName` (string, required) — Name of the relation from the parent to the child, e.g. "hasCustomNode" (matched exactly).
+- `relationType` (string, optional, one of "PtrLst", "LstPtr", "Ref") — Only unlink through this relation type: PtrLst, LstPtr or Ref. Leave empty for any type (the usual case).
 
 In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
 

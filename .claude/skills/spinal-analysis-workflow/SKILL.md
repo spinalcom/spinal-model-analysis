@@ -138,6 +138,10 @@ Names that are the same in every SpinalCom BOS:
 - BMS network — relations `hasBmsNetwork`, `hasBmsDevice`, `hasBmsEndpointGroup`, `hasBmsEndpoint`;
   types `BmsNetwork`, `BmsDevice`, `BmsEndpointGroup`, `BmsEndpoint`. An endpoint's live value is the
   `currentValue` of its element — read it with ENDPOINT_NODE_CURRENT_VALUE.
+- Groups — a group context holds categories (`hasCategory`, type `groupingCategory`), a category its
+  groups (`hasGroup`, type `<element type>Group`, e.g. `BIMObjectGroup`), a group its elements
+  (`groupHas<element type>`, e.g. `groupHasBIMObject`, `groupHasgeographicRoom`). The BOS keeps an
+  element in one group per category.
 
 How a room reaches its endpoints (directly, through an equipment, through control points…) is NOT
 standard: find out before writing the path.
@@ -206,7 +210,8 @@ before activating it.
   GET_EXECUTION_REFERENCE_TIME. GET_CURRENT_DATE, attributes and files give today's value to every
   past run. Each block's reference says what it does in a replay.
 - **What never runs in a replay:** blocks that change the present or act outside (SET_*, CREATE_NODE,
-  LINK_NODES, SHARE_VALUE, tickets, SEND_MAIL, PING, any HTTP call but a GET), nor what depends on them.
+  LINK_NODES, UNLINK_NODES, SHARE_VALUE, tickets, SEND_MAIL, PING, any HTTP call but a GET), nor what
+  depends on them.
 - **History has a limit:** a point keeps only its "timeSeries maxDay" days (attribute, category
   « default »; 2 by default). Older points are not written, and the dialog says so.
 - **COV triggers cannot be replayed:** they fire on changes, not on a schedule.
@@ -241,14 +246,20 @@ builder — the method is the same, with these differences:
 
 ## Writing to the building
 
-SET_ATTRIBUTE, SET_ENDPOINT_VALUE, SET_NODE_INFO, CREATE_NODE, LINK_NODES, SHARE_VALUE, CREATE_TICKET,
-MOVE_TICKET_TO_NEXT_STEP, INSERT_TIMESERIES, PUSH_ENDPOINT_VALUE, SAVE_EXCEL_TO_NODE, SEND_MAIL and
-CURL_REQUEST (and their `_PARAM` forms) change the real building or reach the outside. An analytic
-runs again at every trigger, on every work node, so:
+SET_ATTRIBUTE, SET_ENDPOINT_VALUE, SET_NODE_INFO, CREATE_NODE, LINK_NODES, UNLINK_NODES, SHARE_VALUE,
+CREATE_TICKET, MOVE_TICKET_TO_NEXT_STEP, INSERT_TIMESERIES, PUSH_ENDPOINT_VALUE, SAVE_EXCEL_TO_NODE,
+SEND_MAIL and CURL_REQUEST (and their `_PARAM` forms) change the real building or reach the outside. An
+analytic runs again at every trigger, on every work node, so:
 
 - Say what will be written, and where, before the user saves.
 - Make every write safe to repeat: CREATE_NODE and CREATE_TICKET have `ifExists`; setting the same
   value twice is harmless; a mail or a ticket per run is not — put it behind an IF.
+- **Moving a node into another group.** LINK_NODES adds a link and keeps the others: unlike the BOS
+  group panel, it does not take an element out of the group it was in. Follow it with UNLINK_NODES —
+  `parent`: the groups it must leave (every group of the category: GET_NODE_CHILDREN of the category,
+  regex `^hasGroup$`), `child`: the element, `keep`: the new group. Always wire `keep`: without it the
+  element leaves its new group too — or, unlinked before the link, is unlinked and linked again at
+  every run.
 
 ## Mistakes to avoid
 
