@@ -1,4 +1,4 @@
-import { AlgorithmDefinition, ReplayBehaviour } from '../algorithms/definitions/core';
+import { AlgorithmDefinition, DryRunBehaviour, ReplayBehaviour } from '../algorithms/definitions/core';
 /** Locales for which the module can serve translated algorithm metadata. */
 export type Locale = 'en' | 'fr';
 export declare const SUPPORTED_LOCALES: readonly Locale[];
@@ -35,6 +35,12 @@ export interface LocalizedAlgorithm {
      * only computes, or follows the run's time.
      */
     replay?: ReplayBehaviour | 'depends';
+    /**
+     * How the block behaves in an execution that writes nothing — a dry run, a simulation (see
+     * DryRunBehaviour): `held` it does not run, `listed` it lists its points; "depends" when its
+     * parameters or input decide (an HTTP GET runs, a POST does not). Absent: it runs.
+     */
+    dryRun?: DryRunBehaviour | 'depends';
 }
 /** Translation of a catalog category, keyed by its id. */
 export type CategoryTranslations = Record<string, {

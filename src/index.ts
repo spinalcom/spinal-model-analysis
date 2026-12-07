@@ -8,6 +8,7 @@ import AnalysisFactoryService from './services/AnalysisFactoryService';
 import AnalysisTriggerService from './services/AnalysisTriggerService';
 import AnalysisReplayService from './services/AnalysisReplayService';
 import AnalysisReportService from './services/AnalysisReportService';
+import AnalysisSimulationService from './services/AnalysisSimulationService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
@@ -28,6 +29,11 @@ const spinalAnalysisTriggerService = new AnalysisTriggerService(
   spinalAnalyticNodeManagerService,
   ALGORITHM_REGISTRY
 );
+/** Runs an analysis config that is not created, on the building, writing nothing. */
+const spinalAnalysisSimulationService = new AnalysisSimulationService(
+  spinalAnalyticNodeManagerService,
+  ALGORITHM_REGISTRY
+);
 /** Replays an analysis at past times — a preview, or a catch-up that writes the history. */
 const spinalAnalysisReplayService = new AnalysisReplayService(
   spinalAnalyticNodeManagerService,
@@ -43,6 +49,7 @@ export {
   spinalAnalysisTriggerService,
   spinalAnalysisReplayService,
   spinalAnalysisReportService,
+  spinalAnalysisSimulationService,
   VERSION
 };
 
@@ -150,6 +157,12 @@ export type {
   ExecutionReportTrim,
 } from './interfaces/IExecutionReport';
 export type { ExecutionReportInput } from './services/AnalysisReportService';
+
+// Runs that write nothing: a dry run of an analysis, a simulation of a config
+export { AnalysisConfigError } from './services/AnalysisSimulationService';
+export type { SimulationOptions } from './services/AnalysisSimulationService';
+export { MAX_DRY_RUN_WRITES } from './services/AnalysisExecutionService';
+export { DRY_RUN_INPUT_LIMITS } from './services/WorkflowExecutionService';
 export { REPORT_LIMITS, DETAILED_REPORT_MAX_RUNS } from './services/AnalysisReportService';
 
 // Trigger types
@@ -214,9 +227,15 @@ export {
   ReplayWrite,
   ReplayJournal,
   ReplayExecution,
+  DryRunBehaviour,
+  DryRunWrite,
+  DryRunJournal,
+  DryRunExecution,
+  RunStep,
   createAlgorithm,
   replayBehaviourOf,
   isHeldBackInReplay,
+  dryRunBehaviourOf,
   DEFAULT_TRACE_MAX_RUNS,
   AlgorithmRegistry,
 } from './algorithms/definitions/core';

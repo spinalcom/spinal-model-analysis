@@ -106,6 +106,52 @@ export function serializeExecutionValue(value: unknown, seen?: WeakSet<object>):
   return out;
 }
 
+/** How small compactValue makes a value. */
+export interface CompactLimits {
+  /** Elements kept of an array. */
+  maxArrayItems: number;
+  /** Characters kept of a text. */
+  maxStringChars: number;
+  /** Depth of nested objects kept. */
+  maxDepth: number;
+}
+
+/**
+ * A value made JSON-safe and small: texts and arrays shortened, deep objects cut. An array
+ * shortened is given as `{ _truncatedArray: { length, items } }`, so a reader can still say how
+ * long it was. `flags.values` turns true when anything was shortened.
+ */
+export function compactValue(
+  value: unknown,
+  limits: CompactLimits,
+  depth = 0,
+  flags: { values: boolean } = { values: false }
+): unknown {
+  const plain = depth === 0 ? serializeExecutionValue(value) : value;
+  if (plain === null || plain === undefined) return plain;
+  if (typeof plain === 'string') {
+    if (plain.length <= limits.maxStringChars) return plain;
+    flags.values = true;
+    return `${plain.slice(0, limits.maxStringChars)}…`;
+  }
+  if (typeof plain !== 'object') return plain;
+  if (depth >= limits.maxDepth) {
+    flags.values = true;
+    return '…';
+  }
+  if (Array.isArray(plain)) {
+    const items = plain.slice(0, limits.maxArrayItems).map((item) => compactValue(item, limits, depth + 1, flags));
+    if (plain.length <= limits.maxArrayItems) return items;
+    flags.values = true;
+    return { _truncatedArray: { length: plain.length, items } };
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(plain as Record<string, unknown>)) {
+    out[key] = compactValue(item, limits, depth + 1, flags);
+  }
+  return out;
+}
+
 function serializeRecord(
   record: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {

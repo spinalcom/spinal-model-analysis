@@ -1,6 +1,6 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import { IWorkflowDAG } from '../interfaces/IWorkflowBlock';
-import { AlgorithmRegistry, ExecutionMetadata, ReplayBehaviour } from '../algorithms/definitions/core';
+import { AlgorithmRegistry, ExecutionMetadata, ReplayBehaviour, DryRunBehaviour, RunStep } from '../algorithms/definitions/core';
 /**
  * Reserved block ID that is always pre-seeded in blockOutputs with the context work node.
  * Blocks that need the work node can reference this in their inputBlockIds.
@@ -31,14 +31,15 @@ export declare function describeValue(value: unknown): string;
 /**
  * A block that did not produce a value — it threw (`reason: 'error'`, collected under the
  * `continue` policy), it was skipped because a dependency produced nothing (`reason: 'skipped'`),
- * or a replay held it back because it changes the present or acts outside (`reason: 'replay'`).
+ * a replay held it back because it changes the present or acts outside (`reason: 'replay'`), or
+ * an execution that writes nothing held it back because it writes (`reason: 'dryRun'`).
  * Collected so the caller can report per-output failures instead of aborting the whole run.
  */
 export interface BlockFailure {
     blockId: string;
     blockName: string;
     algorithmName: string;
-    reason: 'error' | 'skipped' | 'replay';
+    reason: 'error' | 'skipped' | 'replay' | 'dryRun';
     /** The error message (for `reason: 'error'`). */
     error?: string;
     /** The failed/skipped block id this one depended on (for `reason: 'skipped'`). */
@@ -46,23 +47,28 @@ export interface BlockFailure {
     /** What the block does, that kept it from running in the replay (for `reason: 'replay'`). */
     replay?: ReplayBehaviour;
     /**
+     * For `reason: 'dryRun'`: what the block would have been given — its input (JSON-safe and
+     * shortened, see DRY_RUN_INPUT_LIMITS) and its parameters.
+     */
+    dryRun?: {
+        behaviour: DryRunBehaviour;
+        input: unknown;
+        parameters: Record<string, unknown>;
+    };
+    /**
      * For a block inside a FOREACH / FILTER / IF: the runs it was in, outermost first — which
      * element of which loop, which branch. Absent for a block at the top of its workflow.
      */
     within?: SubWorkflowStep[];
 }
 /** One run of a sub-workflow, as a place: the FOREACH / FILTER element, or the IF branch. */
-export interface SubWorkflowStep {
-    /** The FOREACH / FILTER / IF block. */
-    blockId: string;
-    blockName: string;
-    /** FOREACH / FILTER: the element's index in the array, from 0. IF: 0. */
-    index: number;
-    /** FOREACH / FILTER: a short label of the element — a node's name, a value. */
-    item?: string;
-    /** IF: the branch that ran. */
-    branch?: 'then' | 'else';
-}
+export type SubWorkflowStep = RunStep;
+/** How small the input of a block held back by an execution that writes nothing is reported. */
+export declare const DRY_RUN_INPUT_LIMITS: {
+    maxArrayItems: number;
+    maxStringChars: number;
+    maxDepth: number;
+};
 /**
  * What a FOREACH / FILTER / IF ran, kept when the execution is traced (ExecutionMetadata.trace):
  * its runs, each with what the blocks inside gave.
@@ -121,6 +127,8 @@ export interface WorkflowExecutionContext {
      * ExecutionMetadata.trace). Each run of a sub-workflow gets its own, kept in the run.
      */
     subWorkflows?: SubWorkflowTrace[];
+    /** Inside FOREACH / FILTER / IF: the runs this context is, outermost first. */
+    place?: RunStep[];
     /**
      * Named input variables registered during the input workflow (e.g., I0, I1).
      * Readable during the execution workflow via FETCH_INPUT_REGISTER blocks.
@@ -169,7 +177,7 @@ export default class WorkflowExecutionService {
      * Useful for workflows that produce a single result (e.g., worknode resolver).
      */
     executeDAGAndGetOutput(dag: IWorkflowDAG, context: WorkflowExecutionContext, outputBlockId: string): Promise<unknown>;
-    /** Runs one block. Returns what it does when a replay held it back (it did not run). */
+    /** Runs one block. Returns why, when a replay or an execution that writes nothing held it back (it did not run). */
     private executeBlock;
     /**
      * Handles FETCH_INPUT_REGISTER: reads a named variable from inputRegisters.

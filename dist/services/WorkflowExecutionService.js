@@ -9,8 +9,9 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.describeFailurePlace = exports.describeItem = exports.describeValue = exports.foreachItemVirtualId = exports.FOREACH_ITEM_SUFFIX = exports.FOREACH_ITEM_PREFIX = exports.WORK_NODE_RESERVED_ID = void 0;
+exports.describeFailurePlace = exports.describeItem = exports.DRY_RUN_INPUT_LIMITS = exports.describeValue = exports.foreachItemVirtualId = exports.FOREACH_ITEM_SUFFIX = exports.FOREACH_ITEM_PREFIX = exports.WORK_NODE_RESERVED_ID = void 0;
 const core_1 = require("../algorithms/definitions/core");
+const serialization_1 = require("./serialization");
 const concurrency_1 = require("./concurrency");
 const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
 /**
@@ -60,6 +61,8 @@ function traceMaxRuns(execution) {
 }
 /** Marks an Error as already carrying block context, so it isn't wrapped again as it bubbles up. */
 const BLOCK_TAGGED = Symbol('blockTagged');
+/** How small the input of a block held back by an execution that writes nothing is reported. */
+exports.DRY_RUN_INPUT_LIMITS = { maxArrayItems: 20, maxStringChars: 300, maxDepth: 4 };
 /** A short label of a FOREACH element, for a failure's place: a node's name, a value. */
 function describeItem(value) {
     var _a, _b, _c, _d, _e, _f;
@@ -155,7 +158,7 @@ class WorkflowExecutionService {
                     const heldBack = yield this.executeBlock(block, context);
                     if (heldBack) {
                         unavailableIds.add(block.id);
-                        this.recordFailure(context, block, { reason: 'replay', replay: heldBack });
+                        this.recordFailure(context, block, heldBack);
                     }
                 }
                 catch (error) {
@@ -191,7 +194,7 @@ class WorkflowExecutionService {
     // ─────────────────────────────────────────────────────
     //  BLOCK EXECUTION
     // ─────────────────────────────────────────────────────
-    /** Runs one block. Returns what it does when a replay held it back (it did not run). */
+    /** Runs one block. Returns why, when a replay or an execution that writes nothing held it back (it did not run). */
     executeBlock(block, context) {
         return __awaiter(this, void 0, void 0, function* () {
             try {
@@ -284,15 +287,11 @@ class WorkflowExecutionService {
             // stay isolated from each other and from the parent. Results come back in input order
             // regardless of mode.
             const results = yield (0, concurrency_1.runWithConcurrency)(inputArray, concurrency, (element, index) => __awaiter(this, void 0, void 0, function* () {
-                const subContext = this.createSubContext(context);
+                const step = { blockId: block.id, blockName: block.name, index, item: describeItem(element) };
+                const subContext = this.createSubContext(context, step);
                 subContext.blockOutputs.set(itemVirtualId, element);
                 yield this.executeDAG({ blocks: subWorkflow.blocks }, subContext);
-                const failed = this.passFailuresUp(context, subContext, {
-                    blockId: block.id,
-                    blockName: block.name,
-                    index,
-                    item: describeItem(element),
-                });
+                const failed = this.passFailuresUp(context, subContext, step);
                 // Kept: the first runs, and as many again among those where a block failed.
                 if (trace && (index < maxRuns || (failed && failedRunsKept++ < maxRuns))) {
                     trace.runs.push(this.traceRun(subWorkflow.blocks, subContext, { index, item: element }));
@@ -332,7 +331,8 @@ class WorkflowExecutionService {
      * registers back, see executeIf), and sinks of its own for its
      * failures (passed up by passFailuresUp, with the place) and, traced, its sub-workflows.
      */
-    createSubContext(context) {
+    createSubContext(context, step) {
+        var _a;
         return {
             workNode: context.workNode,
             inputRegisters: new Map(context.inputRegisters),
@@ -340,6 +340,7 @@ class WorkflowExecutionService {
             execution: context.execution,
             failures: context.failures ? [] : undefined,
             subWorkflows: context.subWorkflows ? [] : undefined,
+            place: [...((_a = context.place) !== null && _a !== void 0 ? _a : []), step],
         };
     }
     /**
@@ -420,14 +421,15 @@ class WorkflowExecutionService {
                 return;
             }
             // Branches run once but usually need the surrounding context
-            const subContext = this.createSubContext(context);
+            const step = { blockId: block.id, blockName: block.name, index: 0, branch: branchName };
+            const subContext = this.createSubContext(context, step);
             // Execute the branch sub-workflow
             yield this.executeDAG({ blocks: branch.blocks }, subContext);
             // The branch runs once: what it registered stays registered after the IF (unlike a
             // FOREACH iteration's, one per element, which stay in their iteration).
             for (const [name, value] of subContext.inputRegisters)
                 context.inputRegisters.set(name, value);
-            this.passFailuresUp(context, subContext, { blockId: block.id, blockName: block.name, index: 0, branch: branchName });
+            this.passFailuresUp(context, subContext, step);
             trace === null || trace === void 0 ? void 0 : trace.runs.push(this.traceRun(branch.blocks, subContext, { index: 0, branch: branchName }));
             // Collect the branch output
             const result = subContext.blockOutputs.get(branch.outputBlockId);
@@ -438,7 +440,7 @@ class WorkflowExecutionService {
      * Executes a normal (non-special) block by calling its algorithm from the registry.
      */
     executeNormalBlock(block, inputs, context) {
-        var _a;
+        var _a, _b, _c, _d;
         return __awaiter(this, void 0, void 0, function* () {
             const algorithm = this.registry.get(block.algorithmName);
             // Build the algorithm input:
@@ -455,20 +457,29 @@ class WorkflowExecutionService {
             else {
                 algInput = inputs;
             }
-            // A replay never runs a block that changes the present or acts outside: decided here,
-            // with the block's actual input (an HTTP command can be wired: a GET reads, a POST acts).
+            // A replay never runs a block that changes the present or acts outside, and an execution
+            // that writes nothing never runs a block that writes: decided here, with the block's actual
+            // input (an HTTP command can be wired: a GET reads, a POST acts).
             if ((_a = context.execution) === null || _a === void 0 ? void 0 : _a.replay) {
                 const behaviour = (0, core_1.replayBehaviourOf)(algorithm, block.parameters, algInput);
-                if ((0, core_1.isHeldBackInReplay)(behaviour))
-                    return behaviour;
+                if (behaviour && (0, core_1.isHeldBackInReplay)(behaviour))
+                    return { reason: 'replay', replay: behaviour };
+            }
+            if ((_b = context.execution) === null || _b === void 0 ? void 0 : _b.dryRun) {
+                const behaviour = (0, core_1.dryRunBehaviourOf)(algorithm, block.parameters, algInput);
+                if (behaviour === 'held') {
+                    return {
+                        reason: 'dryRun',
+                        dryRun: {
+                            behaviour,
+                            input: (0, serialization_1.compactValue)(algInput, exports.DRY_RUN_INPUT_LIMITS),
+                            parameters: Object.assign({}, ((_c = block.parameters) !== null && _c !== void 0 ? _c : {})),
+                        },
+                    };
+                }
             }
             // Build algorithm run context
-            const algContext = {
-                selfNode: context.workNode,
-                execution: context.execution,
-                inputCount: inputs.length,
-                blockName: block.name,
-            };
+            const algContext = Object.assign({ selfNode: context.workNode, execution: context.execution, inputCount: inputs.length, blockName: block.name }, (((_d = context.place) === null || _d === void 0 ? void 0 : _d.length) ? { within: context.place } : {}));
             let output;
             try {
                 output = yield algorithm.run(algInput, block.parameters, algContext);

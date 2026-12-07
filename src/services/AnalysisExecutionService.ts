@@ -2,6 +2,8 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import {
     AlgorithmRegistry,
+    DryRunExecution,
+    DryRunWrite,
     ExecutionMetadata,
 } from '../algorithms/definitions/core';
 import { IWorkflowBlock } from '../interfaces/IWorkflowBlock';
@@ -21,14 +23,67 @@ import AnalysisReportService, { DETAILED_REPORT_MAX_RUNS } from './AnalysisRepor
 import { ExecutionReportSource } from '../interfaces/IExecutionReport';
 import { IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 
-/** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and whether to keep its report. */
-export interface AnalysisRunOptions extends Partial<ExecutionMetadata> {
+/** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
+export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun'> {
     /**
      * Keep the report of this run (AnalysisReportService), as run by this source — per the
      * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
-     * the run, unless `trace` is given.
+     * the run, unless `trace` is given. Never for a dry run.
      */
     report?: ExecutionReportSource;
+    /**
+     * Write nothing: the blocks that change something do not run, the history blocks only list
+     * their points (AnalysisExecutionResult.dryRun). Everything else runs on the real nodes.
+     * Given a journal (ExecutionMetadata.dryRun), the points also go to it.
+     */
+    dryRun?: boolean | DryRunExecution;
+    /**
+     * Run on this node instead of the analysis's anchor target — for an analysis that is not
+     * linked to its anchor (a simulation, AnalysisSimulationService).
+     */
+    anchorTarget?: SpinalNode<any>;
+}
+
+/** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
+export const MAX_DRY_RUN_WRITES = 500;
+
+/** The metadata of a run from its options: a dry run gets a journal for what it would have written. */
+function executionFrom(
+    options: AnalysisRunOptions | undefined,
+    errorPolicy: ExecutionMetadata['errorPolicy'],
+    writes: DryRunWrite[],
+    omitted: { count: number }
+): ExecutionMetadata {
+    if (options?.dryRun && options.replay) throw new Error('A replay cannot also be a dry run.');
+    return {
+        referenceTime: options?.referenceTime ?? Date.now(),
+        trigger: options?.trigger,
+        // How block failures propagate within each work node's workflow (default 'continue').
+        errorPolicy,
+        // Set when this is one run of a replay (AnalysisReplayService).
+        replay: options?.replay,
+        // Keep what the blocks inside FOREACH / FILTER / IF gave (a report asked for it).
+        trace: options?.trace,
+        ...(options?.dryRun
+            ? {
+                dryRun: {
+                    journal: {
+                        write: (entry: DryRunWrite) => {
+                            if (writes.length < MAX_DRY_RUN_WRITES) writes.push(entry);
+                            else omitted.count++;
+                            if (typeof options.dryRun === 'object') options.dryRun.journal?.write(entry);
+                        },
+                    },
+                },
+            }
+            : {}),
+    };
+}
+
+/** What a dry run would have written, for its result. */
+function dryRunResult(options: AnalysisRunOptions | undefined, writes: DryRunWrite[], omitted: { count: number }) {
+    if (!options?.dryRun) return {};
+    return { dryRun: { writes, ...(omitted.count ? { omittedWrites: omitted.count } : {}) } };
 }
 
 /**
@@ -77,25 +132,19 @@ export default class AnalysisExecutionService {
 
     private async runAnalysis(
         analysisNode: SpinalNode<any>,
-        metadata?: Partial<ExecutionMetadata>
+        options?: AnalysisRunOptions
     ): Promise<AnalysisExecutionResult> {
         const analysisName = analysisNode.getName().get();
-        const execution: ExecutionMetadata = {
-            referenceTime: metadata?.referenceTime ?? Date.now(),
-            trigger: metadata?.trigger,
-            // How block failures propagate within each work node's workflow (default 'continue').
-            errorPolicy: await this.nodeManager.getErrorPolicy(analysisNode),
-            // Set when this is one run of a replay (AnalysisReplayService).
-            replay: metadata?.replay,
-            // Keep what the blocks inside FOREACH / FILTER / IF gave (a report asked for it).
-            trace: metadata?.trace,
-        };
+        const writes: DryRunWrite[] = [];
+        const omitted = { count: 0 };
+        const execution = executionFrom(options, await this.nodeManager.getErrorPolicy(analysisNode), writes, omitted);
         logMessage(
-            `[AnalysisExecution] Starting analysis: ${analysisName} (errorPolicy: ${execution.errorPolicy})`
+            `[AnalysisExecution] Starting analysis: ${analysisName} (errorPolicy: ${execution.errorPolicy}` +
+            `${execution.dryRun ? ', dry run' : ''})`
         );
 
         // ── Step 1: Resolve the anchor target node ──
-        const targetNode = await this.resolveAnchorTarget(analysisNode);
+        const targetNode = options?.anchorTarget ?? (await this.resolveAnchorTarget(analysisNode));
         logMessage(
             `[AnalysisExecution] Anchor target resolved: ${targetNode.getName().get()}`
         );
@@ -131,6 +180,7 @@ export default class AnalysisExecutionService {
             trigger: execution.trigger,
             totalWorkNodes: workNodes.length,
             results,
+            ...dryRunResult(options, writes, omitted),
         };
     }
 
@@ -159,17 +209,13 @@ export default class AnalysisExecutionService {
     private async runAnalysisForWorkNode(
         analysisNode: SpinalNode<any>,
         workNode: SpinalNode<any>,
-        metadata?: Partial<ExecutionMetadata>
+        options?: AnalysisRunOptions
     ): Promise<AnalysisExecutionResult> {
         const analysisName = analysisNode.getName().get();
-        const execution: ExecutionMetadata = {
-            referenceTime: metadata?.referenceTime ?? Date.now(),
-            trigger: metadata?.trigger,
-            // Same failure semantics as a full run — a COV-triggered run must honor 'stop' too.
-            errorPolicy: await this.nodeManager.getErrorPolicy(analysisNode),
-            replay: metadata?.replay,
-            trace: metadata?.trace,
-        };
+        const writes: DryRunWrite[] = [];
+        const omitted = { count: 0 };
+        // Same failure semantics as a full run — a COV-triggered run must honor 'stop' too.
+        const execution = executionFrom(options, await this.nodeManager.getErrorPolicy(analysisNode), writes, omitted);
         logMessage(
             `[AnalysisExecution] Starting single-work-node analysis: ${analysisName} ` +
             `on "${workNode.getName().get()}"`
@@ -183,6 +229,7 @@ export default class AnalysisExecutionService {
             trigger: execution.trigger,
             totalWorkNodes: 1,
             results: [result],
+            ...dryRunResult(options, writes, omitted),
         };
     }
 
@@ -194,10 +241,11 @@ export default class AnalysisExecutionService {
         analysisNode: SpinalNode<any>,
         options: AnalysisRunOptions | undefined,
         workNode: SpinalNode<any> | undefined,
-        run: (metadata?: Partial<ExecutionMetadata>) => Promise<AnalysisExecutionResult>
+        run: (options?: AnalysisRunOptions) => Promise<AnalysisExecutionResult>
     ): Promise<AnalysisExecutionResult> {
         const source = options?.report;
-        if (!source) return run(options);
+        // A dry run changed nothing: the history keeps what happened.
+        if (!source || options?.dryRun) return run(options);
 
         let settings: Required<IReportSettings>;
         try {
@@ -209,7 +257,7 @@ export default class AnalysisExecutionService {
         if (settings.keep + settings.keepFailed === 0) return run(options);
 
         // A detailed report keeps what ran inside the loops — unless the caller chose.
-        const metadata: Partial<ExecutionMetadata> = options.trace === undefined && settings.detailed
+        const metadata: AnalysisRunOptions = options.trace === undefined && settings.detailed
             ? { ...options, trace: { maxRuns: DETAILED_REPORT_MAX_RUNS } }
             : options;
         const startedAt = Date.now();
@@ -540,6 +588,11 @@ export interface AnalysisExecutionResult {
     };
     totalWorkNodes: number;
     results: WorkNodeExecutionResult[];
+    /**
+     * A dry run only (AnalysisRunOptions.dryRun): the points the history blocks would have
+     * written. The blocks it did not run are in each work node's blockFailures (reason 'dryRun').
+     */
+    dryRun?: { writes: DryRunWrite[]; omittedWrites?: number };
 }
 
 export interface WorkNodeExecutionResult {

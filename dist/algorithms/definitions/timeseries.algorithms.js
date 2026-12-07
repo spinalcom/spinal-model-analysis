@@ -625,7 +625,7 @@ exports.TIMESERIES_ALGORITHMS = [
             },
         ],
         run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _p, _q, _r, _s, _t, _u;
+            var _p, _q, _r, _s, _t, _u, _v, _w, _x;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('PUSH_ENDPOINT_VALUE expects 2 inputs: [endpointNode, value]');
             }
@@ -654,13 +654,22 @@ exports.TIMESERIES_ALGORITHMS = [
             if (currentValue === undefined) {
                 throw new Error('PUSH_ENDPOINT_VALUE: node element has no currentValue');
             }
-            // ── In a replay: the point lands at the run's past time (a preview only lists it), and the
-            //    current value moves only when that point is the newest of the history. ──
-            const replay = (_q = context === null || context === void 0 ? void 0 : context.execution) === null || _q === void 0 ? void 0 : _q.replay;
-            if (replay) {
+            // ── In an execution that writes nothing: the point and the current value are only listed. ──
+            const dryRun = (_q = context === null || context === void 0 ? void 0 : context.execution) === null || _q === void 0 ? void 0 : _q.dryRun;
+            if (dryRun) {
                 const date = (params === null || params === void 0 ? void 0 : params.date) !== undefined
                     ? parseTime(params.date, 'date')
                     : (_s = (_r = context === null || context === void 0 ? void 0 : context.execution) === null || _r === void 0 ? void 0 : _r.referenceTime) !== null && _s !== void 0 ? _s : Date.now();
+                dryRun.journal.write((0, history_1.dryRunWrite)(context, node, [{ date, value }], value));
+                return value;
+            }
+            // ── In a replay: the point lands at the run's past time (a preview only lists it), and the
+            //    current value moves only when that point is the newest of the history. ──
+            const replay = (_t = context === null || context === void 0 ? void 0 : context.execution) === null || _t === void 0 ? void 0 : _t.replay;
+            if (replay) {
+                const date = (params === null || params === void 0 ? void 0 : params.date) !== undefined
+                    ? parseTime(params.date, 'date')
+                    : (_v = (_u = context === null || context === void 0 ? void 0 : context.execution) === null || _u === void 0 ? void 0 : _u.referenceTime) !== null && _v !== void 0 ? _v : Date.now();
                 const { latest, series } = yield (0, history_1.writePointsInReplay)(node, [{ date, value }], replay, context);
                 if (latest && series && !(yield (0, history_1.hasPointAfter)(series, latest.date))) {
                     currentValue.set(value);
@@ -682,7 +691,7 @@ exports.TIMESERIES_ALGORITHMS = [
             const nodeId = node.getId().get();
             const date = (params === null || params === void 0 ? void 0 : params.date) !== undefined
                 ? parseTime(params.date, 'date')
-                : (_u = (_t = context === null || context === void 0 ? void 0 : context.execution) === null || _t === void 0 ? void 0 : _t.referenceTime) !== null && _u !== void 0 ? _u : Date.now();
+                : (_x = (_w = context === null || context === void 0 ? void 0 : context.execution) === null || _w === void 0 ? void 0 : _w.referenceTime) !== null && _x !== void 0 ? _x : Date.now();
             const service = SingletonTimeSeries_1.SingletonServiceTimeseries.getInstance();
             const ok = yield service.insertFromEndpoint(nodeId, value, date);
             if (!ok) {
@@ -724,7 +733,7 @@ exports.TIMESERIES_ALGORITHMS = [
             },
         ],
         run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _v, _w, _x, _y, _z, _0;
+            var _y, _z, _0, _1, _2, _3, _4;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('INSERT_TIMESERIES expects 2 inputs: [endpointNode, series]');
             }
@@ -735,16 +744,23 @@ exports.TIMESERIES_ALGORITHMS = [
             const series = asSeries(input[1], 'INSERT_TIMESERIES');
             if (series.length === 0)
                 return 0;
+            // ── In an execution that writes nothing: the points (and the current value) are only listed. ──
+            const dryRun = (_y = context === null || context === void 0 ? void 0 : context.execution) === null || _y === void 0 ? void 0 : _y.dryRun;
+            if (dryRun) {
+                const latest = series.reduce((a, b) => (b.date > a.date ? b : a), series[0]);
+                dryRun.journal.write((0, history_1.dryRunWrite)(context, node, series, (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateCurrentValue, false) ? latest.value : undefined));
+                return series.length;
+            }
             // ── In a replay: the same points (a preview only lists them); the current value moves only
             //    to a point that is the newest of the history. ──
-            const replay = (_v = context === null || context === void 0 ? void 0 : context.execution) === null || _v === void 0 ? void 0 : _v.replay;
+            const replay = (_z = context === null || context === void 0 ? void 0 : context.execution) === null || _z === void 0 ? void 0 : _z.replay;
             if (replay) {
                 const { written, latest, series: history } = yield (0, history_1.writePointsInReplay)(node, series, replay, context);
                 if (latest && history &&
                     (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateCurrentValue, false) &&
                     !(yield (0, history_1.hasPointAfter)(history, latest.date))) {
-                    const nodeElement = yield ((_w = node.element) === null || _w === void 0 ? void 0 : _w.load());
-                    (_y = (_x = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _x === void 0 ? void 0 : _x.set) === null || _y === void 0 ? void 0 : _y.call(_x, latest.value);
+                    const nodeElement = yield ((_0 = node.element) === null || _0 === void 0 ? void 0 : _0.load());
+                    (_2 = (_1 = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _1 === void 0 ? void 0 : _1.set) === null || _2 === void 0 ? void 0 : _2.call(_1, latest.value);
                 }
                 if (written > 0 && (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateDirectModificationDate, false)) {
                     (0, utils_1.touchDirectModificationDate)(node);
@@ -767,8 +783,8 @@ exports.TIMESERIES_ALGORITHMS = [
             // backfilling historical data shouldn't move "current".
             if ((0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateCurrentValue, false)) {
                 const latest = series.reduce((a, b) => (b.date > a.date ? b : a), series[0]);
-                const nodeElement = yield ((_z = node.element) === null || _z === void 0 ? void 0 : _z.load());
-                if ((_0 = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _0 === void 0 ? void 0 : _0.set) {
+                const nodeElement = yield ((_3 = node.element) === null || _3 === void 0 ? void 0 : _3.load());
+                if ((_4 = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _4 === void 0 ? void 0 : _4.set) {
                     nodeElement.currentValue.set(latest.value);
                 }
             }

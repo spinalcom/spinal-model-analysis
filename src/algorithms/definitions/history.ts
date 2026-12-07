@@ -2,7 +2,7 @@
 import { SpinalNode, SpinalGraphService } from 'spinal-env-viewer-graph-service';
 import { SpinalTimeSeries, SpinalTimeSeriesConfig } from 'spinal-model-timeseries';
 import { attributeService } from 'spinal-env-viewer-plugin-documentation-service';
-import { AlgorithmRunContext, ReplayExecution, ReplayWrite } from './core';
+import { AlgorithmRunContext, DryRunWrite, ReplayExecution, ReplayWrite } from './core';
 import { SingletonServiceTimeseries } from '../../services/SingletonTimeSeries';
 
 /**
@@ -96,6 +96,32 @@ export async function valueAt(endpoint: SpinalNode<any>, time: number): Promise<
     if (point.date <= time) value = point.value;
   }
   return value;
+}
+
+/** Points listed per block run by an execution that writes nothing (DryRunWrite.points); `count` says how many there were. */
+export const DRY_RUN_MAX_POINTS = 20;
+
+/**
+ * What an execution that writes nothing reports for points the block running in `context` would
+ * have written on `endpoint` — and the current value it would have set, if any.
+ */
+export function dryRunWrite(
+  context: AlgorithmRunContext | undefined,
+  endpoint: SpinalNode<any>,
+  points: { date: number; value: number | boolean }[],
+  currentValue?: number | boolean
+): DryRunWrite {
+  return {
+    workNode: context?.selfNode?.getName?.()?.get?.(),
+    workNodeId: context?.selfNode?.getId?.()?.get?.(),
+    block: context?.blockName,
+    ...(context?.within?.length ? { within: context.within } : {}),
+    target: endpoint.getName().get(),
+    targetId: endpoint.getId().get(),
+    points: points.slice(0, DRY_RUN_MAX_POINTS),
+    count: points.length,
+    ...(currentValue !== undefined ? { currentValue } : {}),
+  };
 }
 
 /** What a replay records about a point written on `endpoint` by the block running in `context`. */

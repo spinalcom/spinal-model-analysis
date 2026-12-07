@@ -46,7 +46,7 @@ export interface ExecutionReportInput {
     startedAt: number;
     finishedAt?: number;
     /** The run's metadata: its referenceTime and trigger. */
-    execution?: Partial<ExecutionMetadata>;
+    execution?: Pick<Partial<ExecutionMetadata>, 'referenceTime' | 'trigger'>;
     /** A run on one work node (a COV trigger). */
     workNode?: SpinalNode<any> | string;
     result?: AnalysisExecutionResult;
@@ -90,10 +90,3 @@ export default class AnalysisReportService {
      */
     private attachResult;
 }
-/**
- * A value made small: texts and arrays shortened, deep objects cut. An array shortened is
- * stored as `{ _truncatedArray: { length, items } }`, so a reader can still say how long it was.
- */
-export declare function compactValue(value: unknown, depth?: number, flags?: {
-    values: boolean;
-}): unknown;

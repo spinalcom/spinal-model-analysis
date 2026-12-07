@@ -10,7 +10,11 @@ import {
     replayBehaviourOf,
     isHeldBackInReplay,
     DEFAULT_TRACE_MAX_RUNS,
+    DryRunBehaviour,
+    dryRunBehaviourOf,
+    RunStep,
 } from '../algorithms/definitions/core';
+import { compactValue } from './serialization';
 import { runWithConcurrency, normalizeForeachConcurrency } from './concurrency';
 import { isIterationBlock } from '../constants/analysisWorkflowBlock';
 
@@ -67,20 +71,26 @@ const BLOCK_TAGGED = Symbol('blockTagged');
 /**
  * A block that did not produce a value — it threw (`reason: 'error'`, collected under the
  * `continue` policy), it was skipped because a dependency produced nothing (`reason: 'skipped'`),
- * or a replay held it back because it changes the present or acts outside (`reason: 'replay'`).
+ * a replay held it back because it changes the present or acts outside (`reason: 'replay'`), or
+ * an execution that writes nothing held it back because it writes (`reason: 'dryRun'`).
  * Collected so the caller can report per-output failures instead of aborting the whole run.
  */
 export interface BlockFailure {
     blockId: string;
     blockName: string;
     algorithmName: string;
-    reason: 'error' | 'skipped' | 'replay';
+    reason: 'error' | 'skipped' | 'replay' | 'dryRun';
     /** The error message (for `reason: 'error'`). */
     error?: string;
     /** The failed/skipped block id this one depended on (for `reason: 'skipped'`). */
     blockedBy?: string;
     /** What the block does, that kept it from running in the replay (for `reason: 'replay'`). */
     replay?: ReplayBehaviour;
+    /**
+     * For `reason: 'dryRun'`: what the block would have been given — its input (JSON-safe and
+     * shortened, see DRY_RUN_INPUT_LIMITS) and its parameters.
+     */
+    dryRun?: { behaviour: DryRunBehaviour; input: unknown; parameters: Record<string, unknown> };
     /**
      * For a block inside a FOREACH / FILTER / IF: the runs it was in, outermost first — which
      * element of which loop, which branch. Absent for a block at the top of its workflow.
@@ -89,17 +99,15 @@ export interface BlockFailure {
 }
 
 /** One run of a sub-workflow, as a place: the FOREACH / FILTER element, or the IF branch. */
-export interface SubWorkflowStep {
-    /** The FOREACH / FILTER / IF block. */
-    blockId: string;
-    blockName: string;
-    /** FOREACH / FILTER: the element's index in the array, from 0. IF: 0. */
-    index: number;
-    /** FOREACH / FILTER: a short label of the element — a node's name, a value. */
-    item?: string;
-    /** IF: the branch that ran. */
-    branch?: 'then' | 'else';
-}
+export type SubWorkflowStep = RunStep;
+
+/** How small the input of a block held back by an execution that writes nothing is reported. */
+export const DRY_RUN_INPUT_LIMITS = { maxArrayItems: 20, maxStringChars: 300, maxDepth: 4 };
+
+/** Why a block did not run, though nothing failed: a replay or an execution that writes nothing held it back. */
+type HeldBack =
+    | { reason: 'replay'; replay: ReplayBehaviour }
+    | { reason: 'dryRun'; dryRun: NonNullable<BlockFailure['dryRun']> };
 
 /**
  * What a FOREACH / FILTER / IF ran, kept when the execution is traced (ExecutionMetadata.trace):
@@ -186,6 +194,9 @@ export interface WorkflowExecutionContext {
      */
     subWorkflows?: SubWorkflowTrace[];
 
+    /** Inside FOREACH / FILTER / IF: the runs this context is, outermost first. */
+    place?: RunStep[];
+
     /**
      * Named input variables registered during the input workflow (e.g., I0, I1).
      * Readable during the execution workflow via FETCH_INPUT_REGISTER blocks.
@@ -269,7 +280,7 @@ export default class WorkflowExecutionService {
                 const heldBack = await this.executeBlock(block, context);
                 if (heldBack) {
                     unavailableIds.add(block.id);
-                    this.recordFailure(context, block, { reason: 'replay', replay: heldBack });
+                    this.recordFailure(context, block, heldBack);
                 }
             } catch (error: any) {
                 if (stopOnError) throw error; // fail-fast (opt-in)
@@ -291,7 +302,7 @@ export default class WorkflowExecutionService {
         detail:
             | { reason: 'error'; error: string }
             | { reason: 'skipped'; blockedBy: string }
-            | { reason: 'replay'; replay: ReplayBehaviour }
+            | HeldBack
     ): void {
         if (!context.failures) return;
         context.failures.push({
@@ -319,11 +330,11 @@ export default class WorkflowExecutionService {
     //  BLOCK EXECUTION
     // ─────────────────────────────────────────────────────
 
-    /** Runs one block. Returns what it does when a replay held it back (it did not run). */
+    /** Runs one block. Returns why, when a replay or an execution that writes nothing held it back (it did not run). */
     private async executeBlock(
         block: IWorkflowBlock,
         context: WorkflowExecutionContext
-    ): Promise<ReplayBehaviour | undefined> {
+    ): Promise<HeldBack | undefined> {
         try {
             // Gather ordered inputs from upstream blocks
             const inputs = this.resolveInputs(block, context);
@@ -439,15 +450,11 @@ export default class WorkflowExecutionService {
         // stay isolated from each other and from the parent. Results come back in input order
         // regardless of mode.
         const results = await runWithConcurrency(inputArray, concurrency, async (element, index) => {
-            const subContext = this.createSubContext(context);
+            const step: SubWorkflowStep = { blockId: block.id, blockName: block.name, index, item: describeItem(element) };
+            const subContext = this.createSubContext(context, step);
             subContext.blockOutputs.set(itemVirtualId, element);
             await this.executeDAG({ blocks: subWorkflow.blocks }, subContext);
-            const failed = this.passFailuresUp(context, subContext, {
-                blockId: block.id,
-                blockName: block.name,
-                index,
-                item: describeItem(element),
-            });
+            const failed = this.passFailuresUp(context, subContext, step);
             // Kept: the first runs, and as many again among those where a block failed.
             if (trace && (index < maxRuns || (failed && failedRunsKept++ < maxRuns))) {
                 trace.runs.push(this.traceRun(subWorkflow.blocks, subContext, { index, item: element }));
@@ -489,7 +496,7 @@ export default class WorkflowExecutionService {
      * registers back, see executeIf), and sinks of its own for its
      * failures (passed up by passFailuresUp, with the place) and, traced, its sub-workflows.
      */
-    private createSubContext(context: WorkflowExecutionContext): WorkflowExecutionContext {
+    private createSubContext(context: WorkflowExecutionContext, step: SubWorkflowStep): WorkflowExecutionContext {
         return {
             workNode: context.workNode,
             inputRegisters: new Map(context.inputRegisters),
@@ -497,6 +504,7 @@ export default class WorkflowExecutionService {
             execution: context.execution,
             failures: context.failures ? [] : undefined,
             subWorkflows: context.subWorkflows ? [] : undefined,
+            place: [...(context.place ?? []), step],
         };
     }
 
@@ -594,7 +602,8 @@ export default class WorkflowExecutionService {
         }
 
         // Branches run once but usually need the surrounding context
-        const subContext = this.createSubContext(context);
+        const step: SubWorkflowStep = { blockId: block.id, blockName: block.name, index: 0, branch: branchName };
+        const subContext = this.createSubContext(context, step);
 
         // Execute the branch sub-workflow
         await this.executeDAG(
@@ -604,7 +613,7 @@ export default class WorkflowExecutionService {
         // The branch runs once: what it registered stays registered after the IF (unlike a
         // FOREACH iteration's, one per element, which stay in their iteration).
         for (const [name, value] of subContext.inputRegisters) context.inputRegisters.set(name, value);
-        this.passFailuresUp(context, subContext, { blockId: block.id, blockName: block.name, index: 0, branch: branchName });
+        this.passFailuresUp(context, subContext, step);
         trace?.runs.push(this.traceRun(branch.blocks, subContext, { index: 0, branch: branchName }));
 
         // Collect the branch output
@@ -619,7 +628,7 @@ export default class WorkflowExecutionService {
         block: IWorkflowBlock,
         inputs: unknown[],
         context: WorkflowExecutionContext
-    ): Promise<ReplayBehaviour | undefined> {
+    ): Promise<HeldBack | undefined> {
         const algorithm = this.registry.get(block.algorithmName);
 
         // Build the algorithm input:
@@ -635,11 +644,25 @@ export default class WorkflowExecutionService {
             algInput = inputs;
         }
 
-        // A replay never runs a block that changes the present or acts outside: decided here,
-        // with the block's actual input (an HTTP command can be wired: a GET reads, a POST acts).
+        // A replay never runs a block that changes the present or acts outside, and an execution
+        // that writes nothing never runs a block that writes: decided here, with the block's actual
+        // input (an HTTP command can be wired: a GET reads, a POST acts).
         if (context.execution?.replay) {
             const behaviour = replayBehaviourOf(algorithm, block.parameters as AlgorithmParams, algInput);
-            if (isHeldBackInReplay(behaviour)) return behaviour;
+            if (behaviour && isHeldBackInReplay(behaviour)) return { reason: 'replay', replay: behaviour };
+        }
+        if (context.execution?.dryRun) {
+            const behaviour = dryRunBehaviourOf(algorithm, block.parameters as AlgorithmParams, algInput);
+            if (behaviour === 'held') {
+                return {
+                    reason: 'dryRun',
+                    dryRun: {
+                        behaviour,
+                        input: compactValue(algInput, DRY_RUN_INPUT_LIMITS),
+                        parameters: { ...(block.parameters ?? {}) },
+                    },
+                };
+            }
         }
 
         // Build algorithm run context
@@ -648,6 +671,7 @@ export default class WorkflowExecutionService {
             execution: context.execution,
             inputCount: inputs.length,
             blockName: block.name,
+            ...(context.place?.length ? { within: context.place } : {}),
         };
 
         let output: unknown;

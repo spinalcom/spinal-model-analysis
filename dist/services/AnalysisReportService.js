@@ -20,7 +20,7 @@ var __rest = (this && this.__rest) || function (s, e) {
     return t;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.compactValue = exports.DETAILED_REPORT_MAX_RUNS = exports.REPORT_LIMITS = void 0;
+exports.DETAILED_REPORT_MAX_RUNS = exports.REPORT_LIMITS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const crypto_1 = require("crypto");
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
@@ -396,44 +396,14 @@ function compactWorkNode(result, flags) {
 function compactTrace(trace, flags) {
     return Object.assign(Object.assign({}, trace), { runs: trace.runs.map((run) => (Object.assign(Object.assign(Object.assign(Object.assign({}, run), (run.item !== undefined ? { item: compactValue(run.item, 0, flags) } : {})), { outputs: compactRecord(run.outputs, flags) }), (run.subWorkflows ? { subWorkflows: run.subWorkflows.map((inner) => compactTrace(inner, flags)) } : {})))) });
 }
+/** A value made small for a report (REPORT_LIMITS); see compactValue in serialization. */
+function compactValue(value, depth, flags) {
+    return (0, serialization_1.compactValue)(value, exports.REPORT_LIMITS, depth, flags);
+}
 function compactRecord(record, flags) {
     const out = {};
     for (const [key, value] of Object.entries(record !== null && record !== void 0 ? record : {}))
         out[key] = compactValue(value, 0, flags);
     return out;
 }
-/**
- * A value made small: texts and arrays shortened, deep objects cut. An array shortened is
- * stored as `{ _truncatedArray: { length, items } }`, so a reader can still say how long it was.
- */
-function compactValue(value, depth = 0, flags = { values: false }) {
-    const plain = depth === 0 ? (0, serialization_1.serializeExecutionValue)(value) : value;
-    if (plain === null || plain === undefined)
-        return plain;
-    if (typeof plain === 'string') {
-        if (plain.length <= exports.REPORT_LIMITS.maxStringChars)
-            return plain;
-        flags.values = true;
-        return shorten(plain);
-    }
-    if (typeof plain !== 'object')
-        return plain;
-    if (depth >= exports.REPORT_LIMITS.maxDepth) {
-        flags.values = true;
-        return '…';
-    }
-    if (Array.isArray(plain)) {
-        const items = plain.slice(0, exports.REPORT_LIMITS.maxArrayItems).map((item) => compactValue(item, depth + 1, flags));
-        if (plain.length <= exports.REPORT_LIMITS.maxArrayItems)
-            return items;
-        flags.values = true;
-        return { _truncatedArray: { length: plain.length, items } };
-    }
-    const out = {};
-    for (const [key, item] of Object.entries(plain)) {
-        out[key] = compactValue(item, depth + 1, flags);
-    }
-    return out;
-}
-exports.compactValue = compactValue;
 //# sourceMappingURL=AnalysisReportService.js.map

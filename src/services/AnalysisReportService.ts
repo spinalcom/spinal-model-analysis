@@ -24,7 +24,7 @@ import {
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import type { AnalysisExecutionResult } from './AnalysisExecutionService';
 import type { SubWorkflowRun, SubWorkflowTrace } from './WorkflowExecutionService';
-import { serializeExecutionResult, serializeExecutionValue } from './serialization';
+import { compactValue as compact, serializeExecutionResult } from './serialization';
 import { withKeyLock } from './concurrency';
 import { VERSION } from '../version';
 
@@ -73,7 +73,7 @@ export interface ExecutionReportInput {
     startedAt: number;
     finishedAt?: number;
     /** The run's metadata: its referenceTime and trigger. */
-    execution?: Partial<ExecutionMetadata>;
+    execution?: Pick<Partial<ExecutionMetadata>, 'referenceTime' | 'trigger'>;
     /** A run on one work node (a COV trigger). */
     workNode?: SpinalNode<any> | string;
     result?: AnalysisExecutionResult;
@@ -427,38 +427,13 @@ function compactTrace(trace: SubWorkflowTrace, flags: { values: boolean }): SubW
     };
 }
 
+/** A value made small for a report (REPORT_LIMITS); see compactValue in serialization. */
+function compactValue(value: unknown, depth: number, flags: { values: boolean }): unknown {
+    return compact(value, REPORT_LIMITS, depth, flags);
+}
+
 function compactRecord(record: Record<string, unknown>, flags: { values: boolean }): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(record ?? {})) out[key] = compactValue(value, 0, flags);
-    return out;
-}
-
-/**
- * A value made small: texts and arrays shortened, deep objects cut. An array shortened is
- * stored as `{ _truncatedArray: { length, items } }`, so a reader can still say how long it was.
- */
-export function compactValue(value: unknown, depth = 0, flags: { values: boolean } = { values: false }): unknown {
-    const plain = depth === 0 ? serializeExecutionValue(value) : value;
-    if (plain === null || plain === undefined) return plain;
-    if (typeof plain === 'string') {
-        if (plain.length <= REPORT_LIMITS.maxStringChars) return plain;
-        flags.values = true;
-        return shorten(plain);
-    }
-    if (typeof plain !== 'object') return plain;
-    if (depth >= REPORT_LIMITS.maxDepth) {
-        flags.values = true;
-        return '…';
-    }
-    if (Array.isArray(plain)) {
-        const items = plain.slice(0, REPORT_LIMITS.maxArrayItems).map((item) => compactValue(item, depth + 1, flags));
-        if (plain.length <= REPORT_LIMITS.maxArrayItems) return items;
-        flags.values = true;
-        return { _truncatedArray: { length: plain.length, items } };
-    }
-    const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(plain as Record<string, unknown>)) {
-        out[key] = compactValue(item, depth + 1, flags);
-    }
     return out;
 }

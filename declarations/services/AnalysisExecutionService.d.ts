@@ -1,18 +1,31 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
-import { AlgorithmRegistry, ExecutionMetadata } from '../algorithms/definitions/core';
+import { AlgorithmRegistry, DryRunExecution, DryRunWrite, ExecutionMetadata } from '../algorithms/definitions/core';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import { BlockFailure, SubWorkflowTrace } from './WorkflowExecutionService';
 import AnalysisReportService from './AnalysisReportService';
 import { ExecutionReportSource } from '../interfaces/IExecutionReport';
-/** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and whether to keep its report. */
-export interface AnalysisRunOptions extends Partial<ExecutionMetadata> {
+/** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
+export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun'> {
     /**
      * Keep the report of this run (AnalysisReportService), as run by this source — per the
      * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
-     * the run, unless `trace` is given.
+     * the run, unless `trace` is given. Never for a dry run.
      */
     report?: ExecutionReportSource;
+    /**
+     * Write nothing: the blocks that change something do not run, the history blocks only list
+     * their points (AnalysisExecutionResult.dryRun). Everything else runs on the real nodes.
+     * Given a journal (ExecutionMetadata.dryRun), the points also go to it.
+     */
+    dryRun?: boolean | DryRunExecution;
+    /**
+     * Run on this node instead of the analysis's anchor target — for an analysis that is not
+     * linked to its anchor (a simulation, AnalysisSimulationService).
+     */
+    anchorTarget?: SpinalNode<any>;
 }
+/** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
+export declare const MAX_DRY_RUN_WRITES = 500;
 /**
  * Orchestrates the full analysis execution pipeline:
  *
@@ -111,6 +124,14 @@ export interface AnalysisExecutionResult {
     };
     totalWorkNodes: number;
     results: WorkNodeExecutionResult[];
+    /**
+     * A dry run only (AnalysisRunOptions.dryRun): the points the history blocks would have
+     * written. The blocks it did not run are in each work node's blockFailures (reason 'dryRun').
+     */
+    dryRun?: {
+        writes: DryRunWrite[];
+        omittedWrites?: number;
+    };
 }
 export interface WorkNodeExecutionResult {
     workNodeId: string;

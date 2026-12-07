@@ -9,7 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.writePointsInReplay = exports.valueAt = exports.hasPointAfter = exports.snapToExistingPoint = exports.retentionNote = exports.historyKeeps = exports.historyDays = exports.loadTimeSeries = void 0;
+exports.writePointsInReplay = exports.dryRunWrite = exports.DRY_RUN_MAX_POINTS = exports.valueAt = exports.hasPointAfter = exports.snapToExistingPoint = exports.retentionNote = exports.historyKeeps = exports.historyDays = exports.loadTimeSeries = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const spinal_model_timeseries_1 = require("spinal-model-timeseries");
@@ -123,6 +123,17 @@ function valueAt(endpoint, time) {
     });
 }
 exports.valueAt = valueAt;
+/** Points listed per block run by an execution that writes nothing (DryRunWrite.points); `count` says how many there were. */
+exports.DRY_RUN_MAX_POINTS = 20;
+/**
+ * What an execution that writes nothing reports for points the block running in `context` would
+ * have written on `endpoint` — and the current value it would have set, if any.
+ */
+function dryRunWrite(context, endpoint, points, currentValue) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+    return Object.assign(Object.assign(Object.assign({ workNode: (_d = (_c = (_b = (_a = context === null || context === void 0 ? void 0 : context.selfNode) === null || _a === void 0 ? void 0 : _a.getName) === null || _b === void 0 ? void 0 : _b.call(_a)) === null || _c === void 0 ? void 0 : _c.get) === null || _d === void 0 ? void 0 : _d.call(_c), workNodeId: (_h = (_g = (_f = (_e = context === null || context === void 0 ? void 0 : context.selfNode) === null || _e === void 0 ? void 0 : _e.getId) === null || _f === void 0 ? void 0 : _f.call(_e)) === null || _g === void 0 ? void 0 : _g.get) === null || _h === void 0 ? void 0 : _h.call(_g), block: context === null || context === void 0 ? void 0 : context.blockName }, (((_j = context === null || context === void 0 ? void 0 : context.within) === null || _j === void 0 ? void 0 : _j.length) ? { within: context.within } : {})), { target: endpoint.getName().get(), targetId: endpoint.getId().get(), points: points.slice(0, exports.DRY_RUN_MAX_POINTS), count: points.length }), (currentValue !== undefined ? { currentValue } : {}));
+}
+exports.dryRunWrite = dryRunWrite;
 /** What a replay records about a point written on `endpoint` by the block running in `context`. */
 function writeEntry(context, endpoint, date, value) {
     var _a, _b, _c, _d, _e, _f;

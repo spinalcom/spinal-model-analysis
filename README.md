@@ -41,8 +41,40 @@ two can be compared.
   outputs in memory until the run ends. A replay never traces.
 
 The api-server's `POST /api/v1/analysis/analytics/:id/execute` traces, unless its body says
-`"trace": false`. The builder's « Simuler » shows the result on every block, inside loops too.
-`serializeExecutionResult` makes it JSON-safe.
+`"trace": false`. The builder's « Exécuter » and « Simuler » show the result on every block, inside
+loops too. `serializeExecutionResult` makes it JSON-safe.
+
+## Running without writing
+
+An execution can run on the building's real nodes and write nothing.
+- **A dry run of an analysis.** Call `executeAnalysis(node, { dryRun: true })`.
+- **A simulation of a config that is not created.** Call `spinalAnalysisSimulationService.simulate(config, { anchorTarget })`.
+
+In both:
+
+- **What does not run.** A block runs unless it writes. Its `dryRun` behaviour (derived from
+  `replay`, see `dryRunBehaviourOf`) says so:
+  - `held`: a block that changes data (attributes, current values, nodes, links, files) or acts
+    outside (mails, tickets, HTTP other than GET) does not run. Its failure, reason `dryRun`, gives
+    what it would have received: its input, made JSON-safe and short, and its parameters. What
+    depends on it is skipped.
+  - `listed`: PUSH_ENDPOINT_VALUE and INSERT_TIMESERIES run but only list their points, in
+    `result.dryRun.writes`.
+  - PING and an HTTP GET run: they change nothing.
+- **Inside loops.** A block held back inside a FOREACH has its place in `within`, and so do the
+  points listed.
+- **Not kept.** A dry run is never saved in the analysis's history, and cannot be a replay.
+- **A simulation.** It is built by the same factory as a creation, so it gives the same checks and
+  the same errors (`AnalysisConfigError.errors`). The build happens in a private graph that is never
+  sent to the hub. The anchor is not linked: the target is given to the run, so the building's node
+  is not touched. Triggers are not checked. Afterwards, the private nodes are removed from
+  `SpinalGraphService`'s index.
+
+The api-server serves them at:
+- `POST /api/v1/analysis/simulate`: the config, with `anchorNodeId` as a server id;
+- `POST /api/v1/analysis/analytics/:id/dry-run`.
+
+The builder's « Simuler » simulates the canvas as it is; « Exécuter » runs the saved version for real.
 
 ## Execution history
 
@@ -116,4 +148,4 @@ replayed over the last 3 days, writes the 72 points it would have written.
   server stays responsive.
 
 The api-server serves it at `/api/v1/analysis/analytics/:id/replay` (`plan`, start, poll, cancel), and
-the builder's « Rejouer » button, next to « Simuler », drives it.
+the builder's « Rejouer » button, next to « Exécuter », drives it.
