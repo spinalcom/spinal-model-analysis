@@ -129,25 +129,25 @@ var ANALYTIC_RESULT_TYPE;
     ANALYTIC_RESULT_TYPE["GCHAT_ORGAN_CARD"] = "gChatOrganCard";
     ANALYTIC_RESULT_TYPE["GCHAT_PLATFORM_CARD"] = "gChatPlatformCard";
     ANALYTIC_RESULT_TYPE["ATTRIBUTE_CREATE_OR_MOD"] = "attributeCreateOrModification";
-})(ANALYTIC_RESULT_TYPE = exports.ANALYTIC_RESULT_TYPE || (exports.ANALYTIC_RESULT_TYPE = {}));
+})(ANALYTIC_RESULT_TYPE || (exports.ANALYTIC_RESULT_TYPE = ANALYTIC_RESULT_TYPE = {}));
 var TRACK_METHOD;
 (function (TRACK_METHOD) {
     TRACK_METHOD["ENDPOINT_NAME_FILTER"] = "endpointFilter";
     TRACK_METHOD["CONTROL_ENDPOINT_NAME_FILTER"] = "controlEndpointFilter";
     TRACK_METHOD["ATTRIBUTE_NAME_FILTER"] = "attributeFilter";
-})(TRACK_METHOD = exports.TRACK_METHOD || (exports.TRACK_METHOD = {}));
+})(TRACK_METHOD || (exports.TRACK_METHOD = TRACK_METHOD = {}));
 var TRIGGER_TYPE;
 (function (TRIGGER_TYPE) {
     TRIGGER_TYPE["CHANGE_OF_VALUE"] = "changeOfValue";
     TRIGGER_TYPE["CHANGE_OF_VALUE_WITH_THRESHOLD"] = "changeOfValueWithThreshold";
     TRIGGER_TYPE["INTERVAL_TIME"] = "intervalTime";
     TRIGGER_TYPE["CRON"] = "cron";
-})(TRIGGER_TYPE = exports.TRIGGER_TYPE || (exports.TRIGGER_TYPE = {}));
+})(TRIGGER_TYPE || (exports.TRIGGER_TYPE = TRIGGER_TYPE = {}));
 var ANALYTIC_STATUS;
 (function (ANALYTIC_STATUS) {
     ANALYTIC_STATUS["ACTIVE"] = "Active";
     ANALYTIC_STATUS["INACTIVE"] = "Inactive";
-})(ANALYTIC_STATUS = exports.ANALYTIC_STATUS || (exports.ANALYTIC_STATUS = {}));
+})(ANALYTIC_STATUS || (exports.ANALYTIC_STATUS = ANALYTIC_STATUS = {}));
 var ENTITY_TYPES;
 (function (ENTITY_TYPES) {
     ENTITY_TYPES["BUILDING"] = "geographicBuilding";
@@ -159,5 +159,5 @@ var ENTITY_TYPES;
     ENTITY_TYPES["EQUIPMENT_GROUP"] = "BIMObjectGroup";
     ENTITY_TYPES["ORGAN"] = "MonitoringServiceOrgan";
     ENTITY_TYPES["OTHER"] = "other";
-})(ENTITY_TYPES = exports.ENTITY_TYPES || (exports.ENTITY_TYPES = {}));
+})(ENTITY_TYPES || (exports.ENTITY_TYPES = ENTITY_TYPES = {}));
 //# sourceMappingURL=constants.js.map

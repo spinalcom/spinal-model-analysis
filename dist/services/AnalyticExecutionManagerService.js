@@ -1,22 +1,46 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AnalyticExecutionManagerService = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
-const CONSTANTS = require("../constants");
+const CONSTANTS = __importStar(require("../constants"));
 const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-viewer-plugin-documentation-service");
 const algorithms_1 = require("../algorithms/algorithms");
 const Errors_1 = require("../classes/Errors");
-const cronParser = require("cron-parser");
+const cronParser = __importStar(require("cron-parser"));
 /**
  * This class handles the execution for analytics.
  * It also provides methods for applying tracking methods to followed entities and applying algorithms to inputs.
@@ -33,89 +57,83 @@ class AnalyticExecutionManagerService {
     initTwilioManagerService(twilioCredentials) {
         this.analyticOutputManagerService.initTwilioManagerService(twilioCredentials);
     }
-    updateLastExecutionTime(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const configNode = yield this.analyticNodeManagerService.getConfig(analyticId);
-            if (!configNode)
-                throw Error('Config node not found');
-            const realNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(configNode.id.get());
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.addAttributeByCategoryName(realNode, CONSTANTS.CATEGORY_ATTRIBUTE_ANALYTIC_PARAMETERS, CONSTANTS.ATTRIBUTE_LAST_EXECUTION_TIME, Date.now().toString(), 'number');
-        });
+    async updateLastExecutionTime(analyticId) {
+        const configNode = await this.analyticNodeManagerService.getConfig(analyticId);
+        if (!configNode)
+            throw Error('Config node not found');
+        const realNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(configNode.id.get());
+        await spinal_env_viewer_plugin_documentation_service_1.attributeService.addAttributeByCategoryName(realNode, CONSTANTS.CATEGORY_ATTRIBUTE_ANALYTIC_PARAMETERS, CONSTANTS.ATTRIBUTE_LAST_EXECUTION_TIME, Date.now().toString(), 'number');
     }
-    recExecuteAlgorithm(analyticId, entity, algoIndexName, ioDependencies, algoIndexMapping, algoParams, referenceEpochTime = Date.now()) {
+    async recExecuteAlgorithm(analyticId, entity, algoIndexName, ioDependencies, algoIndexMapping, algoParams, referenceEpochTime = Date.now()) {
         var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputs = [];
-            const myDependencies = (_b = (_a = ioDependencies[algoIndexName]) === null || _a === void 0 ? void 0 : _a.split(CONSTANTS.ATTRIBUTE_VALUE_SEPARATOR)) !== null && _b !== void 0 ? _b : [];
-            for (const dependency of myDependencies) {
-                if (!dependency)
-                    continue; // if the dependency is empty
-                // if dependency is an algorithm then rec call with that algorithm
-                if (dependency.startsWith('A')) {
-                    // save the result of the algorithm in the inputs array
-                    const res = yield this.recExecuteAlgorithm(analyticId, entity, dependency, ioDependencies, algoIndexMapping, algoParams);
-                    inputs.push(res);
+        const inputs = [];
+        const myDependencies = (_b = (_a = ioDependencies[algoIndexName]) === null || _a === void 0 ? void 0 : _a.split(CONSTANTS.ATTRIBUTE_VALUE_SEPARATOR)) !== null && _b !== void 0 ? _b : [];
+        for (const dependency of myDependencies) {
+            if (!dependency)
+                continue; // if the dependency is empty
+            // if dependency is an algorithm then rec call with that algorithm
+            if (dependency.startsWith('A')) {
+                // save the result of the algorithm in the inputs array
+                const res = await this.recExecuteAlgorithm(analyticId, entity, dependency, ioDependencies, algoIndexMapping, algoParams);
+                inputs.push(res);
+            }
+            else {
+                // if dependency is an input then get the value of the input
+                const inputData = await this.analyticInputManagerService.getFormattedInputDataByIndex(analyticId, entity, dependency, referenceEpochTime);
+                if (inputData == undefined) {
+                    throw new Error(`Input data ${dependency} could not be retrieved`);
+                }
+                if (Array.isArray(inputData)) {
+                    inputs.push(...inputData);
                 }
                 else {
-                    // if dependency is an input then get the value of the input
-                    const inputData = yield this.analyticInputManagerService.getFormattedInputDataByIndex(analyticId, entity, dependency, referenceEpochTime);
-                    if (inputData == undefined) {
-                        throw new Error(`Input data ${dependency} could not be retrieved`);
-                    }
-                    if (Array.isArray(inputData)) {
-                        inputs.push(...inputData);
-                    }
-                    else {
-                        inputs.push(inputData);
-                    }
-                }
-            }
-            // after the inputs are ready we can execute the algorithm
-            const algorithm_name = algoIndexMapping[algoIndexName];
-            const algorithmParameters = this.analyticInputManagerService.filterAlgorithmParametersAttributesByIndex(algoParams, algoIndexName);
-            const result = algorithms_1.ALGORITHMS[algorithm_name].run(inputs, algorithmParameters);
-            if (result == undefined)
-                throw new Error(`Algorithm ${algorithm_name} returned undefined`);
-            if (algorithm_name === 'EXIT' && result === true) {
-                throw new Errors_1.ExitAnalyticError('EXIT algorithm triggered');
-            }
-            return result;
-        });
-    }
-    optExecuteAlgorithm(analyticId, entity, algoIndexName, ioDependencies, algoIndexMapping, algoParams, referenceEpochTime = Date.now(), formattedData) {
-        var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputs = [];
-            const myDependencies = (_b = (_a = ioDependencies[algoIndexName]) === null || _a === void 0 ? void 0 : _a.split(CONSTANTS.ATTRIBUTE_VALUE_SEPARATOR)) !== null && _b !== void 0 ? _b : [];
-            for (const dependency of myDependencies) {
-                if (!dependency)
-                    continue; // if the dependency is empty
-                // if dependency is an algorithm then rec call with that algorithm
-                if (dependency.startsWith('A')) {
-                    // save the result of the algorithm in the inputs array
-                    const res = yield this.optExecuteAlgorithm(analyticId, entity, dependency, ioDependencies, algoIndexMapping, algoParams, referenceEpochTime, formattedData);
-                    inputs.push(res);
-                }
-                else {
-                    // if dependency is an input then get the value of the input
-                    if (formattedData[dependency] == undefined || formattedData[dependency][referenceEpochTime] == undefined) {
-                        throw new Error(`Input data ${dependency} could not be retrieved. Reference time : ${referenceEpochTime}`);
-                    }
-                    const inputData = formattedData[dependency][referenceEpochTime];
                     inputs.push(inputData);
                 }
             }
-            // after the inputs are ready we can execute the algorithm
-            const algorithm_name = algoIndexMapping[algoIndexName];
-            const algorithmParameters = this.analyticInputManagerService.filterAlgorithmParametersAttributesByIndex(algoParams, algoIndexName);
-            const result = algorithms_1.ALGORITHMS[algorithm_name].run(inputs, algorithmParameters);
-            if (result == undefined)
-                throw new Error(`Algorithm ${algorithm_name} returned undefined`);
-            if (algorithm_name === 'EXIT' && result === true) {
-                throw new Errors_1.ExitAnalyticError('EXIT algorithm triggered');
+        }
+        // after the inputs are ready we can execute the algorithm
+        const algorithm_name = algoIndexMapping[algoIndexName];
+        const algorithmParameters = this.analyticInputManagerService.filterAlgorithmParametersAttributesByIndex(algoParams, algoIndexName);
+        const result = algorithms_1.ALGORITHMS[algorithm_name].run(inputs, algorithmParameters);
+        if (result == undefined)
+            throw new Error(`Algorithm ${algorithm_name} returned undefined`);
+        if (algorithm_name === 'EXIT' && result === true) {
+            throw new Errors_1.ExitAnalyticError('EXIT algorithm triggered');
+        }
+        return result;
+    }
+    async optExecuteAlgorithm(analyticId, entity, algoIndexName, ioDependencies, algoIndexMapping, algoParams, referenceEpochTime = Date.now(), formattedData) {
+        var _a, _b;
+        const inputs = [];
+        const myDependencies = (_b = (_a = ioDependencies[algoIndexName]) === null || _a === void 0 ? void 0 : _a.split(CONSTANTS.ATTRIBUTE_VALUE_SEPARATOR)) !== null && _b !== void 0 ? _b : [];
+        for (const dependency of myDependencies) {
+            if (!dependency)
+                continue; // if the dependency is empty
+            // if dependency is an algorithm then rec call with that algorithm
+            if (dependency.startsWith('A')) {
+                // save the result of the algorithm in the inputs array
+                const res = await this.optExecuteAlgorithm(analyticId, entity, dependency, ioDependencies, algoIndexMapping, algoParams, referenceEpochTime, formattedData);
+                inputs.push(res);
             }
-            return result;
-        });
+            else {
+                // if dependency is an input then get the value of the input
+                if (formattedData[dependency] == undefined || formattedData[dependency][referenceEpochTime] == undefined) {
+                    throw new Error(`Input data ${dependency} could not be retrieved. Reference time : ${referenceEpochTime}`);
+                }
+                const inputData = formattedData[dependency][referenceEpochTime];
+                inputs.push(inputData);
+            }
+        }
+        // after the inputs are ready we can execute the algorithm
+        const algorithm_name = algoIndexMapping[algoIndexName];
+        const algorithmParameters = this.analyticInputManagerService.filterAlgorithmParametersAttributesByIndex(algoParams, algoIndexName);
+        const result = algorithms_1.ALGORITHMS[algorithm_name].run(inputs, algorithmParameters);
+        if (result == undefined)
+            throw new Error(`Algorithm ${algorithm_name} returned undefined`);
+        if (algorithm_name === 'EXIT' && result === true) {
+            throw new Errors_1.ExitAnalyticError('EXIT algorithm triggered');
+        }
+        return result;
     }
     /**
      * Performs an analysis on an entity for an analytic.
@@ -191,77 +209,73 @@ class AnalyticExecutionManagerService {
         }
       }
     }*/
-    doAnalysisOnEntity(analyticId, entity, executionTimes = [Date.now()], configAttributes) {
-        return __awaiter(this, void 0, void 0, function* () {
-            try {
-                // Get the io dependencies of the analytic
-                if (!configAttributes) {
-                    const configNode = yield this.analyticNodeManagerService.getConfig(analyticId);
-                    if (!configNode)
-                        return [{ success: false, error: 'No config node found' }];
-                    configAttributes =
-                        yield this.analyticNodeManagerService.getAllCategoriesAndAttributesFromNode(configNode.id.get());
-                }
-                const ioDependencies = configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_IO_DEPENDENCIES];
-                const algoIndexMapping = configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_ALGORITHM_INDEX_MAPPING];
-                const algoParams = configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_ALGORTHM_PARAMETERS];
-                const R = ioDependencies['R'];
-                // Here we need to call a function that will get all the data required for the analysis to run
-                const formattedData = yield this.analyticInputManagerService.
-                    getAllDataFromAnalyticConfiguration(analyticId, entity, ioDependencies, executionTimes);
-                const results = [];
-                for (const execTime of executionTimes) {
-                    const result = yield this.optExecuteAlgorithm(analyticId, entity, R, ioDependencies, algoIndexMapping, algoParams, execTime, formattedData);
-                    results.push(yield this.analyticOutputManagerService.applyResult(result, analyticId, configAttributes, entity, execTime));
-                }
-                return results;
+    async doAnalysisOnEntity(analyticId, entity, executionTimes = [Date.now()], configAttributes) {
+        try {
+            // Get the io dependencies of the analytic
+            if (!configAttributes) {
+                const configNode = await this.analyticNodeManagerService.getConfig(analyticId);
+                if (!configNode)
+                    return [{ success: false, error: 'No config node found' }];
+                configAttributes =
+                    await this.analyticNodeManagerService.getAllCategoriesAndAttributesFromNode(configNode.id.get());
             }
-            catch (error) {
-                const analyticInfo = spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(analyticId);
-                const positionString = ' on ' +
-                    entity.name.get() +
-                    ' in analytic : ' +
-                    analyticInfo.name.get() +
-                    ' at ' +
-                    Date.now();
-                if (error instanceof Error || error instanceof Errors_1.ExitAnalyticError) {
-                    return [{ success: false, error: error.message + positionString }];
-                }
-                else {
-                    return [{
-                            success: false,
-                            error: 'An unknown error occurred' + positionString,
-                        }];
-                }
+            const ioDependencies = configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_IO_DEPENDENCIES];
+            const algoIndexMapping = configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_ALGORITHM_INDEX_MAPPING];
+            const algoParams = configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_ALGORTHM_PARAMETERS];
+            const R = ioDependencies['R'];
+            // Here we need to call a function that will get all the data required for the analysis to run
+            const formattedData = await this.analyticInputManagerService.
+                getAllDataFromAnalyticConfiguration(analyticId, entity, ioDependencies, executionTimes);
+            const results = [];
+            for (const execTime of executionTimes) {
+                const result = await this.optExecuteAlgorithm(analyticId, entity, R, ioDependencies, algoIndexMapping, algoParams, execTime, formattedData);
+                results.push(await this.analyticOutputManagerService.applyResult(result, analyticId, configAttributes, entity, execTime));
             }
-        });
-    }
-    doAnalysis(analyticId, triggerObject) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const entities = yield this.analyticInputManagerService.getWorkingFollowedEntities(analyticId);
-            if (!entities)
-                return [{ success: false, error: 'No entities found' }];
-            const configNode = yield this.analyticNodeManagerService.getConfig(analyticId);
-            if (!configNode)
-                return [{ success: false, error: 'No config node found' }];
-            const configAttributes = yield this.analyticNodeManagerService.getAllCategoriesAndAttributesFromNode(configNode.id.get());
-            const lastExecutionTime = parseInt(configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_ANALYTIC_PARAMETERS][CONSTANTS.ATTRIBUTE_LAST_EXECUTION_TIME]);
-            const aggregateExecutionTime = configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_ANALYTIC_PARAMETERS][CONSTANTS.ATTRIBUTE_AGGREGATE_EXECUTION_TIME] || undefined;
-            if (aggregateExecutionTime && triggerObject.triggerType === CONSTANTS.TRIGGER_TYPE.CRON) {
-                // const executionTimes = this.getExecutionTimestamps(aggregateExecutionTime, triggerObject.triggerValue, lastExecutionTime);
-                const executionTimes = this.getCronMissingExecutionTimes(triggerObject.triggerValue, lastExecutionTime);
-                console.log(`executionTimes aggregate feature : ${executionTimes}`);
-                console.log(`Size  : ${executionTimes.length}`);
-                const analysisPromises = entities.map((entity) => this.doAnalysisOnEntity(analyticId, entity, executionTimes, configAttributes));
-                const results = (yield Promise.all(analysisPromises)).flat();
-                return results;
-            }
-            const executionsTimes = [];
-            executionsTimes.push(Date.now());
-            const analysisPromises = entities.map((entity) => this.doAnalysisOnEntity(analyticId, entity, executionsTimes, configAttributes));
-            const results = (yield Promise.all(analysisPromises)).flat();
             return results;
-        });
+        }
+        catch (error) {
+            const analyticInfo = spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(analyticId);
+            const positionString = ' on ' +
+                entity.name.get() +
+                ' in analytic : ' +
+                analyticInfo.name.get() +
+                ' at ' +
+                Date.now();
+            if (error instanceof Error || error instanceof Errors_1.ExitAnalyticError) {
+                return [{ success: false, error: error.message + positionString }];
+            }
+            else {
+                return [{
+                        success: false,
+                        error: 'An unknown error occurred' + positionString,
+                    }];
+            }
+        }
+    }
+    async doAnalysis(analyticId, triggerObject) {
+        const entities = await this.analyticInputManagerService.getWorkingFollowedEntities(analyticId);
+        if (!entities)
+            return [{ success: false, error: 'No entities found' }];
+        const configNode = await this.analyticNodeManagerService.getConfig(analyticId);
+        if (!configNode)
+            return [{ success: false, error: 'No config node found' }];
+        const configAttributes = await this.analyticNodeManagerService.getAllCategoriesAndAttributesFromNode(configNode.id.get());
+        const lastExecutionTime = parseInt(configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_ANALYTIC_PARAMETERS][CONSTANTS.ATTRIBUTE_LAST_EXECUTION_TIME]);
+        const aggregateExecutionTime = configAttributes[CONSTANTS.CATEGORY_ATTRIBUTE_ANALYTIC_PARAMETERS][CONSTANTS.ATTRIBUTE_AGGREGATE_EXECUTION_TIME] || undefined;
+        if (aggregateExecutionTime && triggerObject.triggerType === CONSTANTS.TRIGGER_TYPE.CRON) {
+            // const executionTimes = this.getExecutionTimestamps(aggregateExecutionTime, triggerObject.triggerValue, lastExecutionTime);
+            const executionTimes = this.getCronMissingExecutionTimes(triggerObject.triggerValue, lastExecutionTime);
+            console.log(`executionTimes aggregate feature : ${executionTimes}`);
+            console.log(`Size  : ${executionTimes.length}`);
+            const analysisPromises = entities.map((entity) => this.doAnalysisOnEntity(analyticId, entity, executionTimes, configAttributes));
+            const results = (await Promise.all(analysisPromises)).flat();
+            return results;
+        }
+        const executionsTimes = [];
+        executionsTimes.push(Date.now());
+        const analysisPromises = entities.map((entity) => this.doAnalysisOnEntity(analyticId, entity, executionsTimes, configAttributes));
+        const results = (await Promise.all(analysisPromises)).flat();
+        return results;
     }
     /**
      * Performs an analysis on all entities for an analytic.

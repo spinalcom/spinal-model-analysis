@@ -24,14 +24,14 @@
  * <http://resources.spinalcom.com/licenses.pdf>.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.parseValue = exports.logMessage = void 0;
+exports.logMessage = logMessage;
+exports.parseValue = parseValue;
 // Logging function
 function logMessage(message) {
     if (process.env.ADVANCED_LOGGING === 'true') {
         console.log(message);
     }
 }
-exports.logMessage = logMessage;
 function parseValue(value) {
     if (typeof value !== 'string')
         return value;
@@ -47,5 +47,4 @@ function parseValue(value) {
         return Number(value);
     return value;
 }
-exports.parseValue = parseValue;
 //# sourceMappingURL=utils.js.map

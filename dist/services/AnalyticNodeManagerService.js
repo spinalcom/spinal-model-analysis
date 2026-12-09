@@ -1,17 +1,41 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
-const CONSTANTS = require("../constants");
+const CONSTANTS = __importStar(require("../constants"));
 const ConfigModel_1 = require("../models/ConfigModel");
 const AnalyticModel_1 = require("../models/AnalyticModel");
 const TrackingMethodModel_1 = require("../models/TrackingMethodModel");
@@ -56,20 +80,18 @@ class AnalyticNodeManagerService {
      * @return {*}  {Promise<SpinalNodeRef>}
      * @memberof AnalyticService
      */
-    createContext(contextName) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const alreadyExists = this.getContext(contextName);
-            if (alreadyExists) {
-                console.error(`Context ${contextName} already exists`);
-                return alreadyExists;
-            }
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.addContext(contextName, CONSTANTS.CONTEXT_TYPE, undefined).then((context) => {
-                const contextId = context.getId().get();
-                spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(context, "metadata", {
-                    version: version_1.VERSION
-                });
-                return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(contextId);
+    async createContext(contextName) {
+        const alreadyExists = this.getContext(contextName);
+        if (alreadyExists) {
+            console.error(`Context ${contextName} already exists`);
+            return alreadyExists;
+        }
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.addContext(contextName, CONSTANTS.CONTEXT_TYPE, undefined).then((context) => {
+            const contextId = context.getId().get();
+            spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(context, "metadata", {
+                version: version_1.VERSION
             });
+            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(contextId);
         });
     }
     getContextIdOfAnalytic(analyticId) {
@@ -90,14 +112,12 @@ class AnalyticNodeManagerService {
      * @return {*}  {Promise<SpinalNodeRef>}
      * @memberof AnalyticService
      */
-    addEntity(entityInfo, contextId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            entityInfo.type = CONSTANTS.ENTITY_TYPE;
-            const entityModel = new EntityModel_1.EntityModel(entityInfo);
-            const entityNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(entityInfo, entityModel);
-            yield spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(contextId, entityNodeId, contextId, CONSTANTS.CONTEXT_TO_ENTITY_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(entityNodeId);
-        });
+    async addEntity(entityInfo, contextId) {
+        entityInfo.type = CONSTANTS.ENTITY_TYPE;
+        const entityModel = new EntityModel_1.EntityModel(entityInfo);
+        const entityNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(entityInfo, entityModel);
+        await spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(contextId, entityNodeId, contextId, CONSTANTS.CONTEXT_TO_ENTITY_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(entityNodeId);
     }
     /**
      * Returns all the entities withing a context that have the specified type.
@@ -107,13 +127,11 @@ class AnalyticNodeManagerService {
      * @return {*}  {(Promise<SpinalNode<any> | undefined>)}
      * @memberof AnalyticService
      */
-    findEntityByTargetType(context, targetType) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const entities = yield context.getChildren(CONSTANTS.CONTEXT_TO_ENTITY_RELATION);
-            const result = entities.find((e) => e.info.entityType.get() == targetType);
-            spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(result);
-            return result;
-        });
+    async findEntityByTargetType(context, targetType) {
+        const entities = await context.getChildren(CONSTANTS.CONTEXT_TO_ENTITY_RELATION);
+        const result = entities.find((e) => e.info.entityType.get() == targetType);
+        spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(result);
+        return result;
     }
     /**
      * Retrieves a SpinalNodeRef for the specified entity within the specified context.
@@ -123,19 +141,17 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef|undefined>} A Promise that resolves to the SpinalNodeRef for the entity, or undefined if the context or entity cannot be found.
      * @memberof AnalyticService
      */
-    getEntity(contextName, entityName) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const context = this.getContext(contextName);
-            if (!context)
-                return undefined;
-            const contextNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(context.id.get());
-            const entities = yield contextNode.getChildren(CONSTANTS.CONTEXT_TO_ENTITY_RELATION);
-            const foundEntityNode = entities.find((el) => el.getName().get() === entityName);
-            if (!foundEntityNode)
-                return undefined;
-            spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(foundEntityNode);
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(foundEntityNode.getId().get());
-        });
+    async getEntity(contextName, entityName) {
+        const context = this.getContext(contextName);
+        if (!context)
+            return undefined;
+        const contextNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(context.id.get());
+        const entities = await contextNode.getChildren(CONSTANTS.CONTEXT_TO_ENTITY_RELATION);
+        const foundEntityNode = entities.find((el) => el.getName().get() === entityName);
+        if (!foundEntityNode)
+            return undefined;
+        spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(foundEntityNode);
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(foundEntityNode.getId().get());
     }
     /**
      * Retrieves the parent entity of the specified analytic.
@@ -144,16 +160,14 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef|undefined>} A Promise that resolves to the parent entity, or undefined if the parent entity cannot be found.
      * @memberof AnalyticService
      */
-    getEntityFromAnalytic(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const nodes = yield spinal_env_viewer_graph_service_1.SpinalGraphService.getParents(analyticId, [
-                CONSTANTS.ENTITY_TO_ANALYTIC_RELATION,
-            ]);
-            if (nodes.length != 0) {
-                return nodes[0];
-            }
-            return undefined;
-        });
+    async getEntityFromAnalytic(analyticId) {
+        const nodes = await spinal_env_viewer_graph_service_1.SpinalGraphService.getParents(analyticId, [
+            CONSTANTS.ENTITY_TO_ANALYTIC_RELATION,
+        ]);
+        if (nodes.length != 0) {
+            return nodes[0];
+        }
+        return undefined;
     }
     // #endregion ENTITY
     // #region ANALYTIC
@@ -166,16 +180,14 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef>} A Promise that resolves to the newly created analytic info.
      * @memberof AnalyticService
      */
-    addAnalytic(analyticInfo, contextId, entityId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            analyticInfo.type = CONSTANTS.ANALYTIC_TYPE;
-            const analyticModel = new AnalyticModel_1.AnalyticModel(analyticInfo);
-            const analyticNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(analyticInfo, analyticModel);
-            yield spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(entityId, analyticNodeId, contextId, CONSTANTS.ENTITY_TO_ANALYTIC_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            yield this.addInputsNode(analyticNodeId, contextId);
-            yield this.addOutputsNode(analyticNodeId, contextId);
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(analyticNodeId);
-        });
+    async addAnalytic(analyticInfo, contextId, entityId) {
+        analyticInfo.type = CONSTANTS.ANALYTIC_TYPE;
+        const analyticModel = new AnalyticModel_1.AnalyticModel(analyticInfo);
+        const analyticNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(analyticInfo, analyticModel);
+        await spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(entityId, analyticNodeId, contextId, CONSTANTS.ENTITY_TO_ANALYTIC_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        await this.addInputsNode(analyticNodeId, contextId);
+        await this.addOutputsNode(analyticNodeId, contextId);
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(analyticNodeId);
     }
     /**
      * Retrieves all analytics within the specified context.
@@ -184,17 +196,15 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef[]>} A Promise that resolves to an array of SpinalNodeRefs for all analytics in the context.
      * @memberof AnalyticService
      */
-    getAllAnalytics(contextId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const analytics = yield spinal_env_viewer_graph_service_1.SpinalGraphService.findInContext(contextId, contextId, (node) => {
-                if (node.getType().get() === CONSTANTS.ANALYTIC_TYPE) {
-                    spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(node);
-                    return true;
-                }
-                return false;
-            });
-            return analytics;
+    async getAllAnalytics(contextId) {
+        const analytics = await spinal_env_viewer_graph_service_1.SpinalGraphService.findInContext(contextId, contextId, (node) => {
+            if (node.getType().get() === CONSTANTS.ANALYTIC_TYPE) {
+                spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(node);
+                return true;
+            }
+            return false;
         });
+        return analytics;
     }
     /**
      * Retrieves the SpinalNodeRef for the specified analytic within the specified context.
@@ -204,89 +214,81 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef|undefined>} A Promise that resolves to the SpinalNodeRef for the analytic, or undefined if the analytic cannot be found.
      * @memberof AnalyticService
      */
-    getAnalytic(contextId, analyticName) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const analytics = yield spinal_env_viewer_graph_service_1.SpinalGraphService.findInContext(contextId, contextId, (node) => {
-                if (node.getType().get() === CONSTANTS.ANALYTIC_TYPE) {
-                    spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(node);
-                    return true;
-                }
-                return false;
-            });
-            const analytic = analytics.find((el) => el.info.name.get() == analyticName);
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(analytic.id.get());
+    async getAnalytic(contextId, analyticName) {
+        const analytics = await spinal_env_viewer_graph_service_1.SpinalGraphService.findInContext(contextId, contextId, (node) => {
+            if (node.getType().get() === CONSTANTS.ANALYTIC_TYPE) {
+                spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(node);
+                return true;
+            }
+            return false;
         });
+        const analytic = analytics.find((el) => el.info.name.get() == analyticName);
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(analytic.id.get());
     }
-    deleteAnalytic(analyticId, shouldDeleteChildren = false) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputsNode = yield this.getInputsNode(analyticId);
-            const outputsNode = yield this.getOutputsNode(analyticId);
-            if (inputsNode)
-                yield this.safeDeleteNode(inputsNode.id.get());
-            if (outputsNode)
-                yield this.safeDeleteNode(outputsNode.id.get(), shouldDeleteChildren);
-            yield this.safeDeleteNode(analyticId);
-        });
+    async deleteAnalytic(analyticId, shouldDeleteChildren = false) {
+        const inputsNode = await this.getInputsNode(analyticId);
+        const outputsNode = await this.getOutputsNode(analyticId);
+        if (inputsNode)
+            await this.safeDeleteNode(inputsNode.id.get());
+        if (outputsNode)
+            await this.safeDeleteNode(outputsNode.id.get(), shouldDeleteChildren);
+        await this.safeDeleteNode(analyticId);
     }
-    getAnalyticDetails(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const config = yield this.getConfig(analyticId);
-            const trackingMethod = yield this.getTrackingMethod(analyticId);
-            const followedEntity = yield this.getFollowedEntity(analyticId);
-            const entity = yield this.getEntityFromAnalytic(analyticId);
-            const analyticNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(analyticId);
-            if (!analyticNode)
-                throw new Error('No analytic node found');
-            if (!config)
-                throw new Error('No config node found');
-            if (!trackingMethod)
-                throw new Error('No tracking method node found');
-            if (!followedEntity)
-                throw new Error('No followed entity node found');
-            if (!entity)
-                throw new Error('No entity node found');
-            // Config node
-            const analyticConfigAttributes = yield this.getAllCategoriesAndAttributesFromNode(config.id.get());
-            // Anchor node 
-            const analyticAnchorNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(followedEntity.id.get());
-            const inputAttributes = yield this.getAllCategoriesAndAttributesFromNode(trackingMethod.id.get());
-            return {
-                id: analyticNode._server_id,
-                name: analyticNode.getName().get(),
-                type: analyticNode.getType().get(),
-                analyticOnEntityName: entity.name.get(),
-                analyticOnEntityType: entity.entityType.get(),
-                config: analyticConfigAttributes,
-                inputs: inputAttributes,
-                anchor: {
-                    id: analyticAnchorNode._server_id,
-                    name: analyticAnchorNode.getName().get(),
-                    type: analyticAnchorNode.getType().get()
-                }
-            };
-        });
+    async getAnalyticDetails(analyticId) {
+        const config = await this.getConfig(analyticId);
+        const trackingMethod = await this.getTrackingMethod(analyticId);
+        const followedEntity = await this.getFollowedEntity(analyticId);
+        const entity = await this.getEntityFromAnalytic(analyticId);
+        const analyticNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(analyticId);
+        if (!analyticNode)
+            throw new Error('No analytic node found');
+        if (!config)
+            throw new Error('No config node found');
+        if (!trackingMethod)
+            throw new Error('No tracking method node found');
+        if (!followedEntity)
+            throw new Error('No followed entity node found');
+        if (!entity)
+            throw new Error('No entity node found');
+        // Config node
+        const analyticConfigAttributes = await this.getAllCategoriesAndAttributesFromNode(config.id.get());
+        // Anchor node 
+        const analyticAnchorNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(followedEntity.id.get());
+        const inputAttributes = await this.getAllCategoriesAndAttributesFromNode(trackingMethod.id.get());
+        return {
+            id: analyticNode._server_id,
+            name: analyticNode.getName().get(),
+            type: analyticNode.getType().get(),
+            analyticOnEntityName: entity.name.get(),
+            analyticOnEntityType: entity.entityType.get(),
+            config: analyticConfigAttributes,
+            inputs: inputAttributes,
+            anchor: {
+                id: analyticAnchorNode._server_id,
+                name: analyticAnchorNode.getName().get(),
+                type: analyticAnchorNode.getType().get()
+            }
+        };
     }
-    createAnalytic(analyticDetails, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const entity = yield this.getEntity(contextNode.getName().get(), analyticDetails.analyticOnEntityName);
-            if (!entity)
-                throw new Error(`Entity ${analyticDetails.analyticOnEntityName} not found in context ${contextNode.getName().get()}`);
-            const analyticInfo = {
-                name: analyticDetails.name,
-                description: ''
-            };
-            const anchorNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(analyticDetails.anchor.id);
-            spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(anchorNode);
-            const analyticNodeRef = yield this.addAnalytic(analyticInfo, contextNode.getId().get(), entity.id.get()); // also creates inputs/outputs nodes
-            const configRef = yield this.addConfig(analyticDetails.config, analyticNodeRef.id.get(), contextNode.getId().get());
-            //const configNode = SpinalGraphService.getRealNode(configRef.id.get());
-            //await this.addAttributesToNode(configNode, analyticDetails.config);
-            const trackingMethodRef = yield this.addInputTrackingMethod(analyticDetails.inputs, contextNode.getId().get(), analyticNodeRef.id.get());
-            //const trackingMethodNode = SpinalGraphService.getRealNode(trackingMethodRef.id.get());
-            //await this.addAttributesToNode(trackingMethodNode, analyticDetails.inputs);
-            yield this.addInputLinkToFollowedEntity(contextNode.getId().get(), analyticNodeRef.id.get(), anchorNode.getId().get());
-            return this.getAnalyticDetails(analyticNodeRef.id.get());
-        });
+    async createAnalytic(analyticDetails, contextNode) {
+        const entity = await this.getEntity(contextNode.getName().get(), analyticDetails.analyticOnEntityName);
+        if (!entity)
+            throw new Error(`Entity ${analyticDetails.analyticOnEntityName} not found in context ${contextNode.getName().get()}`);
+        const analyticInfo = {
+            name: analyticDetails.name,
+            description: ''
+        };
+        const anchorNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(analyticDetails.anchor.id);
+        spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(anchorNode);
+        const analyticNodeRef = await this.addAnalytic(analyticInfo, contextNode.getId().get(), entity.id.get()); // also creates inputs/outputs nodes
+        const configRef = await this.addConfig(analyticDetails.config, analyticNodeRef.id.get(), contextNode.getId().get());
+        //const configNode = SpinalGraphService.getRealNode(configRef.id.get());
+        //await this.addAttributesToNode(configNode, analyticDetails.config);
+        const trackingMethodRef = await this.addInputTrackingMethod(analyticDetails.inputs, contextNode.getId().get(), analyticNodeRef.id.get());
+        //const trackingMethodNode = SpinalGraphService.getRealNode(trackingMethodRef.id.get());
+        //await this.addAttributesToNode(trackingMethodNode, analyticDetails.inputs);
+        await this.addInputLinkToFollowedEntity(contextNode.getId().get(), analyticNodeRef.id.get(), anchorNode.getId().get());
+        return this.getAnalyticDetails(analyticNodeRef.id.get());
     }
     // #endregion ANALYTIC
     // #region INPUTS/OUTPUTS
@@ -298,18 +300,16 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef>} A Promise that resolves to the newly created Inputs node.
      * @memberof AnalyticService
      */
-    addInputsNode(analyticId, contextId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputsInfo = {
-                name: 'Inputs',
-                description: '',
-                type: CONSTANTS.INPUTS_TYPE,
-            };
-            const inputsModel = new InputsModel_1.InputsModel(inputsInfo);
-            const inputsId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(inputsInfo, inputsModel);
-            yield spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(analyticId, inputsId, contextId, CONSTANTS.ANALYTIC_TO_INPUTS_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(inputsId);
-        });
+    async addInputsNode(analyticId, contextId) {
+        const inputsInfo = {
+            name: 'Inputs',
+            description: '',
+            type: CONSTANTS.INPUTS_TYPE,
+        };
+        const inputsModel = new InputsModel_1.InputsModel(inputsInfo);
+        const inputsId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(inputsInfo, inputsModel);
+        await spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(analyticId, inputsId, contextId, CONSTANTS.ANALYTIC_TO_INPUTS_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(inputsId);
     }
     /**
      * Adds an Outputs node to the specified analytic within the specified context.
@@ -319,18 +319,16 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef>} A Promise that resolves to the newly created Outputs node.
      * @memberof AnalyticService
      */
-    addOutputsNode(analyticId, contextId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const outputsInfo = {
-                name: 'Outputs',
-                description: '',
-                type: CONSTANTS.OUTPUTS_TYPE,
-            };
-            const outputsModel = new OutputsModel_1.OutputsModel(outputsInfo);
-            const outputsId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(outputsInfo, outputsModel);
-            yield spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(analyticId, outputsId, contextId, CONSTANTS.ANALYTIC_TO_OUTPUTS_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(outputsId);
-        });
+    async addOutputsNode(analyticId, contextId) {
+        const outputsInfo = {
+            name: 'Outputs',
+            description: '',
+            type: CONSTANTS.OUTPUTS_TYPE,
+        };
+        const outputsModel = new OutputsModel_1.OutputsModel(outputsInfo);
+        const outputsId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(outputsInfo, outputsModel);
+        await spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(analyticId, outputsId, contextId, CONSTANTS.ANALYTIC_TO_OUTPUTS_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(outputsId);
     }
     /**
      * Retrieves the Inputs node for the specified analytic.
@@ -339,15 +337,13 @@ class AnalyticNodeManagerService {
      * @return {*}  {(Promise<SpinalNodeRef | undefined>)} - A Promise that resolves to the Inputs node, or undefined if the Inputs node cannot be found.
      * @memberof AnalyticService
      */
-    getInputsNode(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const nodes = yield spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(analyticId, [
-                CONSTANTS.ANALYTIC_TO_INPUTS_RELATION,
-            ]);
-            if (nodes.length === 0)
-                return undefined;
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(nodes[0].id.get());
-        });
+    async getInputsNode(analyticId) {
+        const nodes = await spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(analyticId, [
+            CONSTANTS.ANALYTIC_TO_INPUTS_RELATION,
+        ]);
+        if (nodes.length === 0)
+            return undefined;
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(nodes[0].id.get());
     }
     /**
      * Retrieves the Outputs node for the specified analytic.
@@ -356,29 +352,23 @@ class AnalyticNodeManagerService {
      * @returns {*} {(Promise<SpinalNodeRef | undefined>)} - A Promise that resolves to the Outputs node, or undefined if the Outputs node cannot be found.
      * @memberof AnalyticService
      */
-    getOutputsNode(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const nodes = yield spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(analyticId, [
-                CONSTANTS.ANALYTIC_TO_OUTPUTS_RELATION,
-            ]);
-            if (nodes.length === 0)
-                return undefined;
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(nodes[0].id.get());
-        });
+    async getOutputsNode(analyticId) {
+        const nodes = await spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(analyticId, [
+            CONSTANTS.ANALYTIC_TO_OUTPUTS_RELATION,
+        ]);
+        if (nodes.length === 0)
+            return undefined;
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(nodes[0].id.get());
     }
-    deleteInputsNode(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputsNode = yield this.getInputsNode(analyticId);
-            if (inputsNode)
-                yield this.safeDeleteNode(inputsNode.id.get(), false);
-        });
+    async deleteInputsNode(analyticId) {
+        const inputsNode = await this.getInputsNode(analyticId);
+        if (inputsNode)
+            await this.safeDeleteNode(inputsNode.id.get(), false);
     }
-    deleteOutputsNode(analyticId, shouldDeleteChildren = false) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const outputsNode = yield this.getOutputsNode(analyticId);
-            if (outputsNode)
-                yield this.safeDeleteNode(outputsNode.id.get(), shouldDeleteChildren);
-        });
+    async deleteOutputsNode(analyticId, shouldDeleteChildren = false) {
+        const outputsNode = await this.getOutputsNode(analyticId);
+        if (outputsNode)
+            await this.safeDeleteNode(outputsNode.id.get(), shouldDeleteChildren);
     }
     // #endregion INPUTS/OUTPUTS
     // #region CONFIG
@@ -391,15 +381,13 @@ class AnalyticNodeManagerService {
      * @return {*}  {Promise<SpinalNodeRef>}
      * @memberof AnalyticService
      */
-    addConfig(configAttributes, analyticId, contextId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const configNodeInfo = { name: 'Config', type: CONSTANTS.CONFIG_TYPE };
-            const configModel = new ConfigModel_1.ConfigModel(configNodeInfo);
-            const configId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(configNodeInfo, configModel);
-            const configNode = yield spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(analyticId, configId, contextId, CONSTANTS.ANALYTIC_TO_CONFIG_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            this.addAttributesToNode(configNode, configAttributes);
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(configId);
-        });
+    async addConfig(configAttributes, analyticId, contextId) {
+        const configNodeInfo = { name: 'Config', type: CONSTANTS.CONFIG_TYPE };
+        const configModel = new ConfigModel_1.ConfigModel(configNodeInfo);
+        const configId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(configNodeInfo, configModel);
+        const configNode = await spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(analyticId, configId, contextId, CONSTANTS.ANALYTIC_TO_CONFIG_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        this.addAttributesToNode(configNode, configAttributes);
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(configId);
     }
     /**
      * Retrieves the Config node for the specified analytic
@@ -409,32 +397,26 @@ class AnalyticNodeManagerService {
      * @return {*}  {(Promise<SpinalNodeRef | undefined>)} A Promise that resolves to the Config node, or undefined if the Config node cannot be found.
      * @memberof AnalyticService
      */
-    getConfig(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const nodes = yield spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(analyticId, [
-                CONSTANTS.ANALYTIC_TO_CONFIG_RELATION,
-            ]);
-            if (nodes.length === 0)
-                return undefined;
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(nodes[0].id.get());
-        });
+    async getConfig(analyticId) {
+        const nodes = await spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(analyticId, [
+            CONSTANTS.ANALYTIC_TO_CONFIG_RELATION,
+        ]);
+        if (nodes.length === 0)
+            return undefined;
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(nodes[0].id.get());
     }
-    deleteConfigNode(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const configNode = yield this.getConfig(analyticId);
-            if (configNode)
-                yield this.safeDeleteNode(configNode.id.get());
-        });
+    async deleteConfigNode(analyticId) {
+        const configNode = await this.getConfig(analyticId);
+        if (configNode)
+            await this.safeDeleteNode(configNode.id.get());
     }
     // #endregion CONFIG
     // #region TRACKING METHOD
-    addInputTrackingMethod(trackingMethodAttributes, contextId, analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputs = yield this.getInputsNode(analyticId);
-            if (inputs === undefined)
-                throw Error('Inputs node not found');
-            return this.addTrackingMethod(trackingMethodAttributes, contextId, inputs.id.get());
-        });
+    async addInputTrackingMethod(trackingMethodAttributes, contextId, analyticId) {
+        const inputs = await this.getInputsNode(analyticId);
+        if (inputs === undefined)
+            throw Error('Inputs node not found');
+        return this.addTrackingMethod(trackingMethodAttributes, contextId, inputs.id.get());
     }
     /**
      * Retrieves all Tracking Method nodes associated with the Inputs node of the specified analytic.
@@ -443,16 +425,14 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef[]|undefined>} A Promise that resolves to an array of Tracking Method nodes, or undefined if the Inputs node or Tracking Method nodes cannot be found.
      * @memberof AnalyticService
      */
-    getTrackingMethods(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputs = yield this.getInputsNode(analyticId);
-            if (inputs === undefined)
-                return undefined;
-            const nodes = yield spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(inputs.id.get(), [
-                CONSTANTS.ANALYTIC_INPUTS_TO_TRACKING_METHOD_RELATION,
-            ]);
-            return nodes;
-        });
+    async getTrackingMethods(analyticId) {
+        const inputs = await this.getInputsNode(analyticId);
+        if (inputs === undefined)
+            return undefined;
+        const nodes = await spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(inputs.id.get(), [
+            CONSTANTS.ANALYTIC_INPUTS_TO_TRACKING_METHOD_RELATION,
+        ]);
+        return nodes;
     }
     /**
      * Retrieves the first Tracking Method node associated with the Inputs node of the specified analytic.
@@ -461,13 +441,11 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef|undefined>} A Promise that resolves to the first Tracking Method node, or undefined if the Inputs node or Tracking Method nodes cannot be found.
      * @memberof AnalyticService
      */
-    getTrackingMethod(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const trackingMethods = yield this.getTrackingMethods(analyticId);
-            if (trackingMethods === undefined)
-                return undefined;
-            return trackingMethods[0];
-        });
+    async getTrackingMethod(analyticId) {
+        const trackingMethods = await this.getTrackingMethods(analyticId);
+        if (trackingMethods === undefined)
+            return undefined;
+        return trackingMethods[0];
     }
     /**
      * Adds a new Tracking Method node to the specified Input node within the specified context.
@@ -478,18 +456,16 @@ class AnalyticNodeManagerService {
      * @return {*}  {Promise<SpinalNodeRef>} - A Promise that resolves to the newly created Tracking Method node.
      * @memberof AnalyticService
      */
-    addTrackingMethod(trackingMethodAttributes, contextId, inputId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const trackingMethodNodeInfo = {
-                name: 'TrackingMethod',
-                type: CONSTANTS.TRACKING_METHOD_TYPE,
-            };
-            const trackingMethodModel = new TrackingMethodModel_1.TrackingMethodModel(trackingMethodNodeInfo);
-            const trackingMethodNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(trackingMethodNodeInfo, trackingMethodModel);
-            const createdNode = yield spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(inputId, trackingMethodNodeId, contextId, CONSTANTS.ANALYTIC_INPUTS_TO_TRACKING_METHOD_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            this.addAttributesToNode(createdNode, trackingMethodAttributes);
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(trackingMethodNodeId);
-        });
+    async addTrackingMethod(trackingMethodAttributes, contextId, inputId) {
+        const trackingMethodNodeInfo = {
+            name: 'TrackingMethod',
+            type: CONSTANTS.TRACKING_METHOD_TYPE,
+        };
+        const trackingMethodModel = new TrackingMethodModel_1.TrackingMethodModel(trackingMethodNodeInfo);
+        const trackingMethodNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(trackingMethodNodeInfo, trackingMethodModel);
+        const createdNode = await spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(inputId, trackingMethodNodeId, contextId, CONSTANTS.ANALYTIC_INPUTS_TO_TRACKING_METHOD_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        this.addAttributesToNode(createdNode, trackingMethodAttributes);
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(trackingMethodNodeId);
     }
     /**
      * Removes the specified Tracking Method node from the specified Inputs node and deletes it from the graph.
@@ -499,11 +475,9 @@ class AnalyticNodeManagerService {
      * @returns {Promise<void>} A Promise that resolves when the Tracking Method node has been removed and deleted.
      * @memberof AnalyticService
      */
-    removeTrackingMethod(inputId, trackingMethodId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            yield spinal_env_viewer_graph_service_1.SpinalGraphService.removeChild(inputId, trackingMethodId, CONSTANTS.ANALYTIC_INPUTS_TO_FOLLOWED_ENTITY_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            yield spinal_env_viewer_graph_service_1.SpinalGraphService.removeFromGraph(trackingMethodId);
-        });
+    async removeTrackingMethod(inputId, trackingMethodId) {
+        await spinal_env_viewer_graph_service_1.SpinalGraphService.removeChild(inputId, trackingMethodId, CONSTANTS.ANALYTIC_INPUTS_TO_FOLLOWED_ENTITY_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        await spinal_env_viewer_graph_service_1.SpinalGraphService.removeFromGraph(trackingMethodId);
     }
     /**
      * Removes the specified Tracking Method node from the Inputs node of the specified analytic and deletes it from the graph.
@@ -514,13 +488,11 @@ class AnalyticNodeManagerService {
      * @returns {Promise<void>} A Promise that resolves when the Tracking Method node has been removed and deleted.
      * @memberof AnalyticService
      */
-    removeInputTrackingMethod(analyticId, trackingMethodId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputs = yield this.getInputsNode(analyticId);
-            if (inputs === undefined)
-                throw Error('Inputs node not found');
-            yield this.removeTrackingMethod(inputs.id.get(), trackingMethodId);
-        });
+    async removeInputTrackingMethod(analyticId, trackingMethodId) {
+        const inputs = await this.getInputsNode(analyticId);
+        if (inputs === undefined)
+            throw Error('Inputs node not found');
+        await this.removeTrackingMethod(inputs.id.get(), trackingMethodId);
     }
     // #endregion TRACKING METHOD
     // #region FOLLOWED ENTITY
@@ -532,12 +504,10 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef>} The linked node.
      * @memberof AnalyticService
      */
-    addLinkToFollowedEntity(contextId, inputId, followedEntityId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const link = yield spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(inputId, followedEntityId, contextId, CONSTANTS.ANALYTIC_INPUTS_TO_FOLLOWED_ENTITY_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            const id = link.info.id.get();
-            return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(id);
-        });
+    async addLinkToFollowedEntity(contextId, inputId, followedEntityId) {
+        const link = await spinal_env_viewer_graph_service_1.SpinalGraphService.addChildInContext(inputId, followedEntityId, contextId, CONSTANTS.ANALYTIC_INPUTS_TO_FOLLOWED_ENTITY_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        const id = link.info.id.get();
+        return spinal_env_viewer_graph_service_1.SpinalGraphService.getInfo(id);
     }
     /**
      * Adds a link between the input node of the specified analytic and a followed entity.
@@ -547,13 +517,11 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef>} The linked node.
      * @memberof AnalyticService
      */
-    addInputLinkToFollowedEntity(contextId, analyticId, followedEntityId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputs = yield this.getInputsNode(analyticId);
-            if (inputs === undefined)
-                throw Error('Inputs node not found');
-            return this.addLinkToFollowedEntity(contextId, inputs.id.get(), followedEntityId);
-        });
+    async addInputLinkToFollowedEntity(contextId, analyticId, followedEntityId) {
+        const inputs = await this.getInputsNode(analyticId);
+        if (inputs === undefined)
+            throw Error('Inputs node not found');
+        return this.addLinkToFollowedEntity(contextId, inputs.id.get(), followedEntityId);
     }
     /**
      * Removes the link between an input node and a followed entity node.
@@ -564,13 +532,11 @@ class AnalyticNodeManagerService {
      * @returns {Promise<void>}
      * @memberof AnalyticService
      */
-    removeLinkToFollowedEntity(analyticId, followedEntityId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputNodeRef = yield this.getInputsNode(analyticId);
-            if (inputNodeRef === undefined)
-                throw Error('Inputs node not found');
-            yield spinal_env_viewer_graph_service_1.SpinalGraphService.removeChild(inputNodeRef.id.get(), followedEntityId, CONSTANTS.ANALYTIC_INPUTS_TO_FOLLOWED_ENTITY_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-        });
+    async removeLinkToFollowedEntity(analyticId, followedEntityId) {
+        const inputNodeRef = await this.getInputsNode(analyticId);
+        if (inputNodeRef === undefined)
+            throw Error('Inputs node not found');
+        await spinal_env_viewer_graph_service_1.SpinalGraphService.removeChild(inputNodeRef.id.get(), followedEntityId, CONSTANTS.ANALYTIC_INPUTS_TO_FOLLOWED_ENTITY_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
     }
     /**
      * Get the followed entity node of an analytic.
@@ -579,39 +545,35 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNodeRef|undefined>} The followed entity node or undefined if it does not exist.
      * @memberof AnalyticService
      */
-    getFollowedEntity(analyticId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputsNode = yield this.getInputsNode(analyticId);
-            if (inputsNode === undefined)
-                return undefined;
-            const nodes = yield spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(inputsNode.id.get(), [
-                CONSTANTS.ANALYTIC_INPUTS_TO_FOLLOWED_ENTITY_RELATION,
-            ]);
-            if (nodes === undefined)
-                return undefined;
-            return nodes[0];
-        });
+    async getFollowedEntity(analyticId) {
+        const inputsNode = await this.getInputsNode(analyticId);
+        if (inputsNode === undefined)
+            return undefined;
+        const nodes = await spinal_env_viewer_graph_service_1.SpinalGraphService.getChildren(inputsNode.id.get(), [
+            CONSTANTS.ANALYTIC_INPUTS_TO_FOLLOWED_ENTITY_RELATION,
+        ]);
+        if (nodes === undefined)
+            return undefined;
+        return nodes[0];
     }
     // #endregion FOLLOWED ENTITY
     // #region NODE DOCUMENTATION
-    addAttributesToNode(node, attributes) {
-        return __awaiter(this, void 0, void 0, function* () {
-            for (const categoryName of Object.keys(attributes)) {
-                spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(node, categoryName, Object.assign({}, attributes[categoryName]));
-            }
-        });
+    async addAttributesToNode(node, attributes) {
+        for (const categoryName of Object.keys(attributes)) {
+            spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(node, categoryName, {
+                ...attributes[categoryName]
+            });
+        }
     }
-    getAttributesFromNode(nodeId, category) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const node = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(nodeId);
-            const res = {};
-            const parameters = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, category);
-            for (const param of parameters) {
-                const obj = param.get();
-                res[obj.label] = (0, utils_1.parseValue)(obj.value);
-            }
-            return res;
-        });
+    async getAttributesFromNode(nodeId, category) {
+        const node = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(nodeId);
+        const res = {};
+        const parameters = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, category);
+        for (const param of parameters) {
+            const obj = param.get();
+            res[obj.label] = (0, utils_1.parseValue)(obj.value);
+        }
+        return res;
     }
     /**
      * Gets the attribute from a node.
@@ -622,66 +584,58 @@ class AnalyticNodeManagerService {
      * @return {*}  {Promise<any>}  An object containing the attribute { label: value}.
      * @memberof AnalyticService
      */
-    getAttributeFromNode(nodeId, category, label) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const node = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(nodeId);
-            const parameters = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, category);
-            for (const param of parameters) {
-                const obj = param.get();
-                if (obj.label === label)
-                    return { [obj.label]: (0, utils_1.parseValue)(obj.value) };
-            }
-            return undefined;
-        });
+    async getAttributeFromNode(nodeId, category, label) {
+        const node = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(nodeId);
+        const parameters = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, category);
+        for (const param of parameters) {
+            const obj = param.get();
+            if (obj.label === label)
+                return { [obj.label]: (0, utils_1.parseValue)(obj.value) };
+        }
+        return undefined;
     }
-    getAllCategoriesAndAttributesFromNode(nodeId) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const node = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(nodeId);
-            const res = {};
-            const categories = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getCategory(node);
-            for (const cat of categories) {
-                const categoryName = cat.nameCat;
-                res[categoryName] = {};
-                const attributes = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, categoryName);
-                for (const attribute of attributes) {
-                    const obj = attribute.get();
-                    res[categoryName][obj.label] = (0, utils_1.parseValue)(obj.value);
-                }
+    async getAllCategoriesAndAttributesFromNode(nodeId) {
+        const node = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(nodeId);
+        const res = {};
+        const categories = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getCategory(node);
+        for (const cat of categories) {
+            const categoryName = cat.nameCat;
+            res[categoryName] = {};
+            const attributes = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, categoryName);
+            for (const attribute of attributes) {
+                const obj = attribute.get();
+                res[categoryName][obj.label] = (0, utils_1.parseValue)(obj.value);
             }
-            return res;
-        });
+        }
+        return res;
     }
     //#endregion NODE DOCUMENTATION
     // #region NODE GLOBAL
-    removeChild(parentNode, childNode, relation) {
-        return __awaiter(this, void 0, void 0, function* () {
+    async removeChild(parentNode, childNode, relation) {
+        try {
+            await parentNode.removeChild(childNode, relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        }
+        catch (e) {
             try {
-                yield parentNode.removeChild(childNode, relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+                await parentNode.removeChild(childNode, relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_LST_PTR_TYPE);
             }
             catch (e) {
-                try {
-                    yield parentNode.removeChild(childNode, relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_LST_PTR_TYPE);
-                }
-                catch (e) {
-                    console.log(e);
-                }
+                console.log(e);
             }
-        });
+        }
     }
-    safeDeleteNode(nodeId, shouldDeleteChildren = false) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const realNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(nodeId);
-            const relations = realNode.getRelationNames();
-            for (const relation of relations) {
-                const children = yield realNode.getChildren(relation);
-                for (const child of children) {
-                    yield this.removeChild(realNode, child, relation);
-                    if (shouldDeleteChildren)
-                        yield child.removeFromGraph();
-                }
+    async safeDeleteNode(nodeId, shouldDeleteChildren = false) {
+        const realNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(nodeId);
+        const relations = realNode.getRelationNames();
+        for (const relation of relations) {
+            const children = await realNode.getChildren(relation);
+            for (const child of children) {
+                await this.removeChild(realNode, child, relation);
+                if (shouldDeleteChildren)
+                    await child.removeFromGraph();
             }
-            yield realNode.removeFromGraph();
-        });
+        }
+        await realNode.removeFromGraph();
     }
 }
 exports.default = AnalyticNodeManagerService;

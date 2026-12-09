@@ -1,14 +1,12 @@
 {
   "compilerOptions": {
-    "target": "es2015",
-    "module": "commonjs",
-    "baseUrl": "./",
-    "paths": {
-      "*": ["types/*"]
-    },
+    "target": "es2019",
+    "module": "node20",
+    "moduleResolution": "nodenext",
     "rootDir": "src",
     "outDir": "dist",
     "lib": ["es2019", "dom"],
+    "types": ["node"],
     "sourceMap": true,
     "declaration": true,
     "resolveJsonModule": true,
@@ -16,10 +14,10 @@
     "forceConsistentCasingInFileNames": true,
     "strict": true,
     "skipLibCheck": true,
-    "noImplicitAny": false ,
+    "noImplicitAny": false,
+    "useDefineForClassFields": false,
     "allowSyntheticDefaultImports": true
   },
-  "types": ["declarations/index.d.ts"],
   "include": [
     "src/**/*.ts", "src/interfaces/IOutputs",
   ]
