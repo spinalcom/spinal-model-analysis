@@ -131,10 +131,13 @@ describe('saving an analytic checks its blocks against the catalog', () => {
     ]), []);
   });
 
-  it('accepts every example config shipped with the module', () => {
+  // examples/ is git-ignored: the test runs where the folder exists, and is skipped in a fresh clone.
+  const examplesRoot = require('node:path').join(__dirname, '..', 'examples');
+  const noExamples = !require('node:fs').existsSync(examplesRoot) && 'no examples/ folder (git-ignored)';
+  it('accepts every example config shipped with the module', { skip: noExamples }, () => {
     const fs = require('node:fs');
     const path = require('node:path');
-    const root = path.join(__dirname, '..', 'examples');
+    const root = examplesRoot;
     const jsonFiles = fs.readdirSync(root, { recursive: true }).filter((file) => String(file).endsWith('.json'));
     const configs = jsonFiles
       .map((file) => [String(file), JSON.parse(fs.readFileSync(path.join(root, String(file)), 'utf8'))])
