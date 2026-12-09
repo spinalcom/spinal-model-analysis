@@ -18,6 +18,7 @@ import {
 import { parseValue, resolveBooleanFlag, touchDirectModificationDate } from '../../services/utils';
 import { withKeyLock } from '../../services/concurrency';
 import { valueAt } from './history';
+import { parseNodePath, followNodePath } from './nodePath';
 
 /** Shared description for the updateDirectModificationDate parameter of the endpoint setters. */
 const UPDATE_DIRECT_MODIFICATION_DATE_DESC =
@@ -815,6 +816,90 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
         throw new Error(`GET_NODE_CHILD: no child found with ${propName} =~ /${rawRegexFilter}/`);
       }
       return found;
+    },
+  }),
+  createAlgorithm({
+    name: 'GET_NODES_BY_PATH',
+    description:
+      'Goes down (or up) several levels of the graph in one block, following a path: one step per line, ' +
+      'each the relation to follow and filters, e.g. "hasGeographicFloor [name ~ ^Étage 2$]" then ' +
+      '"hasGeographicRoom [type = geographicRoom]". Replaces a chain of GET_NODE_CHILDREN / GET_NODE_CHILD / ' +
+      'FILTER_NODE, and loads no more: at each level only the named relations of the nodes kept so far ' +
+      'are loaded, and the filters apply before going further — unlike FIND_IN_CONTEXT, which loads ' +
+      'everything under the start. A relation is its exact name, /regex/ or * (all); "^" in front ' +
+      'follows it up to the parents. Filters: [type = X], [<info key> = value], [key != value], ' +
+      '[key ~ regex], [key !~ regex], and [first] to keep only the first node of that step. With a ' +
+      'list of start nodes, the results are merged without duplicates.',
+    inputs: [
+      { name: 'start', types: ['SpinalNode', 'SpinalNode[]'], description: 'Where the path starts: a node or a list of nodes (often $node).', required: true },
+    ],
+    outputType: 'SpinalNode[]',
+    parameters: [
+      {
+        name: 'path',
+        type: 'string',
+        description:
+          'The steps, one per line: the relation (exact name, /regex/ or *, "^" in front to go up to the ' +
+          'parents), then filters in brackets — e.g. "hasGeographicRoom [name ~ ^Bureau] [first]".',
+        multiline: true,
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: '"all" (default): the list of the nodes the last step reaches. "first": the first of them, as one node.',
+        options: ['all', 'first'],
+        default: 'all',
+        required: false,
+      },
+      {
+        name: 'contextName',
+        type: 'string',
+        description:
+          'Only follow the relations registered in this context (e.g. "Spatial"). Leave empty to follow the ' +
+          'relations whatever their context.',
+        required: false,
+      },
+      {
+        name: 'ifNotFound',
+        type: 'string',
+        description:
+          'When the path reaches nothing: with output "all", an empty list — or "error" to fail the block; ' +
+          'with output "first", the block fails — or "null" to return null (for EXISTS).',
+        options: ['error', 'null'],
+        required: false,
+      },
+    ],
+    run: async (input, params): AlgorithmRunResult => {
+      const starts = mergeUnique([asNodeList(input, 'GET_NODES_BY_PATH')]);
+      let steps;
+      try {
+        steps = parseNodePath(String(params?.path ?? ''));
+      } catch (error) {
+        throw new Error(`GET_NODES_BY_PATH: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      const output = String(params?.output ?? '').trim().toLowerCase() || 'all';
+      if (output !== 'all' && output !== 'first') {
+        throw new Error(`GET_NODES_BY_PATH: "output" must be "all" or "first", got ${JSON.stringify(params?.output)}`);
+      }
+      const rawNotFound = String(params?.ifNotFound ?? '').trim().toLowerCase();
+      if (rawNotFound && rawNotFound !== 'error' && rawNotFound !== 'null') {
+        throw new Error(`GET_NODES_BY_PATH: "ifNotFound" must be "error" or "null", got ${JSON.stringify(params?.ifNotFound)}`);
+      }
+      const contextName = typeof params?.contextName === 'string' ? params.contextName.trim() : '';
+      const context = contextName ? SpinalGraphService.getContext(contextName) : undefined;
+      if (contextName && !context) throw new Error(`GET_NODES_BY_PATH: no context named "${contextName}" is loaded`);
+
+      const { nodes, counts } = await followNodePath(starts, steps, context);
+      if (nodes.length > 0) return output === 'first' ? nodes[0] : nodes;
+
+      const failOn = output === 'first' ? rawNotFound !== 'null' : rawNotFound === 'error';
+      if (!failOn) return (output === 'first' ? null : []) as any;
+      const emptyAt = counts.findIndex((count) => count === 0);
+      throw new Error(
+        `GET_NODES_BY_PATH: nothing found — step ${emptyAt + 1} "${steps[emptyAt].text}" reached no node ` +
+        `(nodes kept per step: ${counts.join(' → ')})`
+      );
     },
   }),
   createAlgorithm({

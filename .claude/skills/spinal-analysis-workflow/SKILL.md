@@ -275,6 +275,11 @@ analytic runs again at every trigger, on every work node, so:
 - **A lookup that finds nothing.** FIND_NODE, GET_NODE_CHILD and GET_NODE_PARENT fail when nothing
   matches. To skip what is missing, set `"ifNotFound": "null"` and test the result with EXISTS inside a
   FILTER — see `reference/examples/floor-average-temperature.json`.
+- **A chain of children blocks.** To reach a node several levels down (floor → room → equipment →
+  endpoint), use one GET_NODES_BY_PATH, one step per line with its filters, rather than a chain of
+  GET_NODE_CHILDREN / GET_NODE_CHILD / FILTER_NODE. It loads no more than the chain, and filters at each
+  level before going down. Avoid FIND_IN_CONTEXT when the path is known: it loads everything under
+  its start.
 - **Loose regexes.** `regex` on GET_NODE_CHILDREN matches the relation name and `regexFilter` matches a
   property: `"hasGeographicRoom"` also matches `groupHasGeographicRoom`. Anchor them: `"^hasGeographicRoom$"`.
 - **Resolver with two ends.** The work nodes are the output of the resolver's last block — the one no

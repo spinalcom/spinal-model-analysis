@@ -25,6 +25,23 @@ describes the blocks of the version it was built from, and the builder's canvas 
 version a BOS runs (« Module d'analyse … »). Bump the version in `package.json` when blocks change, so the
 two can be compared.
 
+## Going down several levels
+
+GET_NODES_BY_PATH reaches nodes several levels away in one block, following a path, one step per line:
+
+```
+hasGeographicFloor [name ~ ^Étage 2$]
+hasGeographicRoom [type = geographicRoom] [name ~ ^Bureau]
+hasBimObject
+```
+
+A step is the relation to follow (its exact name, `/regex/`, or `*` for all; `^` in front to go up
+to the parents) and filters: `[type = X]`, `[<info key> = value]`, `!=`, `~ regex`, `!~ regex`, and
+`[first]` to keep the first node only. At each level, only the named relations of the nodes kept so
+far are loaded, and filters apply before the next step: never more than the equivalent chain of
+GET_NODE_CHILDREN, and far less than FIND_IN_CONTEXT, which loads everything under its start.
+`contextName` follows only the relations of a context; `output: "first"` gives one node.
+
 ## Parameters given by blocks
 
 Any parameter of any block can take its value from another block at each run, instead of a fixed
