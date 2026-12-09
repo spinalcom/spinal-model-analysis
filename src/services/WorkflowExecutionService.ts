@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
-import { IWorkflowBlock, IWorkflowDAG } from '../interfaces/IWorkflowBlock';
+import { IWorkflowBlock, IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
 import {
     AlgorithmRegistry,
     AlgorithmRunContext,
@@ -15,6 +15,8 @@ import {
     RunStep,
 } from '../algorithms/definitions/core';
 import { compactValue } from './serialization';
+import { coerceParameterValue } from './parameterValues';
+import { IAlgorithmParameter } from '../interfaces/IAlgorithmParameter';
 import { runWithConcurrency, normalizeForeachConcurrency } from './concurrency';
 import { isIterationBlock } from '../constants/analysisWorkflowBlock';
 
@@ -268,7 +270,7 @@ export default class WorkflowExecutionService {
         for (const block of sorted) {
             // Skip a block whose input/order dependency (within this dag) produced nothing:
             // running it would just error on a missing input.
-            const blockedBy = [...block.inputBlockIds, ...block.orderBlockIds]
+            const blockedBy = blockDependencyIds(block)
                 .find((depId) => unavailableIds.has(depId));
             if (blockedBy !== undefined) {
                 unavailableIds.add(block.id);
@@ -644,22 +646,25 @@ export default class WorkflowExecutionService {
             algInput = inputs;
         }
 
+        // The static parameters, with those other blocks give (parameterInputs) in their place.
+        const parameters = this.resolveParameters(block, algorithm.parameters, context);
+
         // A replay never runs a block that changes the present or acts outside, and an execution
         // that writes nothing never runs a block that writes: decided here, with the block's actual
-        // input (an HTTP command can be wired: a GET reads, a POST acts).
+        // input and parameters (an HTTP command can be wired: a GET reads, a POST acts).
         if (context.execution?.replay) {
-            const behaviour = replayBehaviourOf(algorithm, block.parameters as AlgorithmParams, algInput);
+            const behaviour = replayBehaviourOf(algorithm, parameters, algInput);
             if (behaviour && isHeldBackInReplay(behaviour)) return { reason: 'replay', replay: behaviour };
         }
         if (context.execution?.dryRun) {
-            const behaviour = dryRunBehaviourOf(algorithm, block.parameters as AlgorithmParams, algInput);
+            const behaviour = dryRunBehaviourOf(algorithm, parameters, algInput);
             if (behaviour === 'held') {
                 return {
                     reason: 'dryRun',
                     dryRun: {
                         behaviour,
                         input: compactValue(algInput, DRY_RUN_INPUT_LIMITS),
-                        parameters: { ...(block.parameters ?? {}) },
+                        parameters: { ...parameters },
                     },
                 };
             }
@@ -676,11 +681,7 @@ export default class WorkflowExecutionService {
 
         let output: unknown;
         try {
-            output = await algorithm.run(
-                algInput,
-                block.parameters as AlgorithmParams,
-                algContext
-            );
+            output = await algorithm.run(algInput, parameters, algContext);
         } catch (error: any) {
             const baseMessage = error instanceof Error ? error.message : String(error);
             const tagged: any = new Error(
@@ -710,6 +711,34 @@ export default class WorkflowExecutionService {
     // ─────────────────────────────────────────────────────
     //  INPUT RESOLUTION
     // ─────────────────────────────────────────────────────
+
+    /**
+     * The parameters a block runs with: its static ones, and for each parameter another block
+     * gives (parameterBlockIds), that block's output converted to the parameter's type — unless
+     * it is no value (null, undefined, blank), which leaves the static value.
+     */
+    private resolveParameters(
+        block: IWorkflowBlock,
+        declared: readonly IAlgorithmParameter[],
+        context: WorkflowExecutionContext
+    ): AlgorithmParams {
+        const parameters = { ...(block.parameters ?? {}) } as AlgorithmParams;
+        for (const [name, sourceId] of Object.entries(block.parameterBlockIds ?? {})) {
+            if (!context.blockOutputs.has(sourceId)) {
+                throw new Error(
+                    `parameter "${name}" is given by block "${sourceId}", which has not run yet. ` +
+                    'Check for missing dependencies or cycles.'
+                );
+            }
+            const value = coerceParameterValue(
+                context.blockOutputs.get(sourceId),
+                declared.find((parameter) => parameter.name === name),
+                name
+            );
+            if (value !== undefined) parameters[name] = value;
+        }
+        return parameters;
+    }
 
     /**
      * Resolves the ordered inputs for a block from previously computed block outputs.
@@ -758,7 +787,7 @@ export default class WorkflowExecutionService {
 
             // Visit all predecessors first: data inputs AND order-only deps (`after`).
             // Both constrain ordering; only inputBlockIds carry data (see resolveInputs).
-            const predecessors = [...block.inputBlockIds, ...block.orderBlockIds];
+            const predecessors = blockDependencyIds(block);
             for (const depId of predecessors) {
                 const dep = blockMap.get(depId);
                 if (dep) {

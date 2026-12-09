@@ -467,6 +467,11 @@ export default class WorkflowBlockManagerService {
             block.registerAs = registerAs;
         }
 
+        const parameterBlockIds = this.getParameterBlockIds(blockNode);
+        if (Object.keys(parameterBlockIds).length > 0) {
+            block.parameterBlockIds = parameterBlockIds;
+        }
+
         if (blockNode.info.foreachItemRef) {
             block.foreachItemRef = blockNode.info.foreachItemRef.get();
         }
@@ -510,6 +515,35 @@ export default class WorkflowBlockManagerService {
             return JSON.parse(raw);
         } catch {
             return [];
+        }
+    }
+
+    /**
+     * Reads the blocks that give a block's parameters (parameter name → block ID) from its info.
+     * Returns {} for a block that has none, or was created before this field existed.
+     */
+    private getParameterBlockIds(blockNode: SpinalNode<any>): Record<string, string> {
+        try {
+            const raw = blockNode.info.parameterBlockIds?.get();
+            if (!raw) return {};
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
+
+    /**
+     * Sets the blocks that give a block's parameters (parameter name → block ID). Like the
+     * order-only dependencies, no graph edge is drawn: the block runs after them and reads their
+     * outputs from the run's context.
+     */
+    public setParameterBlockIds(blockNode: SpinalNode<any>, ids: Record<string, string>): void {
+        const json = JSON.stringify(ids);
+        if (!blockNode.info.parameterBlockIds) {
+            blockNode.info.add_attr('parameterBlockIds', json);
+        } else {
+            blockNode.info.parameterBlockIds.set(json);
         }
     }
 

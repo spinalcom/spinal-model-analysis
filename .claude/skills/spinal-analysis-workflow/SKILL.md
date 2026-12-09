@@ -68,6 +68,12 @@ in the other two.
   to the first input and `Point` to the second. Besides refs of the same workflow, a ref can be `$node`,
   or the `itemRef` of an enclosing FOREACH / FILTER.
 - `parameters` — static settings, by exact name. Numbers as numbers, booleans as booleans.
+- `parameterInputs` — parameters given by other blocks: `{ "processName": "Process of the row" }`
+  sets `processName` from the output of the `Process of the row` block at each run, converted to the
+  parameter's type and checked against its choices. Same refs as `inputs`. The static value in
+  `parameters` stays as the fallback when the output is null or blank; a required parameter given this
+  way may be left out of `parameters`. Use it when a setting comes from data (an Excel column, an
+  attribute, a computed text): any parameter of any block, except FETCH_INPUT_REGISTER's `registerName`.
 - `after` — refs that must run before this block when no data flows between them (rare).
 
 A block whose name ends in `_PARAM` takes its value from a parameter; the same name without it takes

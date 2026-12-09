@@ -25,6 +25,31 @@ describes the blocks of the version it was built from, and the builder's canvas 
 version a BOS runs (« Module d'analyse … »). Bump the version in `package.json` when blocks change, so the
 two can be compared.
 
+## Parameters given by blocks
+
+Any parameter of any block can take its value from another block at each run, instead of a fixed
+value. In the JSON config, `parameterInputs` maps a parameter name to a ref, the same refs as `inputs`
+(a block, an `itemRef`, `$node`):
+
+```json
+{ "ref": "Ticket", "algorithmName": "CREATE_TICKET", "inputs": ["equipment", "row"],
+  "parameters": { "contextName": "Maintenance", "processName": "Général", "ifExists": "reuse" },
+  "parameterInputs": { "processName": "Process of the row" } }
+```
+
+- **The value.** The block's output is converted to the parameter's declared type: a number (or a
+  numeric text), true / false, or a text (a list of values is joined by ", ", an object becomes JSON).
+  A parameter with choices must get one of them. Otherwise the block fails, with the parameter named.
+- **The fallback.** When the output is null, undefined or blank, the static value of `parameters`
+  applies. A required parameter given by a block may be left out of `parameters`.
+- **Order.** The block runs after the blocks that give its parameters, and is skipped when one of
+  them failed, as for an input.
+- **Static only.** A parameter declared with `dynamic: false` cannot be given by a block: today only
+  FETCH_INPUT_REGISTER's `registerName`, which a COV trigger reads before any run.
+
+In the graph, the sources are stored on the block node as `parameterBlockIds`, and
+`getAnalyticDetails` gives `parameterInputs` back.
+
 ## Execution reports
 
 `executeAnalysis(node, metadata)` returns, per work node, the outputs of the top-level blocks

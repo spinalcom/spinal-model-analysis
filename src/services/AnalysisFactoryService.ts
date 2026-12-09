@@ -716,8 +716,9 @@ export default class AnalysisFactoryService {
         // ── Phase 2b: Order FOREACH / IF containers after the blocks their sub-workflows read ──
         await this.applyContainerDeps(containerDeps, refToNode, contextNode);
 
-        // ── Phase 3: Wire order-only dependencies (`after`) ──
+        // ── Phase 3: Wire order-only dependencies (`after`) and the blocks giving parameters ──
         this.wireAfter(workflowConfig.blocks, 'workflow', refToNode);
+        this.wireParameterInputs(workflowConfig.blocks, 'workflow', refToNode);
     }
 
     /**
@@ -745,6 +746,34 @@ export default class AnalysisFactoryService {
     }
 
     /**
+     * Resolves the blocks that give each block's parameters (`parameterInputs`) to block IDs and
+     * stores them. Like `after`, they add no graph edge and no input slot: the block runs after
+     * them and reads their outputs as parameter values.
+     */
+    private wireParameterInputs(
+        blocks: IBlockConfigJSON[],
+        scope: string,
+        refToNode: Map<string, SpinalNode<any>>,
+        parentRefToNode?: Map<string, SpinalNode<any>>,
+        knownItemRefs?: Set<string>
+    ): void {
+        for (const blockDef of blocks) {
+            const entries = Object.entries(blockDef.parameterInputs ?? {});
+            if (entries.length === 0) continue;
+            const dependentNode = refToNode.get(blockDef.ref);
+            if (!dependentNode) continue;
+
+            const ids: Record<string, string> = {};
+            for (const [parameter, ref] of entries) {
+                ids[parameter] = this.resolveOrderRef(
+                    ref, blockDef.ref, scope, refToNode, parentRefToNode, knownItemRefs, `parameterInputs.${parameter}`
+                );
+            }
+            this.blockManager.setParameterBlockIds(dependentNode, ids);
+        }
+    }
+
+    /**
      * Resolves a single `after` ref to a block ID (or virtual ID for $node / itemRefs).
      * Virtual / parent IDs are always available before the block runs, so when they
      * fall outside the current DAG the topological sort simply skips them (a no-op).
@@ -755,7 +784,8 @@ export default class AnalysisFactoryService {
         scope: string,
         refToNode: Map<string, SpinalNode<any>>,
         parentRefToNode?: Map<string, SpinalNode<any>>,
-        knownItemRefs?: Set<string>
+        knownItemRefs?: Set<string>,
+        field = 'after'
     ): string {
         if (ref === '$node') return WORK_NODE_RESERVED_ID;
 
@@ -771,7 +801,7 @@ export default class AnalysisFactoryService {
         }
 
         throw new Error(
-            `[AnalysisFactory] ${scope} block "${ownRef}" has an "after" ref "${ref}" that does not ` +
+            `[AnalysisFactory] ${scope} block "${ownRef}" has a "${field}" ref "${ref}" that does not ` +
             'resolve to a known block, itemRef, or "$node".'
         );
     }
@@ -965,6 +995,7 @@ export default class AnalysisFactoryService {
 
         // Order-only dependencies (`after`); outer ones also constrain the enclosing order.
         this.wireAfter(subWorkflowConfig.blocks, label, refToNode, ancestorRefToNode, knownItemRefs);
+        this.wireParameterInputs(subWorkflowConfig.blocks, label, refToNode, ancestorRefToNode, knownItemRefs);
         this.collectExternalAfterRefs(subWorkflowConfig.blocks, refToNode, ancestorRefToNode, knownItemRefs, externalRefs);
 
         // Record the sub-workflow's output block on the container
@@ -1051,8 +1082,9 @@ export default class AnalysisFactoryService {
     }
 
     /**
-     * Adds to `externalRefs` the `after` refs of these blocks that point to an enclosing
-     * scope (not local, not an itemRef, not '$node') — they constrain the enclosing order too.
+     * Adds to `externalRefs` the `after` and `parameterInputs` refs of these blocks that point to
+     * an enclosing scope (not local, not an itemRef, not '$node') — they constrain the enclosing
+     * order too.
      */
     private collectExternalAfterRefs(
         blocks: IBlockConfigJSON[],
@@ -1063,7 +1095,7 @@ export default class AnalysisFactoryService {
     ): void {
         if (!ancestorRefToNode) return;
         for (const blockDef of blocks) {
-            for (const ref of blockDef.after ?? []) {
+            for (const ref of [...(blockDef.after ?? []), ...Object.values(blockDef.parameterInputs ?? {})]) {
                 if (ref === '$node' || knownItemRefs.has(ref) || refToNode.has(ref)) continue;
                 if (ancestorRefToNode.has(ref)) externalRefs.add(ref);
             }
@@ -1163,6 +1195,7 @@ export default class AnalysisFactoryService {
             errors.push(`${path}: unknown algorithm "${block.algorithmName}"${didYouMean(block.algorithmName, known)}`);
         } else {
             errors.push(...this.validateParameters(block, this.registry.get(block.algorithmName), path));
+            errors.push(...this.validateParameterInputs(block, this.registry.get(block.algorithmName), availableRefs, knownItemRefs, path));
         }
 
         // Validate inputs
@@ -1289,9 +1322,61 @@ export default class AnalysisFactoryService {
             }
         }
 
+        const bound = block.parameterInputs ?? {};
         for (const parameter of definition.parameters) {
-            if (parameter.required && isBlankParameter(given[parameter.name])) {
+            // A parameter a block gives is there at run time: the block checks it then.
+            if (parameter.required && isBlankParameter(given[parameter.name]) && !(parameter.name in bound && parameter.dynamic !== false)) {
                 errors.push(`${path}: missing required parameter "${parameter.name}" of ${definition.name}`);
+            }
+        }
+        return errors;
+    }
+
+    /**
+     * Validates `parameterInputs`: an object of parameter name → ref, each parameter declared by
+     * the block and not static-only (`dynamic: false`), each ref a block, an itemRef or '$node'.
+     */
+    private validateParameterInputs(
+        block: IBlockConfigJSON,
+        definition: AlgorithmDefinition,
+        availableRefs: Set<string>,
+        knownItemRefs: Set<string>,
+        path: string
+    ): string[] {
+        const bound: unknown = block.parameterInputs;
+        if (bound === undefined) return [];
+        if (!bound || typeof bound !== 'object' || Array.isArray(bound)) {
+            return [`${path}: "parameterInputs" must be an object of parameter name → block ref`];
+        }
+        const errors: string[] = [];
+        const declared = new Map(definition.parameters.map((parameter) => [parameter.name, parameter]));
+        for (const [name, ref] of Object.entries(bound as Record<string, unknown>)) {
+            const parameter = declared.get(name);
+            if (!parameter) {
+                const names = [...declared.keys()];
+                errors.push(
+                    `${path}: parameterInputs names an unknown parameter "${name}" of ${definition.name}${didYouMean(name, names)}` +
+                    (names.length ? ` (its parameters: ${names.join(', ')})` : ' (it takes no parameter)')
+                );
+                continue;
+            }
+            if (parameter.dynamic === false) {
+                errors.push(`${path}: parameter "${name}" of ${definition.name} must stay static — it cannot be given by a block`);
+                continue;
+            }
+            if (typeof ref !== 'string' || ref.trim() === '') {
+                errors.push(`${path}: parameterInputs.${name} must be a block ref, got ${JSON.stringify(ref)}`);
+                continue;
+            }
+            if (ref === block.ref) {
+                errors.push(`${path}: parameterInputs.${name} references the block itself`);
+                continue;
+            }
+            if (ref !== '$node' && !knownItemRefs.has(ref) && !availableRefs.has(ref)) {
+                errors.push(
+                    `${path}: parameterInputs.${name} "${ref}" does not resolve to a known block ref, itemRef, or "$node"` +
+                    didYouMean(ref, [...availableRefs, ...knownItemRefs])
+                );
             }
         }
         return errors;

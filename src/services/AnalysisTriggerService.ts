@@ -8,7 +8,7 @@ import { ITriggerConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
 import WorkflowExecutionService, { WorkflowExecutionContext } from './WorkflowExecutionService';
-import { IWorkflowDAG } from '../interfaces/IWorkflowBlock';
+import { IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
 import {
     AlgorithmRegistry,
     ExecutionMetadata,
@@ -296,7 +296,7 @@ export default class AnalysisTriggerService {
     private findLeafBlock(blocks: any[]): any {
         const dependedOnIds = new Set<string>();
         for (const block of blocks) {
-            for (const depId of [...block.inputBlockIds, ...(block.orderBlockIds ?? [])]) {
+            for (const depId of blockDependencyIds(block)) {
                 dependedOnIds.add(depId);
             }
         }

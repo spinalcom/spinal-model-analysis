@@ -366,7 +366,7 @@ export default class AnalysisReplayService {
                                 block: block.name,
                                 algorithm: block.algorithmName,
                                 behaviour,
-                                ...(typeof algorithm.replay === 'function' && block.inputBlockIds.length > 0
+                                ...(typeof algorithm.replay === 'function' && (block.inputBlockIds.length > 0 || Object.keys(block.parameterBlockIds ?? {}).length > 0)
                                     ? { decidedAtRunTime: true }
                                     : {}),
                             });

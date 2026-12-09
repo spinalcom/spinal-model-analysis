@@ -6,7 +6,7 @@ import {
     DryRunWrite,
     ExecutionMetadata,
 } from '../algorithms/definitions/core';
-import { IWorkflowBlock, IWorkflowDAG } from '../interfaces/IWorkflowBlock';
+import { IWorkflowBlock, IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
@@ -553,7 +553,7 @@ export default class AnalysisExecutionService {
         // Collect all block IDs some other block depends on (as a data input or an `after`)
         const dependedOnIds = new Set<string>();
         for (const block of blocks) {
-            for (const depId of [...block.inputBlockIds, ...block.orderBlockIds]) {
+            for (const depId of blockDependencyIds(block)) {
                 dependedOnIds.add(depId);
             }
         }

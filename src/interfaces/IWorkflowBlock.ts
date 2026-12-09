@@ -41,6 +41,14 @@ export interface IWorkflowBlock {
     orderBlockIds: string[];
 
     /**
+     * Parameters given by other blocks (`parameterInputs` in the JSON config): parameter name →
+     * ID of the block (or virtual ID: work node, FOREACH item) whose output is the value. Like
+     * orderBlockIds, they order the block after their sources; their outputs are read as the
+     * parameters' values (see WorkflowExecutionService.resolveParameters). Absent: none.
+     */
+    parameterBlockIds?: Record<string, string>;
+
+    /**
      * Optional: register the output of this block as a named variable.
      * Used in the input workflow to define variables like 'I0', 'I1'
      * that can be read later in the execution workflow via FETCH_INPUT_REGISTER.
@@ -105,4 +113,16 @@ export interface ISubWorkflow {
  */
 export interface IWorkflowDAG {
     blocks: IWorkflowBlock[];
+}
+
+/**
+ * Every block a block waits for: its data inputs, its order-only dependencies and the blocks
+ * that give its parameters.
+ */
+export function blockDependencyIds(block: Pick<IWorkflowBlock, 'inputBlockIds' | 'orderBlockIds' | 'parameterBlockIds'>): string[] {
+    return [
+        ...block.inputBlockIds,
+        ...(block.orderBlockIds ?? []),
+        ...Object.values(block.parameterBlockIds ?? {}),
+    ];
 }
