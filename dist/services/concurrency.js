@@ -1,15 +1,8 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.normalizeForeachConcurrency = exports.withKeyLock = exports.runWithConcurrency = void 0;
+exports.runWithConcurrency = runWithConcurrency;
+exports.withKeyLock = withKeyLock;
+exports.normalizeForeachConcurrency = normalizeForeachConcurrency;
 const analysisNode_1 = require("../constants/analysisNode");
 /**
  * Shared concurrency primitives, used both for dispatching an analysis across its work
@@ -28,36 +21,33 @@ const analysisNode_1 = require("../constants/analysisNode");
  * In the parallel modes a rejecting task propagates (the batch fails), but tasks already
  * in flight are not cancelled — inherent to running them concurrently.
  */
-function runWithConcurrency(items, concurrency, task) {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (items.length === 0)
-            return [];
-        if (concurrency.mode === 'SEQUENTIAL') {
-            const out = [];
-            for (let i = 0; i < items.length; i++) {
-                out.push(yield task(items[i], i));
-            }
-            return out;
+async function runWithConcurrency(items, concurrency, task) {
+    if (items.length === 0)
+        return [];
+    if (concurrency.mode === 'SEQUENTIAL') {
+        const out = [];
+        for (let i = 0; i < items.length; i++) {
+            out.push(await task(items[i], i));
         }
-        // FULL = no cap (limit = item count); BOUNDED = clamp to [1, item count].
-        const effectiveLimit = concurrency.mode === 'FULL'
-            ? items.length
-            : Math.max(1, Math.min(concurrency.limit, items.length));
-        const results = new Array(items.length);
-        let cursor = 0;
-        const worker = () => __awaiter(this, void 0, void 0, function* () {
-            for (;;) {
-                const index = cursor++;
-                if (index >= items.length)
-                    return;
-                results[index] = yield task(items[index], index);
-            }
-        });
-        yield Promise.all(Array.from({ length: effectiveLimit }, () => worker()));
-        return results;
-    });
+        return out;
+    }
+    // FULL = no cap (limit = item count); BOUNDED = clamp to [1, item count].
+    const effectiveLimit = concurrency.mode === 'FULL'
+        ? items.length
+        : Math.max(1, Math.min(concurrency.limit, items.length));
+    const results = new Array(items.length);
+    let cursor = 0;
+    const worker = async () => {
+        for (;;) {
+            const index = cursor++;
+            if (index >= items.length)
+                return;
+            results[index] = await task(items[index], index);
+        }
+    };
+    await Promise.all(Array.from({ length: effectiveLimit }, () => worker()));
+    return results;
 }
-exports.runWithConcurrency = runWithConcurrency;
 /** Tail of the queue of tasks per key (see withKeyLock). */
 const keyedTails = new Map();
 /**
@@ -66,28 +56,25 @@ const keyedTails = new Map();
  * FOREACH iterations run in parallel — e.g. get-or-create a node: two iterations could otherwise
  * both see "missing" and both create it. Tasks with different keys still run concurrently.
  */
-function withKeyLock(key, task) {
+async function withKeyLock(key, task) {
     var _a;
-    return __awaiter(this, void 0, void 0, function* () {
-        const previous = (_a = keyedTails.get(key)) !== null && _a !== void 0 ? _a : Promise.resolve();
-        let release;
-        const mine = new Promise((resolve) => {
-            release = resolve;
-        });
-        const tail = previous.then(() => mine);
-        keyedTails.set(key, tail);
-        yield previous;
-        try {
-            return yield task();
-        }
-        finally {
-            release();
-            if (keyedTails.get(key) === tail)
-                keyedTails.delete(key);
-        }
+    const previous = (_a = keyedTails.get(key)) !== null && _a !== void 0 ? _a : Promise.resolve();
+    let release;
+    const mine = new Promise((resolve) => {
+        release = resolve;
     });
+    const tail = previous.then(() => mine);
+    keyedTails.set(key, tail);
+    await previous;
+    try {
+        return await task();
+    }
+    finally {
+        release();
+        if (keyedTails.get(key) === tail)
+            keyedTails.delete(key);
+    }
 }
-exports.withKeyLock = withKeyLock;
 /**
  * Normalizes a FOREACH block's (possibly absent / partial) concurrency config into a
  * complete `{ mode, limit }`. Unlike the analysis-level default (BOUNDED), a FOREACH with
@@ -104,5 +91,4 @@ function normalizeForeachConcurrency(concurrency) {
     }
     return { mode, limit };
 }
-exports.normalizeForeachConcurrency = normalizeForeachConcurrency;
 //# sourceMappingURL=concurrency.js.map

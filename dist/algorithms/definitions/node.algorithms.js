@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.NODE_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -219,14 +210,14 @@ const ensureLinkInContext = (parent, child, relationName, context) => {
     }
 };
 /** Whether `childId` is already a child of `parent` through `relationName` (any relation type). */
-const isLinked = (parent, childId, relationName) => __awaiter(void 0, void 0, void 0, function* () { return (yield parent.getChildren(relationName)).some((node) => node.getId().get() === childId); });
+const isLinked = async (parent, childId, relationName) => (await parent.getChildren(relationName)).some((node) => node.getId().get() === childId);
 /** Links `child` under `parent`, inside `context` when there is one (see resolveLinkContext). */
-const addLink = (parent, child, relationName, relationType, context) => __awaiter(void 0, void 0, void 0, function* () {
+const addLink = async (parent, child, relationName, relationType, context) => {
     if (context)
-        yield parent.addChildInContext(child, relationName, relationType, context);
+        await parent.addChildInContext(child, relationName, relationType, context);
     else
-        yield parent.addChild(child, relationName, relationType);
-});
+        await parent.addChild(child, relationName, relationType);
+};
 const UNLINK_RELATION_TYPE_PARAM = {
     name: 'relationType',
     type: 'string',
@@ -274,7 +265,7 @@ const childIdsThrough = (parent, relationName, types) => {
     return ids;
 };
 /** Removes every link from `parent` to `child` through `relationName`, in each of these types that holds it. */
-const removeLinks = (parent, child, relationName, types) => __awaiter(void 0, void 0, void 0, function* () {
+const removeLinks = async (parent, child, relationName, types) => {
     const childId = child.getId().get();
     for (const type of types) {
         if (!parent.hasRelation(relationName, type))
@@ -282,14 +273,14 @@ const removeLinks = (parent, child, relationName, types) => __awaiter(void 0, vo
         if (!relationOf(parent, relationName, type).getChildrenIds().includes(childId))
             continue;
         try {
-            yield parent.removeChild(child, relationName, type);
+            await parent.removeChild(child, relationName, type);
         }
         catch (error) {
             throw new Error(`UNLINK_NODES: could not unlink ${nodeLabel(child)} from ${nodeLabel(parent)} through "${relationName}" ` +
                 `(${type}): ${error instanceof Error ? error.message : String(error)}`);
         }
     }
-});
+};
 /** The "ifExists" parameter of CREATE_NODE. */
 const resolveIfExists = (raw) => {
     if (raw === undefined || raw === null || raw === '')
@@ -353,62 +344,62 @@ const parseValuePlace = (raw, paramName) => {
     return { kind, key, text: `${kind}.${key}` };
 };
 const isSamePlace = (a, b) => a.text === b.text;
-const findAttributeModel = (node, category, label) => __awaiter(void 0, void 0, void 0, function* () {
-    const attribute = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.findOneAttributeInCategory(node, category, label);
+const findAttributeModel = async (node, category, label) => {
+    const attribute = await spinal_env_viewer_plugin_documentation_service_1.attributeService.findOneAttributeInCategory(node, category, label);
     return attribute === -1 ? undefined : attribute;
-});
+};
 /** The model held at `place` on `node`, or undefined when there is nothing there. */
-const readValueModel = (node, place) => __awaiter(void 0, void 0, void 0, function* () {
+const readValueModel = async (node, place) => {
     var _a, _b;
     if (place.kind === 'attr')
-        return (_a = (yield findAttributeModel(node, place.category, place.label))) === null || _a === void 0 ? void 0 : _a.value;
-    const holder = place.kind === 'info' ? node.info : yield node.getElement(true);
+        return (_a = (await findAttributeModel(node, place.category, place.label))) === null || _a === void 0 ? void 0 : _a.value;
+    const holder = place.kind === 'info' ? node.info : await node.getElement(true);
     return ((_b = holder === null || holder === void 0 ? void 0 : holder._attribute_names) === null || _b === void 0 ? void 0 : _b.includes(place.key)) ? holder[place.key] : undefined;
-});
+};
 /** What the node does have, to finish a "nothing at this place" error — the usual cause is a typo. */
-const describeAvailableValues = (node, place) => __awaiter(void 0, void 0, void 0, function* () {
+const describeAvailableValues = async (node, place) => {
     if (place.kind === 'attr') {
-        const labels = (yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, place.category).catch(() => []))
+        const labels = (await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, place.category).catch(() => []))
             .map((attribute) => { var _a; return (_a = attribute.label) === null || _a === void 0 ? void 0 : _a.get(); });
         return labels.length > 0
             ? `category "${place.category}" holds: ${labels.join(', ')}`
             : `it has no attribute in category "${place.category}"`;
     }
-    const holder = place.kind === 'info' ? node.info : yield node.getElement(true);
+    const holder = place.kind === 'info' ? node.info : await node.getElement(true);
     if (!holder)
         return 'it has no element';
     const keys = holder._attribute_names.filter((key) => holder[key] instanceof spinal_core_connectorjs_type_1.Obj);
     return `its ${place.kind} holds: ${keys.join(', ') || 'no value'}`;
-});
+};
 /**
  * Makes `place` on `node` BE `value` — the same model, not a copy — creating the place when it is
  * missing (the attribute and its category, or the element of a node that has none). Nothing is
  * touched when the place already holds that model, so re-running is free.
  */
-const writeValueModel = (node, place, value) => __awaiter(void 0, void 0, void 0, function* () {
-    var _c;
+const writeValueModel = async (node, place, value) => {
+    var _a;
     if (place.kind === 'attr') {
-        let attribute = yield findAttributeModel(node, place.category, place.label);
+        let attribute = await findAttributeModel(node, place.category, place.label);
         if (!attribute) {
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(node, place.category, { [place.label]: '' });
-            attribute = yield findAttributeModel(node, place.category, place.label);
+            await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(node, place.category, { [place.label]: '' });
+            attribute = await findAttributeModel(node, place.category, place.label);
             if (!attribute)
                 throw new Error(`SHARE_VALUE: could not create ${place.text} on ${nodeLabel(node)}`);
         }
         if (attribute.value === value)
             return;
         attribute.mod_attr('value', value);
-        (_c = attribute.lastModificationDate) === null || _c === void 0 ? void 0 : _c.set(Date.now());
+        (_a = attribute.lastModificationDate) === null || _a === void 0 ? void 0 : _a.set(Date.now());
         return;
     }
     // getElement() gives a node that has no element an empty one.
-    const holder = place.kind === 'info' ? node.info : yield node.getElement();
+    const holder = place.kind === 'info' ? node.info : await node.getElement();
     // A new key named like a method of the holding model ("get", "set", "size", …) would replace it.
     if (!holder._attribute_names.includes(place.key) && place.key in holder) {
         throw new Error(`SHARE_VALUE: "${place.key}" is a reserved name and cannot be created in the ${place.kind} of ${nodeLabel(node)}`);
     }
     holder.mod_attr(place.key, value); // a no-op when the place already holds this model
-});
+};
 exports.NODE_ALGORITHMS = [
     (0, core_1.createAlgorithm)({
         name: 'FIRST_NODE',
@@ -418,7 +409,7 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'SpinalNode',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (isSpinalNode(input))
                 return input;
             if (isNodeArray(input)) {
@@ -427,7 +418,7 @@ exports.NODE_ALGORITHMS = [
                 return input[0];
             }
             throw new Error('Expected SpinalNode or SpinalNode[] input');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'MERGE_NODES',
@@ -442,7 +433,7 @@ exports.NODE_ALGORITHMS = [
         parameters: [
             { name: 'deduplicate', type: 'boolean', description: 'If true, keep each node only once (by id), preserving first occurrence. Default false (plain concatenation).', default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             // Variadic collapse: 0 -> [], 1 -> the value as-is, 2+ -> array of the inputs.
             const items = Array.isArray(input) ? input : [input];
             const merged = [];
@@ -465,7 +456,7 @@ exports.NODE_ALGORITHMS = [
                 seen.add(id);
                 return true;
             });
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_CONTEXT',
@@ -477,7 +468,7 @@ exports.NODE_ALGORITHMS = [
         parameters: [
             { name: 'name', type: 'string', description: 'The name of the context to fetch.', required: true },
         ],
-        run: (_input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (_input, params) => {
             const name = params === null || params === void 0 ? void 0 : params.name;
             if (typeof name !== 'string' || name.length === 0) {
                 throw new Error('GET_CONTEXT requires a non-empty "name" parameter');
@@ -487,7 +478,7 @@ exports.NODE_ALGORITHMS = [
                 throw new Error(`GET_CONTEXT: no context found with name "${name}"`);
             }
             return context;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_NODE_SERVER_ID',
@@ -497,11 +488,11 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
             return input._server_id;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_NODE_BY_SERVER_ID',
@@ -517,24 +508,24 @@ exports.NODE_ALGORITHMS = [
             { name: 'serverId', type: 'number', description: 'Server id of the node (unless the serverId input is wired).', required: false },
             NOT_FOUND_PARAM,
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _d, _e;
+        run: async (input, params) => {
+            var _a, _b;
             const notFound = resolveNotFoundPolicy(params === null || params === void 0 ? void 0 : params.ifNotFound, 'GET_NODE_BY_SERVER_ID');
             const serverId = resolveServerId(input, params === null || params === void 0 ? void 0 : params.serverId);
-            const model = yield loadByServerId(serverId);
+            const model = await loadByServerId(serverId);
             if (model === undefined) {
                 if (notFound === 'null')
                     return null;
                 throw new Error(`GET_NODE_BY_SERVER_ID: no node with server id ${serverId}`);
             }
             if (!isSpinalNode(model)) {
-                const kind = (_e = (_d = model === null || model === void 0 ? void 0 : model.constructor) === null || _d === void 0 ? void 0 : _d.name) !== null && _e !== void 0 ? _e : typeof model;
+                const kind = (_b = (_a = model === null || model === void 0 ? void 0 : model.constructor) === null || _a === void 0 ? void 0 : _a.name) !== null && _b !== void 0 ? _b : typeof model;
                 throw new Error(`GET_NODE_BY_SERVER_ID: server id ${serverId} is a ${kind}, not a node`);
             }
             // Blocks reading nodes by id (tickets, …) go through SpinalGraphService: register it.
             spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(model);
             return model;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_NODE_INFO',
@@ -552,7 +543,7 @@ exports.NODE_ALGORITHMS = [
         parameters: [
             { name: 'property', type: 'string', description: 'The info property key to set (e.g. "name").', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('SET_NODE_INFO expects 2 inputs: [node, value]');
             }
@@ -563,7 +554,7 @@ exports.NODE_ALGORITHMS = [
             }
             setNodeInfoProperty(node, params === null || params === void 0 ? void 0 : params.property, value, 'SET_NODE_INFO');
             return node;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_NODE_INFO_PARAM',
@@ -581,7 +572,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'property', type: 'string', description: 'The info property key to set (e.g. "name").', required: true },
             { name: 'value', type: 'string', description: 'The value to set. Numeric strings ("42") and "true"/"false"/"null" are coerced to their real type, so a new numeric property becomes a Val (number). Pass a genuine string via SET_NODE_INFO (dynamic) if you need "42" to stay text.', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!isSpinalNode(input)) {
                 throw new Error('SET_NODE_INFO_PARAM expects a SpinalNode input');
             }
@@ -593,7 +584,7 @@ exports.NODE_ALGORITHMS = [
             // property, the model re-coerces to its own type anyway.
             setNodeInfoProperty(input, params === null || params === void 0 ? void 0 : params.property, (0, utils_1.parseValue)(params.value), 'SET_NODE_INFO_PARAM');
             return input;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_NODE_CHILDREN',
@@ -606,11 +597,11 @@ exports.NODE_ALGORITHMS = [
         parameters: [
             { name: 'regex', type: 'string', description: 'Regex pattern to relation used to get children nodes', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const nodes = asNodeList(input, 'GET_NODE_CHILDREN');
             const regex = (params === null || params === void 0 ? void 0 : params.regex) ? new RegExp(String(params.regex)) : undefined;
-            return mergeUnique(yield Promise.all(nodes.map((node) => node.getChildren(regex))));
-        }),
+            return mergeUnique(await Promise.all(nodes.map((node) => node.getChildren(regex))));
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_NODE_PARENTS',
@@ -623,11 +614,11 @@ exports.NODE_ALGORITHMS = [
         parameters: [
             { name: 'regex', type: 'string', description: 'Regex pattern to relation used to get parent nodes', required: false }
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const nodes = asNodeList(input, 'GET_NODE_PARENTS');
             const regex = (params === null || params === void 0 ? void 0 : params.regex) ? new RegExp(String(params.regex)) : undefined;
-            return mergeUnique(yield Promise.all(nodes.map((node) => node.getParents(regex))));
-        }),
+            return mergeUnique(await Promise.all(nodes.map((node) => node.getParents(regex))));
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'FIND_IN_CONTEXT',
@@ -646,7 +637,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'regexFilter', type: 'string', description: 'Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées".', required: false },
             { name: 'contextName', type: 'string', description: 'Context to search in. Leave empty when the start node is the context itself.', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const starts = asNodeList(input, 'FIND_IN_CONTEXT');
             const type = typeof (params === null || params === void 0 ? void 0 : params.type) === 'string' ? params.type.trim() : '';
             const rawRegex = typeof (params === null || params === void 0 ? void 0 : params.regexFilter) === 'string' ? params.regexFilter : '';
@@ -676,7 +667,7 @@ exports.NODE_ALGORITHMS = [
                 const value = (_b = (_a = node.info[propName]) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a);
                 return typeof value === 'string' && regex.test(value);
             };
-            const found = yield Promise.all(starts.map((start) => __awaiter(void 0, void 0, void 0, function* () {
+            const found = await Promise.all(starts.map(async (start) => {
                 let context;
                 if (namedContext) {
                     const contextId = namedContext.getId().get();
@@ -693,9 +684,9 @@ exports.NODE_ALGORITHMS = [
                 }
                 const startId = start.getId().get();
                 return start.findInContext(context, (node) => node.getId().get() !== startId && matches(node));
-            })));
+            }));
             return mergeUnique(found);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_NODE_INFO',
@@ -710,21 +701,21 @@ exports.NODE_ALGORITHMS = [
         parameters: [
             { name: 'property', type: 'string', description: 'Info key to read (default "name").', default: 'name', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _f, _g;
+        run: async (input, params) => {
+            var _a, _b;
             if (!isSpinalNode(input))
                 throw new Error('GET_NODE_INFO expects a SpinalNode input');
             const property = typeof (params === null || params === void 0 ? void 0 : params.property) === 'string' && params.property.trim() !== ''
                 ? params.property.trim()
                 : 'name';
             if (property === 'server_id')
-                return ((_f = input._server_id) !== null && _f !== void 0 ? _f : null);
-            const raw = (_g = input.info) === null || _g === void 0 ? void 0 : _g[property];
+                return ((_a = input._server_id) !== null && _a !== void 0 ? _a : null);
+            const raw = (_b = input.info) === null || _b === void 0 ? void 0 : _b[property];
             if (raw === undefined || raw === null)
                 return null;
             const value = typeof (raw === null || raw === void 0 ? void 0 : raw.get) === 'function' ? raw.get() : raw;
             return (value === undefined ? null : value);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_NODE_CHILD',
@@ -742,7 +733,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'regexFilter', type: 'string', description: 'Regex the property value must match to select the child.', required: true },
             NOT_FOUND_PARAM,
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!isSpinalNode(input))
                 throw new Error('GET_NODE_CHILD expects a SpinalNode input');
             const rawRegexFilter = params === null || params === void 0 ? void 0 : params.regexFilter;
@@ -754,7 +745,7 @@ exports.NODE_ALGORITHMS = [
                 ? params.filterProperty
                 : 'name';
             const regexFilter = new RegExp(rawRegexFilter);
-            const children = yield input.getChildren(relationRegex);
+            const children = await input.getChildren(relationRegex);
             const found = findNodeByProperty(children, propName, regexFilter);
             if (!found) {
                 if (resolveNotFoundPolicy(params === null || params === void 0 ? void 0 : params.ifNotFound, 'GET_NODE_CHILD') === 'null')
@@ -762,7 +753,7 @@ exports.NODE_ALGORITHMS = [
                 throw new Error(`GET_NODE_CHILD: no child found with ${propName} =~ /${rawRegexFilter}/`);
             }
             return found;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_NODE_PARENT',
@@ -780,7 +771,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'regexFilter', type: 'string', description: 'Regex the property value must match to select the parent.', required: true },
             NOT_FOUND_PARAM,
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!isSpinalNode(input))
                 throw new Error('GET_NODE_PARENT expects a SpinalNode input');
             const rawRegexFilter = params === null || params === void 0 ? void 0 : params.regexFilter;
@@ -792,7 +783,7 @@ exports.NODE_ALGORITHMS = [
                 ? params.filterProperty
                 : 'name';
             const regexFilter = new RegExp(rawRegexFilter);
-            const parents = yield input.getParents(relationRegex);
+            const parents = await input.getParents(relationRegex);
             const found = findNodeByProperty(parents, propName, regexFilter);
             if (!found) {
                 if (resolveNotFoundPolicy(params === null || params === void 0 ? void 0 : params.ifNotFound, 'GET_NODE_PARENT') === 'null')
@@ -800,7 +791,7 @@ exports.NODE_ALGORITHMS = [
                 throw new Error(`GET_NODE_PARENT: no parent found with ${propName} =~ /${rawRegexFilter}/`);
             }
             return found;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'FILTER_NODE',
@@ -813,7 +804,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'filterProperty', type: 'string', description: 'Name of the info property ( must be in the info of the node)', required: true },
             { name: 'regexFilter', type: 'string', description: 'Regex pattern to filter by', required: true }
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const nodes = isSpinalNode(input)
                 ? [input]
                 : isNodeArray(input)
@@ -839,7 +830,7 @@ exports.NODE_ALGORITHMS = [
                 const matchesName = typeof info === 'string' && regexFilter.test(info);
                 return matchesName;
             });
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'FIND_NODE',
@@ -854,7 +845,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'regexFilter', type: 'string', description: 'Regex pattern to filter by', required: true },
             NOT_FOUND_PARAM,
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const nodes = isSpinalNode(input)
                 ? [input]
                 : isNodeArray(input)
@@ -885,7 +876,7 @@ exports.NODE_ALGORITHMS = [
                 throw new Error(`No node found matching ${propName} =~ /${rawRegexFilter}/`);
             }
             return found;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'ENDPOINT_NODE_CURRENT_VALUE',
@@ -896,13 +887,13 @@ exports.NODE_ALGORITHMS = [
         inputs: [
             { name: 'endpoint', types: ['SpinalNode'], description: 'The endpoint node whose current value to read.', required: true },
         ],
-        outputType: 'any',
+        outputType: 'any', // Can be number, boolean , string, etc. depending on the endpoint
         parameters: [],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _h, _j, _k, _l;
+        run: async (input, params, context) => {
+            var _a, _b, _c, _d;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
-            const nodeElement = yield ((_h = input.element) === null || _h === void 0 ? void 0 : _h.load());
+            const nodeElement = await ((_a = input.element) === null || _a === void 0 ? void 0 : _a.load());
             if (!nodeElement)
                 throw new Error('Node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -911,7 +902,7 @@ exports.NODE_ALGORITHMS = [
             const current = currentValue.get();
             // A replayed run reads the value in force at its time — the last point of the history at or
             // before it. Without history that far back, the current value is the only one there is.
-            const replay = (_j = context === null || context === void 0 ? void 0 : context.execution) === null || _j === void 0 ? void 0 : _j.replay;
+            const replay = (_b = context === null || context === void 0 ? void 0 : context.execution) === null || _b === void 0 ? void 0 : _b.replay;
             if (replay) {
                 const name = input.getName().get();
                 if (typeof current === 'string') {
@@ -919,7 +910,7 @@ exports.NODE_ALGORITHMS = [
                         'replayed runs read its current value.');
                     return current;
                 }
-                const past = yield (0, history_1.valueAt)(input, (_l = (_k = context === null || context === void 0 ? void 0 : context.execution) === null || _k === void 0 ? void 0 : _k.referenceTime) !== null && _l !== void 0 ? _l : Date.now());
+                const past = await (0, history_1.valueAt)(input, (_d = (_c = context === null || context === void 0 ? void 0 : context.execution) === null || _c === void 0 ? void 0 : _c.referenceTime) !== null && _d !== void 0 ? _d : Date.now());
                 // A timeseries keeps a boolean as 1 / 0: give back the endpoint's own type.
                 if (past !== undefined)
                     return typeof current === 'boolean' ? past !== 0 : past;
@@ -927,7 +918,7 @@ exports.NODE_ALGORITHMS = [
                     'some replayed runs — they read its current value.');
             }
             return current;
-        })
+        }
     }),
     (0, core_1.createAlgorithm)({
         name: 'ENDPOINT_NODE_CURRENT_VALUE_MODEL',
@@ -939,20 +930,20 @@ exports.NODE_ALGORITHMS = [
         inputs: [
             { name: 'endpoint', types: ['SpinalNode'], description: 'The endpoint node whose current value model to return.', required: true },
         ],
-        outputType: 'any',
+        outputType: 'any', // The underlying spinal model wrapping the value (bindable)
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
-            var _m;
+        run: async (input) => {
+            var _a;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
-            const nodeElement = yield ((_m = input.element) === null || _m === void 0 ? void 0 : _m.load());
+            const nodeElement = await ((_a = input.element) === null || _a === void 0 ? void 0 : _a.load());
             if (!nodeElement)
                 throw new Error('Node has no element to load');
             const currentValue = nodeElement.currentValue;
             if (currentValue === undefined)
                 throw new Error('Node element has no currentValue');
             return currentValue;
-        })
+        }
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_ENDPOINT_VALUE',
@@ -968,8 +959,8 @@ exports.NODE_ALGORITHMS = [
         parameters: [
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _o;
+        run: async (input, params) => {
+            var _a;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('SET_ENDPOINT_VALUE expects 2 inputs: [endpointNode, value]');
             }
@@ -978,7 +969,7 @@ exports.NODE_ALGORITHMS = [
             if (!isSpinalNode(node)) {
                 throw new Error('SET_ENDPOINT_VALUE: first input must be a SpinalNode');
             }
-            const nodeElement = yield ((_o = node.element) === null || _o === void 0 ? void 0 : _o.load());
+            const nodeElement = await ((_a = node.element) === null || _a === void 0 ? void 0 : _a.load());
             if (!nodeElement)
                 throw new Error('SET_ENDPOINT_VALUE: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -990,7 +981,7 @@ exports.NODE_ALGORITHMS = [
                 (0, utils_1.touchDirectModificationDate)(node);
             }
             return value;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_ENDPOINT_VALUE_PARAM',
@@ -1006,8 +997,8 @@ exports.NODE_ALGORITHMS = [
             { name: 'value', type: 'string', description: 'The value to set (string, number, or boolean)', required: true },
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _p;
+        run: async (input, params) => {
+            var _a;
             if (!isSpinalNode(input)) {
                 throw new Error('SET_ENDPOINT_VALUE_PARAM expects a SpinalNode input');
             }
@@ -1015,7 +1006,7 @@ exports.NODE_ALGORITHMS = [
             if (value === undefined) {
                 throw new Error('SET_ENDPOINT_VALUE_PARAM requires a "value" parameter');
             }
-            const nodeElement = yield ((_p = input.element) === null || _p === void 0 ? void 0 : _p.load());
+            const nodeElement = await ((_a = input.element) === null || _a === void 0 ? void 0 : _a.load());
             if (!nodeElement)
                 throw new Error('SET_ENDPOINT_VALUE_PARAM: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -1027,7 +1018,7 @@ exports.NODE_ALGORITHMS = [
                 (0, utils_1.touchDirectModificationDate)(input);
             }
             return value;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'CREATE_NODE',
@@ -1060,7 +1051,7 @@ exports.NODE_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             // One wired input → the parent itself; with the name input wired too → [parent, name]. A name
             // is never a node, which is what tells the two apart from a list of nodes wired as the parent.
             const [parentInput, dynamicName] = Array.isArray(input) && input.length === 2 && isSpinalNode(input[0]) && !isSpinalNode(input[1])
@@ -1085,17 +1076,17 @@ exports.NODE_ALGORITHMS = [
             const relationName = requireRelationName(params, 'CREATE_NODE');
             const relationType = resolveRelationType(parent, relationName, params === null || params === void 0 ? void 0 : params.relationType, 'CREATE_NODE');
             const context = resolveLinkContext(parent, params === null || params === void 0 ? void 0 : params.contextName, 'CREATE_NODE');
-            const create = () => __awaiter(void 0, void 0, void 0, function* () {
+            const create = async () => {
                 const node = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({ name, type }, undefined));
-                yield addLink(parent, node, relationName, relationType, context);
+                await addLink(parent, node, relationName, relationType, context);
                 return node;
-            });
+            };
             if (ifExists === 'allow')
                 return create();
             // Get-or-create, serialized per (parent, relation, type, name) so parallel FOREACH
             // iterations cannot both miss the lookup and create the node twice.
-            return (0, concurrency_1.withKeyLock)(`create|${parent.getId().get()}|${relationName}|${type}|${name}`, () => __awaiter(void 0, void 0, void 0, function* () {
-                const existing = (yield parent.getChildren(relationName))
+            return (0, concurrency_1.withKeyLock)(`create|${parent.getId().get()}|${relationName}|${type}|${name}`, async () => {
+                const existing = (await parent.getChildren(relationName))
                     .find((child) => child.getName().get() === name && child.getType().get() === type);
                 if (!existing)
                     return create();
@@ -1105,8 +1096,8 @@ exports.NODE_ALGORITHMS = [
                 if (context)
                     ensureLinkInContext(parent, existing, relationName, context);
                 return existing;
-            }));
-        }),
+            });
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LINK_NODES',
@@ -1124,7 +1115,7 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'any',
         parameters: [RELATION_NAME_PARAM, RELATION_TYPE_PARAM, CONTEXT_NAME_PARAM],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params, context) => {
             // A lone list of two nodes wired as the parent would look exactly like [parent, child];
             // the executor's wired-input count tells them apart.
             const wired = context === null || context === void 0 ? void 0 : context.inputCount;
@@ -1148,7 +1139,7 @@ exports.NODE_ALGORITHMS = [
             for (const child of children) {
                 if (child.getId().get() === parentId)
                     throw new Error(`LINK_NODES: cannot link ${nodeLabel(parent)} to itself`);
-                if (yield isLinked(child, parentId, relationName)) {
+                if (await isLinked(child, parentId, relationName)) {
                     throw new Error(`LINK_NODES: ${nodeLabel(child)} is already the parent of ${nodeLabel(parent)} through ` +
                         `"${relationName}" — linking it the other way would create a cycle`);
                 }
@@ -1160,17 +1151,17 @@ exports.NODE_ALGORITHMS = [
                 // Check-then-link, serialized per (parent, relation, child). Unserialized, parallel links of
                 // the same child all pass the library's own duplicate check (the id is only recorded after an
                 // await) and the relation silently ends up holding the child several times.
-                yield (0, concurrency_1.withKeyLock)(`link|${parentId}|${relationName}|${childId}`, () => __awaiter(void 0, void 0, void 0, function* () {
-                    if (yield isLinked(parent, childId, relationName)) {
+                await (0, concurrency_1.withKeyLock)(`link|${parentId}|${relationName}|${childId}`, async () => {
+                    if (await isLinked(parent, childId, relationName)) {
                         if (linkContext)
                             ensureLinkInContext(parent, child, relationName, linkContext);
                         return;
                     }
-                    yield addLink(parent, child, relationName, relationType, linkContext);
-                }));
+                    await addLink(parent, child, relationName, relationType, linkContext);
+                });
             }
             return childInput;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'UNLINK_NODES',
@@ -1194,11 +1185,11 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'any',
         parameters: [RELATION_NAME_PARAM, UNLINK_RELATION_TYPE_PARAM],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _q;
+        run: async (input, params, context) => {
+            var _a;
             // Positional inputs; the executor's wired-input count tells [parent, child] from a lone list
             // of two nodes, and from [parent, child, keep].
-            const wired = (_q = context === null || context === void 0 ? void 0 : context.inputCount) !== null && _q !== void 0 ? _q : (Array.isArray(input) ? input.length : 1);
+            const wired = (_a = context === null || context === void 0 ? void 0 : context.inputCount) !== null && _a !== void 0 ? _a : (Array.isArray(input) ? input.length : 1);
             if ((wired !== 2 && wired !== 3) || !Array.isArray(input) || input.length !== wired) {
                 throw new Error('UNLINK_NODES expects 2 or 3 inputs: [parent(s), child(ren), keep] — wire at least the parent and the child');
             }
@@ -1241,11 +1232,11 @@ exports.NODE_ALGORITHMS = [
                         continue;
                     // Same lock as LINK_NODES: a link and an unlink of the same pair never interleave, and
                     // parallel unlinks of it remove it once (the check runs again inside).
-                    yield (0, concurrency_1.withKeyLock)(`link|${parentId}|${relationName}|${childId}`, () => removeLinks(parent, child, relationName, types));
+                    await (0, concurrency_1.withKeyLock)(`link|${parentId}|${relationName}|${childId}`, () => removeLinks(parent, child, relationName, types));
                 }
             }
             return childInput;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SHARE_VALUE',
@@ -1279,7 +1270,7 @@ exports.NODE_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params, context) => {
             // Two wired inputs, told apart from a lone list of two nodes by the executor's wired-input count.
             const wired = context === null || context === void 0 ? void 0 : context.inputCount;
             if ((wired !== undefined && wired !== 2) || !Array.isArray(input) || input.length !== 2) {
@@ -1295,9 +1286,9 @@ exports.NODE_ALGORITHMS = [
             if (source.getId().get() === target.getId().get() && isSamePlace(from, to)) {
                 throw new Error(`SHARE_VALUE: ${from.text} of ${nodeLabel(source)} cannot be shared with itself — wire two nodes, or give another "targetProperty"`);
             }
-            const value = yield readValueModel(source, from);
+            const value = await readValueModel(source, from);
             if (value === undefined) {
-                throw new Error(`SHARE_VALUE: ${nodeLabel(source)} has no ${from.text} — ${yield describeAvailableValues(source, from)}`);
+                throw new Error(`SHARE_VALUE: ${nodeLabel(source)} has no ${from.text} — ${await describeAvailableValues(source, from)}`);
             }
             if (!(value instanceof spinal_core_connectorjs_type_1.Obj)) {
                 throw new Error(`SHARE_VALUE: ${from.text} of ${nodeLabel(source)} is not a single value (text, number or boolean) — an object, a list or a pointer cannot be shared`);
@@ -1308,9 +1299,9 @@ exports.NODE_ALGORITHMS = [
                 throw new Error(`SHARE_VALUE: ${from.text} of ${nodeLabel(source)} is a ${typeof value.get()}, and an attribute can only share a text ` +
                     `value — share it into "element.<key>" or "info.<key>" of the target instead`);
             }
-            yield (0, concurrency_1.withKeyLock)(`share|${target.getId().get()}|${to.text}`, () => writeValueModel(target, to, value));
+            await (0, concurrency_1.withKeyLock)(`share|${target.getId().get()}|${to.text}`, () => writeValueModel(target, to, value));
             return target;
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=node.algorithms.js.map

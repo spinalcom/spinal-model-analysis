@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.cronTimesBetween = exports.cronScheduledTime = void 0;
+exports.cronScheduledTime = cronScheduledTime;
+exports.cronTimesBetween = cronTimesBetween;
 const cron_parser_1 = require("cron-parser");
 /**
  * CRON schedules, read the way the analysis organ's `cron` jobs read them (5 fields, or 6 with the
@@ -25,7 +26,12 @@ const EARLY_FIRE_MS = 499;
 const processTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 function parse(expression, currentDate, endDate, timeZone) {
     var _a;
-    return (0, cron_parser_1.parseExpression)((_a = CRON_ONLY_PRESETS[expression.trim()]) !== null && _a !== void 0 ? _a : expression, Object.assign(Object.assign({ currentDate: new Date(currentDate) }, (endDate !== undefined ? { endDate: new Date(endDate) } : {})), (timeZone && timeZone !== processTimeZone() ? { tz: timeZone } : {})));
+    return (0, cron_parser_1.parseExpression)((_a = CRON_ONLY_PRESETS[expression.trim()]) !== null && _a !== void 0 ? _a : expression, {
+        currentDate: new Date(currentDate),
+        ...(endDate !== undefined ? { endDate: new Date(endDate) } : {}),
+        // The process's own zone is the default — and 4× faster than naming it.
+        ...(timeZone && timeZone !== processTimeZone() ? { tz: timeZone } : {}),
+    });
 }
 /**
  * The time a CRON run stands for: the latest time the expression matches at or before the moment
@@ -39,7 +45,6 @@ function parse(expression, currentDate, endDate, timeZone) {
 function cronScheduledTime(expression, firedAt = Date.now(), timeZone) {
     return parse(expression, firedAt + EARLY_FIRE_MS + 1, undefined, timeZone).prev().getTime();
 }
-exports.cronScheduledTime = cronScheduledTime;
 /**
  * Every time the expression matches in [from, to], in order — at most `limit` of them. Throws
  * when cron-parser cannot read the expression.
@@ -52,12 +57,11 @@ function cronTimesBetween(expression, from, to, { timeZone, limit = Number.POSIT
         try {
             next = schedule.next(); // throws past `to` (hasNext() would compute every step twice)
         }
-        catch (_a) {
+        catch {
             break;
         }
         times.push(next.getTime());
     }
     return times;
 }
-exports.cronTimesBetween = cronTimesBetween;
 //# sourceMappingURL=cronSchedule.js.map

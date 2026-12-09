@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TIMESERIES_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -196,7 +187,7 @@ exports.TIMESERIES_ALGORITHMS = [
             { name: 'dayOffset', type: 'number', description: 'Days to shift from the run day (referenceTime): 0 = today, -1 = yesterday. Default 0.', default: 0, required: false },
             { name: 'timezone', type: 'string', description: '"local" (server-local midnight, default) or "utc" (UTC midnight) for the start of the day.', options: ['local', 'utc'], default: 'local', required: false },
         ],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params, context) => {
             var _a, _b, _c, _d, _e, _f;
             const referenceTime = (_b = (_a = context === null || context === void 0 ? void 0 : context.execution) === null || _a === void 0 ? void 0 : _a.referenceTime) !== null && _b !== void 0 ? _b : Date.now();
             const dayOffset = (params === null || params === void 0 ? void 0 : params.dayOffset) !== undefined ? Number(params.dayOffset) : 0;
@@ -232,7 +223,7 @@ exports.TIMESERIES_ALGORITHMS = [
             for (let i = 0; i < rawCount; i++)
                 out[i] = base + i * intervalMs;
             return out;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_ENDPOINT_TIMESERIES',
@@ -298,21 +289,21 @@ exports.TIMESERIES_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _g, _h, _j, _k, _l, _m;
+        run: async (input, params, context) => {
+            var _a, _b, _c, _d, _e, _f;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
             // Resolve the timeseries directly from the node via its relation. This avoids
             // depending on the node being registered in SpinalGraphService, and yields an
             // empty result when the endpoint simply has no timeseries.
-            const tsChildren = yield input.getChildren([spinal_model_timeseries_1.SpinalTimeSeries.relationName]);
+            const tsChildren = await input.getChildren([spinal_model_timeseries_1.SpinalTimeSeries.relationName]);
             if (tsChildren.length === 0)
                 return [];
-            const timeseries = yield ((_g = tsChildren[0].element) === null || _g === void 0 ? void 0 : _g.load());
+            const timeseries = await ((_a = tsChildren[0].element) === null || _a === void 0 ? void 0 : _a.load());
             if (!timeseries)
                 return [];
             // ── Resolve the time window ──
-            const referenceTime = (_j = (_h = context === null || context === void 0 ? void 0 : context.execution) === null || _h === void 0 ? void 0 : _h.referenceTime) !== null && _j !== void 0 ? _j : Date.now();
+            const referenceTime = (_c = (_b = context === null || context === void 0 ? void 0 : context.execution) === null || _b === void 0 ? void 0 : _b.referenceTime) !== null && _c !== void 0 ? _c : Date.now();
             const end = (params === null || params === void 0 ? void 0 : params.end) !== undefined ? parseTime(params.end, 'end') : referenceTime;
             let start;
             if ((params === null || params === void 0 ? void 0 : params.start) !== undefined) {
@@ -323,8 +314,8 @@ exports.TIMESERIES_ALGORITHMS = [
                 start = windowMs !== undefined ? end - windowMs : 0;
             }
             // In a replay, a run further back than the history reaches reads part of its window, or nothing.
-            const replay = (_k = context === null || context === void 0 ? void 0 : context.execution) === null || _k === void 0 ? void 0 : _k.replay;
-            const historyDays = (_m = (_l = timeseries.maxDay) === null || _l === void 0 ? void 0 : _l.get) === null || _m === void 0 ? void 0 : _m.call(_l);
+            const replay = (_d = context === null || context === void 0 ? void 0 : context.execution) === null || _d === void 0 ? void 0 : _d.replay;
+            const historyDays = (_f = (_e = timeseries.maxDay) === null || _e === void 0 ? void 0 : _e.get) === null || _f === void 0 ? void 0 : _f.call(_e);
             if (replay && typeof historyDays === 'number' && historyDays > 0 && start > 0 && !(0, history_1.historyKeeps)(historyDays, start)) {
                 replay.journal.note(`GET_ENDPOINT_TIMESERIES: « ${input.getName().get()} » keeps ${historyDays} day(s) of history — ` +
                     'runs that read further back got part of their window, or nothing.');
@@ -332,7 +323,7 @@ exports.TIMESERIES_ALGORITHMS = [
             const includeValueAtBegin = (params === null || params === void 0 ? void 0 : params.includeValueAtBegin) === true || (params === null || params === void 0 ? void 0 : params.includeValueAtBegin) === 'true';
             const extendToEnd = (params === null || params === void 0 ? void 0 : params.extendToEnd) === true || (params === null || params === void 0 ? void 0 : params.extendToEnd) === 'true';
             const service = SingletonTimeSeries_1.SingletonServiceTimeseries.getInstance();
-            const result = yield service.getFromIntervalTime(timeseries, start, end, includeValueAtBegin);
+            const result = await service.getFromIntervalTime(timeseries, start, end, includeValueAtBegin);
             // Optionally carry the last recorded value to the window end, so a downstream
             // time-weighted average (or any span calc) covers the full [start, end] window.
             // Mirrors includeValueAtBegin, which seeds the value at the window opening.
@@ -343,7 +334,7 @@ exports.TIMESERIES_ALGORITHMS = [
                 }
             }
             return result;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_FIRST',
@@ -354,12 +345,12 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [DEFAULT_ON_EMPTY_PARAM],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const series = asSeries(input, 'TIMESERIES_FIRST');
             if (series.length === 0)
                 return resolveEmpty(params, 'TIMESERIES_FIRST');
             return series[0].value;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_LAST',
@@ -370,12 +361,12 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [DEFAULT_ON_EMPTY_PARAM],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const series = asSeries(input, 'TIMESERIES_LAST');
             if (series.length === 0)
                 return resolveEmpty(params, 'TIMESERIES_LAST');
             return series[series.length - 1].value;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_DELTA',
@@ -390,12 +381,12 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [DEFAULT_ON_EMPTY_PARAM],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const series = asSeries(input, 'TIMESERIES_DELTA');
             if (series.length === 0)
                 return resolveEmpty(params, 'TIMESERIES_DELTA');
             return series[series.length - 1].value - series[0].value;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_DESPIKE',
@@ -418,8 +409,8 @@ exports.TIMESERIES_ALGORITHMS = [
             { name: 'factor', type: 'number', description: 'Multiplier for the automatic threshold (factor × median absolute step) when "maxDelta" is not given. Default 6.', default: 6, required: false },
             { name: 'cleanEdges', type: 'boolean', description: 'Whether to also clean the first and last points (default true). At an edge there is no "recovery" reading to confirm a spike, so the preceding/following trend is extrapolated instead. Set false to leave the latest (and earliest) point untouched — useful when the last sample is the current, not-yet-confirmed value and you would rather wait for the next reading to decide.', default: true, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _o;
+        run: async (input, params) => {
+            var _a;
             const raw = asSeries(input, 'TIMESERIES_DESPIKE');
             if (raw.length < 3)
                 return [...raw];
@@ -442,7 +433,7 @@ exports.TIMESERIES_ALGORITHMS = [
                 const median = steps.length % 2 ? steps[mid] : (steps[mid - 1] + steps[mid]) / 2;
                 threshold = factor * median;
             }
-            const action = String((_o = params === null || params === void 0 ? void 0 : params.action) !== null && _o !== void 0 ? _o : 'drop').trim().toLowerCase() === 'interpolate' ? 'interpolate' : 'drop';
+            const action = String((_a = params === null || params === void 0 ? void 0 : params.action) !== null && _a !== void 0 ? _a : 'drop').trim().toLowerCase() === 'interpolate' ? 'interpolate' : 'drop';
             const cleanEdges = (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.cleanEdges, true);
             // Expected value from the local trend, and how consistent the series is across the point
             // (the "recovery" test). Interior points interpolate their neighbours; endpoints linearly
@@ -474,7 +465,7 @@ exports.TIMESERIES_ALGORITHMS = [
                 // action 'drop' → the spike is skipped entirely
             }
             return out;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_TIME_WEIGHTED_AVERAGE',
@@ -491,7 +482,7 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [DEFAULT_ON_EMPTY_PARAM],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const raw = asSeries(input, 'TIMESERIES_TIME_WEIGHTED_AVERAGE');
             if (raw.length === 0)
                 return resolveEmpty(params, 'TIMESERIES_TIME_WEIGHTED_AVERAGE');
@@ -512,7 +503,7 @@ exports.TIMESERIES_ALGORITHMS = [
                 integral += series[i].value * (series[i + 1].date - series[i].date);
             }
             return integral / window;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_MIN',
@@ -523,12 +514,12 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [DEFAULT_ON_EMPTY_PARAM],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const series = asSeries(input, 'TIMESERIES_MIN');
             if (series.length === 0)
                 return resolveEmpty(params, 'TIMESERIES_MIN');
             return Math.min(...series.map((p) => p.value));
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_MAX',
@@ -539,12 +530,12 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [DEFAULT_ON_EMPTY_PARAM],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const series = asSeries(input, 'TIMESERIES_MAX');
             if (series.length === 0)
                 return resolveEmpty(params, 'TIMESERIES_MAX');
             return Math.max(...series.map((p) => p.value));
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_AVERAGE',
@@ -557,12 +548,12 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [DEFAULT_ON_EMPTY_PARAM],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const series = asSeries(input, 'TIMESERIES_AVERAGE');
             if (series.length === 0)
                 return resolveEmpty(params, 'TIMESERIES_AVERAGE');
             return series.reduce((acc, p) => acc + p.value, 0) / series.length;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_SUM',
@@ -573,12 +564,12 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [DEFAULT_ON_EMPTY_PARAM],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const series = asSeries(input, 'TIMESERIES_SUM');
             if (series.length === 0)
                 return resolveEmpty(params, 'TIMESERIES_SUM');
             return series.reduce((acc, p) => acc + p.value, 0);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'TIMESERIES_COUNT',
@@ -589,9 +580,9 @@ exports.TIMESERIES_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             return asSeries(input, 'TIMESERIES_COUNT').length;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'PUSH_ENDPOINT_VALUE',
@@ -624,8 +615,8 @@ exports.TIMESERIES_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _p, _q, _r, _s, _t, _u, _v, _w, _x;
+        run: async (input, params, context) => {
+            var _a, _b, _c, _d, _e, _f, _g, _h, _j;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('PUSH_ENDPOINT_VALUE expects 2 inputs: [endpointNode, value]');
             }
@@ -647,7 +638,7 @@ exports.TIMESERIES_ALGORITHMS = [
                 value = n;
             }
             // ── 1. Update the node's current value (same as SET_ENDPOINT_VALUE) ──
-            const nodeElement = yield ((_p = node.element) === null || _p === void 0 ? void 0 : _p.load());
+            const nodeElement = await ((_a = node.element) === null || _a === void 0 ? void 0 : _a.load());
             if (!nodeElement)
                 throw new Error('PUSH_ENDPOINT_VALUE: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -655,23 +646,23 @@ exports.TIMESERIES_ALGORITHMS = [
                 throw new Error('PUSH_ENDPOINT_VALUE: node element has no currentValue');
             }
             // ── In an execution that writes nothing: the point and the current value are only listed. ──
-            const dryRun = (_q = context === null || context === void 0 ? void 0 : context.execution) === null || _q === void 0 ? void 0 : _q.dryRun;
+            const dryRun = (_b = context === null || context === void 0 ? void 0 : context.execution) === null || _b === void 0 ? void 0 : _b.dryRun;
             if (dryRun) {
                 const date = (params === null || params === void 0 ? void 0 : params.date) !== undefined
                     ? parseTime(params.date, 'date')
-                    : (_s = (_r = context === null || context === void 0 ? void 0 : context.execution) === null || _r === void 0 ? void 0 : _r.referenceTime) !== null && _s !== void 0 ? _s : Date.now();
+                    : (_d = (_c = context === null || context === void 0 ? void 0 : context.execution) === null || _c === void 0 ? void 0 : _c.referenceTime) !== null && _d !== void 0 ? _d : Date.now();
                 dryRun.journal.write((0, history_1.dryRunWrite)(context, node, [{ date, value }], value));
                 return value;
             }
             // ── In a replay: the point lands at the run's past time (a preview only lists it), and the
             //    current value moves only when that point is the newest of the history. ──
-            const replay = (_t = context === null || context === void 0 ? void 0 : context.execution) === null || _t === void 0 ? void 0 : _t.replay;
+            const replay = (_e = context === null || context === void 0 ? void 0 : context.execution) === null || _e === void 0 ? void 0 : _e.replay;
             if (replay) {
                 const date = (params === null || params === void 0 ? void 0 : params.date) !== undefined
                     ? parseTime(params.date, 'date')
-                    : (_v = (_u = context === null || context === void 0 ? void 0 : context.execution) === null || _u === void 0 ? void 0 : _u.referenceTime) !== null && _v !== void 0 ? _v : Date.now();
-                const { latest, series } = yield (0, history_1.writePointsInReplay)(node, [{ date, value }], replay, context);
-                if (latest && series && !(yield (0, history_1.hasPointAfter)(series, latest.date))) {
+                    : (_g = (_f = context === null || context === void 0 ? void 0 : context.execution) === null || _f === void 0 ? void 0 : _f.referenceTime) !== null && _g !== void 0 ? _g : Date.now();
+                const { latest, series } = await (0, history_1.writePointsInReplay)(node, [{ date, value }], replay, context);
+                if (latest && series && !(await (0, history_1.hasPointAfter)(series, latest.date))) {
                     currentValue.set(value);
                     if ((0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateDirectModificationDate, false)) {
                         (0, utils_1.touchDirectModificationDate)(node);
@@ -691,14 +682,14 @@ exports.TIMESERIES_ALGORITHMS = [
             const nodeId = node.getId().get();
             const date = (params === null || params === void 0 ? void 0 : params.date) !== undefined
                 ? parseTime(params.date, 'date')
-                : (_x = (_w = context === null || context === void 0 ? void 0 : context.execution) === null || _w === void 0 ? void 0 : _w.referenceTime) !== null && _x !== void 0 ? _x : Date.now();
+                : (_j = (_h = context === null || context === void 0 ? void 0 : context.execution) === null || _h === void 0 ? void 0 : _h.referenceTime) !== null && _j !== void 0 ? _j : Date.now();
             const service = SingletonTimeSeries_1.SingletonServiceTimeseries.getInstance();
-            const ok = yield service.insertFromEndpoint(nodeId, value, date);
+            const ok = await service.insertFromEndpoint(nodeId, value, date);
             if (!ok) {
                 throw new Error(`PUSH_ENDPOINT_VALUE: failed to append to the timeseries of "${node.getName().get()}"`);
             }
             return value;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'INSERT_TIMESERIES',
@@ -732,8 +723,8 @@ exports.TIMESERIES_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _y, _z, _0, _1, _2, _3, _4;
+        run: async (input, params, context) => {
+            var _a, _b, _c, _d, _e, _f, _g;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('INSERT_TIMESERIES expects 2 inputs: [endpointNode, series]');
             }
@@ -745,7 +736,7 @@ exports.TIMESERIES_ALGORITHMS = [
             if (series.length === 0)
                 return 0;
             // ── In an execution that writes nothing: the points (and the current value) are only listed. ──
-            const dryRun = (_y = context === null || context === void 0 ? void 0 : context.execution) === null || _y === void 0 ? void 0 : _y.dryRun;
+            const dryRun = (_a = context === null || context === void 0 ? void 0 : context.execution) === null || _a === void 0 ? void 0 : _a.dryRun;
             if (dryRun) {
                 const latest = series.reduce((a, b) => (b.date > a.date ? b : a), series[0]);
                 dryRun.journal.write((0, history_1.dryRunWrite)(context, node, series, (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateCurrentValue, false) ? latest.value : undefined));
@@ -753,14 +744,14 @@ exports.TIMESERIES_ALGORITHMS = [
             }
             // ── In a replay: the same points (a preview only lists them); the current value moves only
             //    to a point that is the newest of the history. ──
-            const replay = (_z = context === null || context === void 0 ? void 0 : context.execution) === null || _z === void 0 ? void 0 : _z.replay;
+            const replay = (_b = context === null || context === void 0 ? void 0 : context.execution) === null || _b === void 0 ? void 0 : _b.replay;
             if (replay) {
-                const { written, latest, series: history } = yield (0, history_1.writePointsInReplay)(node, series, replay, context);
+                const { written, latest, series: history } = await (0, history_1.writePointsInReplay)(node, series, replay, context);
                 if (latest && history &&
                     (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateCurrentValue, false) &&
-                    !(yield (0, history_1.hasPointAfter)(history, latest.date))) {
-                    const nodeElement = yield ((_0 = node.element) === null || _0 === void 0 ? void 0 : _0.load());
-                    (_2 = (_1 = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _1 === void 0 ? void 0 : _1.set) === null || _2 === void 0 ? void 0 : _2.call(_1, latest.value);
+                    !(await (0, history_1.hasPointAfter)(history, latest.date))) {
+                    const nodeElement = await ((_c = node.element) === null || _c === void 0 ? void 0 : _c.load());
+                    (_e = (_d = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _d === void 0 ? void 0 : _d.set) === null || _e === void 0 ? void 0 : _e.call(_d, latest.value);
                 }
                 if (written > 0 && (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateDirectModificationDate, false)) {
                     (0, utils_1.touchDirectModificationDate)(node);
@@ -775,7 +766,7 @@ exports.TIMESERIES_ALGORITHMS = [
             const service = SingletonTimeSeries_1.SingletonServiceTimeseries.getInstance();
             let inserted = 0;
             for (const point of series) {
-                const ok = yield service.insertFromEndpoint(nodeId, point.value, point.date);
+                const ok = await service.insertFromEndpoint(nodeId, point.value, point.date);
                 if (ok)
                     inserted++;
             }
@@ -783,8 +774,8 @@ exports.TIMESERIES_ALGORITHMS = [
             // backfilling historical data shouldn't move "current".
             if ((0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.updateCurrentValue, false)) {
                 const latest = series.reduce((a, b) => (b.date > a.date ? b : a), series[0]);
-                const nodeElement = yield ((_3 = node.element) === null || _3 === void 0 ? void 0 : _3.load());
-                if ((_4 = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _4 === void 0 ? void 0 : _4.set) {
+                const nodeElement = await ((_f = node.element) === null || _f === void 0 ? void 0 : _f.load());
+                if ((_g = nodeElement === null || nodeElement === void 0 ? void 0 : nodeElement.currentValue) === null || _g === void 0 ? void 0 : _g.set) {
                     nodeElement.currentValue.set(latest.value);
                 }
             }
@@ -792,7 +783,7 @@ exports.TIMESERIES_ALGORITHMS = [
                 (0, utils_1.touchDirectModificationDate)(node);
             }
             return inserted;
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=timeseries.algorithms.js.map

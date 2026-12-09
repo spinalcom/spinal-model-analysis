@@ -1,17 +1,11 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.HTTP_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const axios_1 = require("axios");
+const axios_1 = __importDefault(require("axios"));
 const core_1 = require("./core");
 /**
  * Splits a shell-like command string into argv tokens, honouring single quotes,
@@ -279,7 +273,7 @@ exports.HTTP_ALGORITHMS = [
                 const { method } = parseCurl(curl);
                 return method === 'GET' || method === 'HEAD' ? 'present' : 'external';
             }
-            catch (_a) {
+            catch {
                 return 'external';
             }
         },
@@ -296,7 +290,7 @@ exports.HTTP_ALGORITHMS = [
             { name: 'curl', type: 'string', description: 'The curl command to parse and execute (used when no curl input is wired).', multiline: true, required: false },
             { name: 'timeoutMs', type: 'number', description: 'Request timeout in milliseconds (default 30000).', default: 30000, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             var _a, _b;
             const curlStr = typeof input === 'string' && input.trim() !== ''
                 ? input
@@ -310,7 +304,7 @@ exports.HTTP_ALGORITHMS = [
                 ? `${req.url}${req.url.includes('?') ? '&' : '?'}${req.query}`
                 : req.url;
             try {
-                const response = yield (0, axios_1.default)({
+                const response = await (0, axios_1.default)({
                     method: req.method,
                     url,
                     headers: req.headers,
@@ -332,7 +326,7 @@ exports.HTTP_ALGORITHMS = [
                 }
                 throw new Error(`CURL_REQUEST: request failed — ${(_b = error === null || error === void 0 ? void 0 : error.message) !== null && _b !== void 0 ? _b : String(error)}`);
             }
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=http.algorithms.js.map

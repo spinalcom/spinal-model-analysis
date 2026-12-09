@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.NUMBER_ALGORITHMS = void 0;
 const core_1 = require("./core");
@@ -22,12 +13,12 @@ exports.NUMBER_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const arr = Array.isArray(input) ? input : [input];
             if (arr.length === 0)
                 throw new Error('COPY_FIRST_NUMBER: no numeric input provided');
             return (0, core_1.toNumber)(arr[0], 'COPY_FIRST_NUMBER input');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SUM_NUMBERS',
@@ -37,12 +28,12 @@ exports.NUMBER_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const arr = Array.isArray(input) ? input : [input];
             if (arr.length === 0)
                 throw new Error('SUM_NUMBERS: no numeric input provided');
             return arr.reduce((acc, current) => acc + (0, core_1.toNumber)(current, 'SUM_NUMBERS input'), 0);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'COMPACT_NUMBERS',
@@ -55,7 +46,7 @@ exports.NUMBER_ALGORITHMS = [
         ],
         outputType: 'any',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const arr = Array.isArray(input) ? input : [input];
             const cleaned = [];
             for (const value of arr) {
@@ -69,7 +60,7 @@ exports.NUMBER_ALGORITHMS = [
                 }
             }
             return cleaned;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SUBTRACT',
@@ -80,13 +71,13 @@ exports.NUMBER_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('SUBTRACT requires at least two numbers');
             }
             const nums = input.map((v) => (0, core_1.toNumber)(v, 'SUBTRACT input'));
             return nums.reduce((acc, current) => acc - current);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'RANDOM_NUMBER',
@@ -99,7 +90,7 @@ exports.NUMBER_ALGORITHMS = [
             { name: 'max', type: 'number', description: 'Upper bound (float: exclusive; integer: inclusive)', required: true },
             { name: 'integer', type: 'boolean', description: 'When true, return an integer in [min, max] inclusive instead of a float. Defaults to false.', default: false, required: false },
         ],
-        run: (_input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (_input, params) => {
             // Numeric strings are accepted, like every other numeric block: parameters saved by the
             // builder can come back as text.
             const min = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.min, 'RANDOM_NUMBER min');
@@ -114,7 +105,7 @@ exports.NUMBER_ALGORITHMS = [
                 return Math.floor(Math.random() * (hi - lo + 1)) + lo;
             }
             return min + Math.random() * (max - min);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'CONSTANT_NUMBER',
@@ -125,9 +116,9 @@ exports.NUMBER_ALGORITHMS = [
         parameters: [
             { name: 'value', type: 'number', description: 'The constant number to produce.', required: true },
         ],
-        run: (_input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (_input, params) => {
             return (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.value, 'CONSTANT_NUMBER value');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'ADD_PARAM',
@@ -139,9 +130,9 @@ exports.NUMBER_ALGORITHMS = [
         parameters: [
             { name: 'value', type: 'number', description: 'The number to add to the input.', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             return (0, core_1.toNumber)(input, 'ADD_PARAM input') + (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.value, 'ADD_PARAM value');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SUBTRACT_PARAM',
@@ -153,9 +144,9 @@ exports.NUMBER_ALGORITHMS = [
         parameters: [
             { name: 'value', type: 'number', description: 'The number to subtract from the input.', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             return (0, core_1.toNumber)(input, 'SUBTRACT_PARAM input') - (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.value, 'SUBTRACT_PARAM value');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'MULTIPLY_PARAM',
@@ -167,9 +158,9 @@ exports.NUMBER_ALGORITHMS = [
         parameters: [
             { name: 'value', type: 'number', description: 'The number to multiply the input by.', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             return (0, core_1.toNumber)(input, 'MULTIPLY_PARAM input') * (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.value, 'MULTIPLY_PARAM value');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'DIVIDE_PARAM',
@@ -181,12 +172,12 @@ exports.NUMBER_ALGORITHMS = [
         parameters: [
             { name: 'value', type: 'number', description: 'The number to divide the input by (must not be 0).', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const divisor = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.value, 'DIVIDE_PARAM value');
             if (divisor === 0)
                 throw new Error('DIVIDE_PARAM: cannot divide by zero');
             return (0, core_1.toNumber)(input, 'DIVIDE_PARAM input') / divisor;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'POLYNOMIAL',
@@ -200,7 +191,7 @@ exports.NUMBER_ALGORITHMS = [
         parameters: [
             { name: 'coefficients', type: 'string', description: 'JSON array of coefficients in ascending power order: [c0, c1, c2, ...] for c0 + c1·x + c2·x² + …', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const x = (0, core_1.toNumber)(input, 'POLYNOMIAL x');
             const raw = params === null || params === void 0 ? void 0 : params.coefficients;
             if (typeof raw !== 'string' || raw.trim() === '') {
@@ -210,7 +201,7 @@ exports.NUMBER_ALGORITHMS = [
             try {
                 parsed = JSON.parse(raw);
             }
-            catch (_a) {
+            catch {
                 throw new Error(`POLYNOMIAL: "coefficients" is not valid JSON: ${raw}`);
             }
             if (!Array.isArray(parsed) || parsed.length === 0) {
@@ -223,7 +214,7 @@ exports.NUMBER_ALGORITHMS = [
                 result = result * x + coeffs[i];
             }
             return result;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'AVERAGE_NUMBERS',
@@ -233,13 +224,13 @@ exports.NUMBER_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const arr = Array.isArray(input) ? input : [input];
             if (arr.length === 0)
                 throw new Error('AVERAGE_NUMBERS: no numeric input provided');
             const sum = arr.reduce((acc, current) => acc + (0, core_1.toNumber)(current, 'AVERAGE_NUMBERS input'), 0);
             return sum / arr.length;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'MIN_NUMBERS',
@@ -249,12 +240,12 @@ exports.NUMBER_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const arr = Array.isArray(input) ? input : [input];
             if (arr.length === 0)
                 throw new Error('MIN_NUMBERS: no numeric input provided');
             return Math.min(...arr.map((v) => (0, core_1.toNumber)(v, 'MIN_NUMBERS input')));
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'MAX_NUMBERS',
@@ -264,12 +255,12 @@ exports.NUMBER_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const arr = Array.isArray(input) ? input : [input];
             if (arr.length === 0)
                 throw new Error('MAX_NUMBERS: no numeric input provided');
             return Math.max(...arr.map((v) => (0, core_1.toNumber)(v, 'MAX_NUMBERS input')));
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'ROUND',
@@ -281,13 +272,13 @@ exports.NUMBER_ALGORITHMS = [
         parameters: [
             { name: 'decimals', type: 'number', description: 'Number of decimal places to round to (default 0).', default: 0, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const n = (0, core_1.toNumber)(input, 'ROUND input');
             const decimals = (params === null || params === void 0 ? void 0 : params.decimals) !== undefined ? (0, core_1.toNumber)(params.decimals, 'ROUND decimals') : 0;
             const d = Math.max(0, Math.floor(decimals));
             const factor = Math.pow(10, d);
             return Math.round(n * factor) / factor;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'ABS',
@@ -297,9 +288,9 @@ exports.NUMBER_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             return Math.abs((0, core_1.toNumber)(input, 'ABS input'));
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'CLAMP',
@@ -312,14 +303,14 @@ exports.NUMBER_ALGORITHMS = [
             { name: 'min', type: 'number', description: 'Lower bound (inclusive).', required: true },
             { name: 'max', type: 'number', description: 'Upper bound (inclusive).', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const n = (0, core_1.toNumber)(input, 'CLAMP input');
             const min = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.min, 'CLAMP min');
             const max = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.max, 'CLAMP max');
             if (min > max)
                 throw new Error(`CLAMP: min (${min}) must not exceed max (${max})`);
             return Math.min(Math.max(n, min), max);
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=number.algorithms.js.map

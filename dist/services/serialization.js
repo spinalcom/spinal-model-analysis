@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.serializeExecutionResult = exports.compactValue = exports.serializeExecutionValue = void 0;
+exports.serializeExecutionValue = serializeExecutionValue;
+exports.compactValue = compactValue;
+exports.serializeExecutionResult = serializeExecutionResult;
 /**
  * Serialization for analysis execution results.
  *
@@ -47,7 +49,7 @@ function serializeExcelHandle(handle) {
             variables = handle.filler.getVariables();
         }
     }
-    catch (_b) {
+    catch {
         /* ignore — descriptor stays best-effort */
     }
     return {
@@ -89,7 +91,7 @@ function serializeExecutionValue(value, seen) {
             if (got === null || gt === 'string' || gt === 'number' || gt === 'boolean')
                 return got;
         }
-        catch (_c) {
+        catch {
             /* fall through to the descriptor */
         }
         return { _model: (_b = (_a = value.constructor) === null || _a === void 0 ? void 0 : _a.name) !== null && _b !== void 0 ? _b : 'Model' };
@@ -101,7 +103,6 @@ function serializeExecutionValue(value, seen) {
     }
     return out;
 }
-exports.serializeExecutionValue = serializeExecutionValue;
 /**
  * A value made JSON-safe and small: texts and arrays shortened, deep objects cut. An array
  * shortened is given as `{ _truncatedArray: { length, items } }`, so a reader can still say how
@@ -136,7 +137,6 @@ function compactValue(value, limits, depth = 0, flags = { values: false }) {
     }
     return out;
 }
-exports.compactValue = compactValue;
 function serializeRecord(record) {
     if (!record)
         return record;
@@ -148,7 +148,15 @@ function serializeRecord(record) {
 }
 /** A FOREACH / FILTER / IF trace, its elements and its blocks' outputs made JSON-safe, nested ones too. */
 function serializeTrace(trace) {
-    return Object.assign(Object.assign({}, trace), { runs: trace.runs.map((run) => (Object.assign(Object.assign(Object.assign(Object.assign({}, run), (run.item !== undefined ? { item: serializeExecutionValue(run.item) } : {})), { outputs: serializeRecord(run.outputs) }), (run.subWorkflows ? { subWorkflows: run.subWorkflows.map(serializeTrace) } : {})))) });
+    return {
+        ...trace,
+        runs: trace.runs.map((run) => ({
+            ...run,
+            ...(run.item !== undefined ? { item: serializeExecutionValue(run.item) } : {}),
+            outputs: serializeRecord(run.outputs),
+            ...(run.subWorkflows ? { subWorkflows: run.subWorkflows.map(serializeTrace) } : {}),
+        })),
+    };
 }
 /**
  * Serializes a full AnalysisExecutionResult into a JSON-safe object, ready for res.json().
@@ -156,7 +164,14 @@ function serializeTrace(trace) {
  * serializeExecutionValue — and, traced, the elements and outputs of its sub-workflows.
  */
 function serializeExecutionResult(result) {
-    return Object.assign(Object.assign({}, result), { results: result.results.map((r) => (Object.assign(Object.assign(Object.assign({}, r), { inputRegisters: serializeRecord(r.inputRegisters), executionOutputs: serializeRecord(r.executionOutputs) }), (r.subWorkflows ? { subWorkflows: r.subWorkflows.map(serializeTrace) } : {})))) });
+    return {
+        ...result,
+        results: result.results.map((r) => ({
+            ...r,
+            inputRegisters: serializeRecord(r.inputRegisters),
+            executionOutputs: serializeRecord(r.executionOutputs),
+            ...(r.subWorkflows ? { subWorkflows: r.subWorkflows.map(serializeTrace) } : {}),
+        })),
+    };
 }
-exports.serializeExecutionResult = serializeExecutionResult;
 //# sourceMappingURL=serialization.js.map

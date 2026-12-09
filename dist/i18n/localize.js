@@ -1,6 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.localizeAlgorithm = exports.getLocaleTranslations = exports.getCategoryTranslations = exports.SUPPORTED_LOCALES = void 0;
+exports.SUPPORTED_LOCALES = void 0;
+exports.getCategoryTranslations = getCategoryTranslations;
+exports.getLocaleTranslations = getLocaleTranslations;
+exports.localizeAlgorithm = localizeAlgorithm;
 const core_1 = require("../algorithms/definitions/core");
 const en_1 = require("./en");
 const fr_1 = require("./fr");
@@ -15,7 +18,6 @@ function getCategoryTranslations(locale) {
         return {};
     return (_a = CATEGORY_TRANSLATIONS[locale.toLowerCase()]) !== null && _a !== void 0 ? _a : {};
 }
-exports.getCategoryTranslations = getCategoryTranslations;
 const TRANSLATIONS = {
     en: en_1.EN,
     fr: fr_1.FR,
@@ -27,7 +29,6 @@ function getLocaleTranslations(locale) {
         return {};
     return (_a = TRANSLATIONS[locale.toLowerCase()]) !== null && _a !== void 0 ? _a : {};
 }
-exports.getLocaleTranslations = getLocaleTranslations;
 /**
  * Produces the client-facing, localized view of an algorithm definition for the
  * given locale (English by default). Every translatable field falls back to the
@@ -39,9 +40,18 @@ exports.getLocaleTranslations = getLocaleTranslations;
 function localizeAlgorithm(def, locale = 'en') {
     var _a, _b, _c;
     const t = getLocaleTranslations(locale)[def.name];
-    return Object.assign(Object.assign({ name: def.name, label: (_a = t === null || t === void 0 ? void 0 : t.label) !== null && _a !== void 0 ? _a : def.name, description: (_b = t === null || t === void 0 ? void 0 : t.description) !== null && _b !== void 0 ? _b : def.description, inputs: def.inputs.map((i) => { var _a, _b; return (Object.assign(Object.assign({}, i), { description: (_b = (_a = t === null || t === void 0 ? void 0 : t.inputs) === null || _a === void 0 ? void 0 : _a[i.name]) !== null && _b !== void 0 ? _b : i.description })); }), outputType: def.outputType, parameters: def.parameters.map((p) => { var _a, _b; return (Object.assign(Object.assign({}, p), { description: (_b = (_a = t === null || t === void 0 ? void 0 : t.parameters) === null || _a === void 0 ? void 0 : _a[p.name]) !== null && _b !== void 0 ? _b : p.description })); }), keywords: (_c = def.keywords) !== null && _c !== void 0 ? _c : [] }, (def.replay ? { replay: typeof def.replay === 'function' ? 'depends' : def.replay } : {})), dryRunField(def));
+    return {
+        name: def.name,
+        label: (_a = t === null || t === void 0 ? void 0 : t.label) !== null && _a !== void 0 ? _a : def.name,
+        description: (_b = t === null || t === void 0 ? void 0 : t.description) !== null && _b !== void 0 ? _b : def.description,
+        inputs: def.inputs.map((i) => { var _a, _b; return ({ ...i, description: (_b = (_a = t === null || t === void 0 ? void 0 : t.inputs) === null || _a === void 0 ? void 0 : _a[i.name]) !== null && _b !== void 0 ? _b : i.description }); }),
+        outputType: def.outputType,
+        parameters: def.parameters.map((p) => { var _a, _b; return ({ ...p, description: (_b = (_a = t === null || t === void 0 ? void 0 : t.parameters) === null || _a === void 0 ? void 0 : _a[p.name]) !== null && _b !== void 0 ? _b : p.description }); }),
+        keywords: (_c = def.keywords) !== null && _c !== void 0 ? _c : [],
+        ...(def.replay ? { replay: typeof def.replay === 'function' ? 'depends' : def.replay } : {}),
+        ...dryRunField(def),
+    };
 }
-exports.localizeAlgorithm = localizeAlgorithm;
 /** The catalog's dryRun field: what the block does in a run that writes nothing, when it is not just running. */
 function dryRunField(def) {
     if (def.dryRun === undefined && typeof def.replay === 'function')

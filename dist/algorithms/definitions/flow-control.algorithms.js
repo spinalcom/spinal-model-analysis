@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.FLOW_CONTROL_ALGORITHMS = void 0;
 const core_1 = require("./core");
@@ -23,7 +14,7 @@ function describeForLog(value) {
         try {
             return JSON.stringify(value);
         }
-        catch (_a) {
+        catch {
             return String(value);
         }
     }
@@ -43,15 +34,15 @@ exports.FLOW_CONTROL_ALGORITHMS = [
         parameters: [
             { name: 'durationMs', type: 'number', description: 'How long to wait before returning, in milliseconds (capped at 300000).', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const raw = Number(params === null || params === void 0 ? void 0 : params.durationMs);
             if (isNaN(raw) || raw < 0) {
                 throw new Error('DELAY requires a non-negative "durationMs" parameter');
             }
             const ms = Math.min(raw, MAX_DELAY_MS);
-            yield new Promise((resolve) => setTimeout(resolve, ms));
+            await new Promise((resolve) => setTimeout(resolve, ms));
             return input;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'IF',
@@ -67,9 +58,9 @@ exports.FLOW_CONTROL_ALGORITHMS = [
         ],
         outputType: 'any',
         parameters: [],
-        run: () => __awaiter(void 0, void 0, void 0, function* () {
+        run: async () => {
             throw new Error('IF is handled by the DAG executor, not called directly');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LOG',
@@ -84,11 +75,11 @@ exports.FLOW_CONTROL_ALGORITHMS = [
         parameters: [
             { name: 'prefix', type: 'string', description: 'Optional label prepended to the log line (default "[LOG]").', default: '[LOG]', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const prefix = typeof (params === null || params === void 0 ? void 0 : params.prefix) === 'string' && params.prefix.length > 0 ? params.prefix : '[LOG]';
             console.log(`${prefix} ${describeForLog(input)}`);
             return input;
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=flow-control.algorithms.js.map

@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
@@ -142,36 +133,34 @@ class AnalysisFactoryService {
      * @param config - The JSON analysis descriptor
      * @returns The created analysis SpinalNode
      */
-    createFromJSON(config, graph) {
+    async createFromJSON(config, graph) {
         var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            // Validate before touching the database
-            const errors = this.validateConfig(config);
-            if (errors.length > 0) {
-                throw new Error(`[AnalysisFactory] Invalid config for "${(_a = config.analysisName) !== null && _a !== void 0 ? _a : '(unnamed)'}": \n` +
-                    errors.map((e) => `  - ${e}`).join('\n'));
-            }
-            (0, utils_1.logMessage)(`[AnalysisFactory] Creating analysis: ${config.analysisName}`);
-            // ── 1. Create or get context ──
-            const contextExisted = (yield this.nodeManager.getContext(config.contextName, graph)) !== undefined;
-            const contextNode = yield this.nodeManager.createContext(config.contextName, graph);
-            (0, utils_1.logMessage)(`[AnalysisFactory] Context: ${config.contextName}`);
-            // ── 2. Create analysis node (creates all mandatory sub-nodes) ──
-            const analysisNode = yield this.nodeManager.addAnalysisNode(config.analysisName, (_b = config.description) !== null && _b !== void 0 ? _b : '', contextNode, config.concurrency, config.status, config.errorPolicy, config.reports);
-            (0, utils_1.logMessage)(`[AnalysisFactory] Analysis node created: ${config.analysisName}`);
-            // ── 3. Link anchor, build workflows, store triggers ──
-            // validateConfig can't catch everything the build rejects (e.g. an anchor node that
-            // isn't loaded), so undo the partial analysis instead of leaving it in the graph.
-            try {
-                yield this.populateAnalysis(analysisNode, contextNode, config);
-            }
-            catch (error) {
-                yield this.rollbackCreate(analysisNode, contextExisted ? undefined : contextNode);
-                throw error;
-            }
-            (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${config.analysisName}" fully created`);
-            return analysisNode;
-        });
+        // Validate before touching the database
+        const errors = this.validateConfig(config);
+        if (errors.length > 0) {
+            throw new Error(`[AnalysisFactory] Invalid config for "${(_a = config.analysisName) !== null && _a !== void 0 ? _a : '(unnamed)'}": \n` +
+                errors.map((e) => `  - ${e}`).join('\n'));
+        }
+        (0, utils_1.logMessage)(`[AnalysisFactory] Creating analysis: ${config.analysisName}`);
+        // ── 1. Create or get context ──
+        const contextExisted = (await this.nodeManager.getContext(config.contextName, graph)) !== undefined;
+        const contextNode = await this.nodeManager.createContext(config.contextName, graph);
+        (0, utils_1.logMessage)(`[AnalysisFactory] Context: ${config.contextName}`);
+        // ── 2. Create analysis node (creates all mandatory sub-nodes) ──
+        const analysisNode = await this.nodeManager.addAnalysisNode(config.analysisName, (_b = config.description) !== null && _b !== void 0 ? _b : '', contextNode, config.concurrency, config.status, config.errorPolicy, config.reports);
+        (0, utils_1.logMessage)(`[AnalysisFactory] Analysis node created: ${config.analysisName}`);
+        // ── 3. Link anchor, build workflows, store triggers ──
+        // validateConfig can't catch everything the build rejects (e.g. an anchor node that
+        // isn't loaded), so undo the partial analysis instead of leaving it in the graph.
+        try {
+            await this.populateAnalysis(analysisNode, contextNode, config);
+        }
+        catch (error) {
+            await this.rollbackCreate(analysisNode, contextExisted ? undefined : contextNode);
+            throw error;
+        }
+        (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${config.analysisName}" fully created`);
+        return analysisNode;
     }
     /**
      * Updates an existing analysis in place from a full JSON config (a PUT-style
@@ -192,47 +181,45 @@ class AnalysisFactoryService {
      * @param config - The new full configuration
      * @returns The same analysis node, updated
      */
-    updateFromJSON(analysisNode, config) {
+    async updateFromJSON(analysisNode, config) {
         var _a;
-        return __awaiter(this, void 0, void 0, function* () {
-            const errors = this.validateConfig(config);
-            if (errors.length > 0) {
-                throw new Error(`[AnalysisFactory] Invalid config for "${(_a = config.analysisName) !== null && _a !== void 0 ? _a : '(unnamed)'}": \n` +
-                    errors.map((e) => `  - ${e}`).join('\n'));
-            }
-            const contextNode = yield this.nodeManager.getContextOfAnalytic(analysisNode);
-            (0, utils_1.logMessage)(`[AnalysisFactory] Updating analysis: ${analysisNode.getName().get()}`);
-            // The rebuild wipes the sub-structure before recreating it, so a failing build would
-            // leave a working analysis half-deleted. Snapshot it first so it can be put back.
-            let previous;
-            try {
-                previous = yield this.snapshotAnalysis(analysisNode);
-            }
-            catch (snapshotError) {
-                // A broken stored definition must still be fixable by a PUT — go ahead, just
-                // without the ability to restore it.
-                console.error(`[AnalysisFactory] Could not snapshot "${analysisNode.getName().get()}" before updating; ` +
-                    'a failed update will not be rolled back.', snapshotError);
-            }
-            try {
-                // ── 1. Update scalar properties on the analysis node itself ──
-                yield this.applyScalarConfig(analysisNode, config);
-                // ── 2. Wipe the whole sub-structure (keeping the analysis node) ──
-                yield this.nodeManager.resetAnalysisSubNodes(analysisNode);
-                // ── 3. Recreate mandatory sub-nodes, then anchor / workflows / triggers ──
-                yield this.nodeManager.addMandatorySubNodes(analysisNode, contextNode);
-                yield this.populateAnalysis(analysisNode, contextNode, config);
-            }
-            catch (error) {
-                if (previous)
-                    yield this.restoreSnapshot(analysisNode, contextNode, previous);
-                throw error;
-            }
-            // ── 4. Bump the revision so the organ re-assesses this analysis ──
-            this.nodeManager.setLastUpdate(analysisNode);
-            (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${config.analysisName}" fully updated`);
-            return analysisNode;
-        });
+        const errors = this.validateConfig(config);
+        if (errors.length > 0) {
+            throw new Error(`[AnalysisFactory] Invalid config for "${(_a = config.analysisName) !== null && _a !== void 0 ? _a : '(unnamed)'}": \n` +
+                errors.map((e) => `  - ${e}`).join('\n'));
+        }
+        const contextNode = await this.nodeManager.getContextOfAnalytic(analysisNode);
+        (0, utils_1.logMessage)(`[AnalysisFactory] Updating analysis: ${analysisNode.getName().get()}`);
+        // The rebuild wipes the sub-structure before recreating it, so a failing build would
+        // leave a working analysis half-deleted. Snapshot it first so it can be put back.
+        let previous;
+        try {
+            previous = await this.snapshotAnalysis(analysisNode);
+        }
+        catch (snapshotError) {
+            // A broken stored definition must still be fixable by a PUT — go ahead, just
+            // without the ability to restore it.
+            console.error(`[AnalysisFactory] Could not snapshot "${analysisNode.getName().get()}" before updating; ` +
+                'a failed update will not be rolled back.', snapshotError);
+        }
+        try {
+            // ── 1. Update scalar properties on the analysis node itself ──
+            await this.applyScalarConfig(analysisNode, config);
+            // ── 2. Wipe the whole sub-structure (keeping the analysis node) ──
+            await this.nodeManager.resetAnalysisSubNodes(analysisNode);
+            // ── 3. Recreate mandatory sub-nodes, then anchor / workflows / triggers ──
+            await this.nodeManager.addMandatorySubNodes(analysisNode, contextNode);
+            await this.populateAnalysis(analysisNode, contextNode, config);
+        }
+        catch (error) {
+            if (previous)
+                await this.restoreSnapshot(analysisNode, contextNode, previous);
+            throw error;
+        }
+        // ── 4. Bump the revision so the organ re-assesses this analysis ──
+        this.nodeManager.setLastUpdate(analysisNode);
+        (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${config.analysisName}" fully updated`);
+        return analysisNode;
     }
     /**
      * Partially updates an analysis's scalar metadata — name, description, concurrency
@@ -247,78 +234,74 @@ class AnalysisFactoryService {
      * @param patch - The subset of metadata fields to change
      * @returns The same analysis node, updated
      */
-    patchAnalysis(analysisNode, patch) {
-        return __awaiter(this, void 0, void 0, function* () {
-            // ── Validate only the provided fields ──
-            const errors = [];
-            if (patch.analysisName !== undefined && (typeof patch.analysisName !== 'string' || patch.analysisName.trim() === '')) {
-                errors.push('analysisName: must be a non-empty string');
-            }
-            if (patch.description !== undefined && typeof patch.description !== 'string') {
-                errors.push('description: must be a string');
-            }
-            if (patch.concurrency !== undefined) {
-                errors.push(...this.validateConcurrency(patch.concurrency));
-            }
-            if (patch.status !== undefined && patch.status !== 'Active' && patch.status !== 'Inactive') {
-                errors.push('status: must be either "Active" or "Inactive"');
-            }
-            if (patch.errorPolicy !== undefined && patch.errorPolicy !== 'stop' && patch.errorPolicy !== 'continue') {
-                errors.push('errorPolicy: must be either "stop" or "continue"');
-            }
-            if (patch.reports !== undefined) {
-                errors.push(...this.validateReportSettings(patch.reports));
-            }
-            if (errors.length > 0) {
-                throw new Error(`[AnalysisFactory] Invalid patch for "${analysisNode.getName().get()}": \n` +
-                    errors.map((e) => `  - ${e}`).join('\n'));
-            }
-            // ── Apply only the provided fields ──
-            if (patch.analysisName !== undefined) {
-                analysisNode.info.name.set(patch.analysisName);
-            }
-            if (patch.description !== undefined) {
-                if (analysisNode.info.description) {
-                    analysisNode.info.description.set(patch.description);
-                }
-                else {
-                    analysisNode.info.add_attr('description', patch.description);
-                }
-            }
-            if (patch.concurrency !== undefined) {
-                yield this.nodeManager.setConcurrencyConfig(analysisNode, patch.concurrency);
-            }
-            if (patch.status !== undefined) {
-                yield this.nodeManager.setStatus(analysisNode, patch.status);
-            }
-            if (patch.errorPolicy !== undefined) {
-                yield this.nodeManager.setErrorPolicy(analysisNode, patch.errorPolicy);
-            }
-            if (patch.reports !== undefined) {
-                // The fields not given keep their value.
-                const current = yield this.nodeManager.getReportSettings(analysisNode);
-                yield this.nodeManager.setReportSettings(analysisNode, Object.assign(Object.assign({}, current), patch.reports));
-            }
-            (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${analysisNode.getName().get()}" patched`);
-            return analysisNode;
-        });
-    }
-    /** Sets name / description / concurrency / status / errorPolicy / reports on the analysis node. */
-    applyScalarConfig(analysisNode, config) {
-        var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            analysisNode.info.name.set(config.analysisName);
+    async patchAnalysis(analysisNode, patch) {
+        // ── Validate only the provided fields ──
+        const errors = [];
+        if (patch.analysisName !== undefined && (typeof patch.analysisName !== 'string' || patch.analysisName.trim() === '')) {
+            errors.push('analysisName: must be a non-empty string');
+        }
+        if (patch.description !== undefined && typeof patch.description !== 'string') {
+            errors.push('description: must be a string');
+        }
+        if (patch.concurrency !== undefined) {
+            errors.push(...this.validateConcurrency(patch.concurrency));
+        }
+        if (patch.status !== undefined && patch.status !== 'Active' && patch.status !== 'Inactive') {
+            errors.push('status: must be either "Active" or "Inactive"');
+        }
+        if (patch.errorPolicy !== undefined && patch.errorPolicy !== 'stop' && patch.errorPolicy !== 'continue') {
+            errors.push('errorPolicy: must be either "stop" or "continue"');
+        }
+        if (patch.reports !== undefined) {
+            errors.push(...this.validateReportSettings(patch.reports));
+        }
+        if (errors.length > 0) {
+            throw new Error(`[AnalysisFactory] Invalid patch for "${analysisNode.getName().get()}": \n` +
+                errors.map((e) => `  - ${e}`).join('\n'));
+        }
+        // ── Apply only the provided fields ──
+        if (patch.analysisName !== undefined) {
+            analysisNode.info.name.set(patch.analysisName);
+        }
+        if (patch.description !== undefined) {
             if (analysisNode.info.description) {
-                analysisNode.info.description.set((_a = config.description) !== null && _a !== void 0 ? _a : '');
+                analysisNode.info.description.set(patch.description);
             }
             else {
-                analysisNode.info.add_attr('description', (_b = config.description) !== null && _b !== void 0 ? _b : '');
+                analysisNode.info.add_attr('description', patch.description);
             }
-            yield this.nodeManager.setConcurrencyConfig(analysisNode, config.concurrency);
-            yield this.nodeManager.setStatus(analysisNode, config.status);
-            yield this.nodeManager.setErrorPolicy(analysisNode, config.errorPolicy);
-            yield this.nodeManager.setReportSettings(analysisNode, config.reports);
-        });
+        }
+        if (patch.concurrency !== undefined) {
+            await this.nodeManager.setConcurrencyConfig(analysisNode, patch.concurrency);
+        }
+        if (patch.status !== undefined) {
+            await this.nodeManager.setStatus(analysisNode, patch.status);
+        }
+        if (patch.errorPolicy !== undefined) {
+            await this.nodeManager.setErrorPolicy(analysisNode, patch.errorPolicy);
+        }
+        if (patch.reports !== undefined) {
+            // The fields not given keep their value.
+            const current = await this.nodeManager.getReportSettings(analysisNode);
+            await this.nodeManager.setReportSettings(analysisNode, { ...current, ...patch.reports });
+        }
+        (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${analysisNode.getName().get()}" patched`);
+        return analysisNode;
+    }
+    /** Sets name / description / concurrency / status / errorPolicy / reports on the analysis node. */
+    async applyScalarConfig(analysisNode, config) {
+        var _a, _b;
+        analysisNode.info.name.set(config.analysisName);
+        if (analysisNode.info.description) {
+            analysisNode.info.description.set((_a = config.description) !== null && _a !== void 0 ? _a : '');
+        }
+        else {
+            analysisNode.info.add_attr('description', (_b = config.description) !== null && _b !== void 0 ? _b : '');
+        }
+        await this.nodeManager.setConcurrencyConfig(analysisNode, config.concurrency);
+        await this.nodeManager.setStatus(analysisNode, config.status);
+        await this.nodeManager.setErrorPolicy(analysisNode, config.errorPolicy);
+        await this.nodeManager.setReportSettings(analysisNode, config.reports);
     }
     /** Errors of a `reports` setting (IAnalysisConfigJSON.reports); [] when valid. */
     validateReportSettings(reports) {
@@ -349,100 +332,92 @@ class AnalysisFactoryService {
      * context when this create made it and it is left empty. Cleanup failures are logged,
      * not thrown — the build error is the one the caller needs to see.
      */
-    rollbackCreate(analysisNode, createdContext) {
-        return __awaiter(this, void 0, void 0, function* () {
-            try {
-                yield this.nodeManager.deleteAnalysisNode(analysisNode);
-            }
-            catch (cleanupError) {
-                console.error('[AnalysisFactory] Rollback: could not remove the partially created analysis', cleanupError);
-                return;
-            }
-            if (!createdContext)
-                return;
-            try {
-                const remaining = yield this.nodeManager.getAnalysisNodesByContextNode(createdContext);
-                if (remaining.length === 0)
-                    yield createdContext.removeFromGraph();
-            }
-            catch (cleanupError) {
-                console.error('[AnalysisFactory] Rollback: could not remove the empty context', cleanupError);
-            }
-        });
+    async rollbackCreate(analysisNode, createdContext) {
+        try {
+            await this.nodeManager.deleteAnalysisNode(analysisNode);
+        }
+        catch (cleanupError) {
+            console.error('[AnalysisFactory] Rollback: could not remove the partially created analysis', cleanupError);
+            return;
+        }
+        if (!createdContext)
+            return;
+        try {
+            const remaining = await this.nodeManager.getAnalysisNodesByContextNode(createdContext);
+            if (remaining.length === 0)
+                await createdContext.removeFromGraph();
+        }
+        catch (cleanupError) {
+            console.error('[AnalysisFactory] Rollback: could not remove the empty context', cleanupError);
+        }
     }
     /**
      * Captures an analysis as a config populateAnalysis can rebuild. getAnalyticDetails
      * exposes the anchor by server_id, but linkAnchorTarget resolves node ids through
      * SpinalGraphService — so the anchor is re-read here as a registered node id.
      */
-    snapshotAnalysis(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const snapshot = yield this.nodeManager.getAnalyticDetails(analysisNode);
-            const anchorNode = yield this.nodeManager.getAnalysisAnchorNodeNode(analysisNode);
-            const targets = yield anchorNode.getChildren(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION);
-            if (targets.length > 0) {
-                spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(targets[0]);
-                snapshot.anchorNodeId = targets[0].getId().get();
-            }
-            else {
-                delete snapshot.anchorNodeId;
-            }
-            return snapshot;
-        });
+    async snapshotAnalysis(analysisNode) {
+        const snapshot = await this.nodeManager.getAnalyticDetails(analysisNode);
+        const anchorNode = await this.nodeManager.getAnalysisAnchorNodeNode(analysisNode);
+        const targets = await anchorNode.getChildren(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION);
+        if (targets.length > 0) {
+            spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(targets[0]);
+            snapshot.anchorNodeId = targets[0].getId().get();
+        }
+        else {
+            delete snapshot.anchorNodeId;
+        }
+        return snapshot;
     }
     /**
      * Rebuilds an analysis from a snapshot after a failed update. Best-effort: a failure here
      * is logged loudly (the analysis may be incomplete) but never masks the update error.
      */
-    restoreSnapshot(analysisNode, contextNode, snapshot) {
-        return __awaiter(this, void 0, void 0, function* () {
-            try {
-                yield this.applyScalarConfig(analysisNode, snapshot);
-                yield this.nodeManager.resetAnalysisSubNodes(analysisNode);
-                yield this.nodeManager.addMandatorySubNodes(analysisNode, contextNode);
-                yield this.populateAnalysis(analysisNode, contextNode, snapshot);
-                (0, utils_1.logMessage)(`[AnalysisFactory] Update failed — restored the previous definition of "${snapshot.analysisName}"`);
-            }
-            catch (restoreError) {
-                console.error(`[AnalysisFactory] Update failed AND restoring the previous definition of "${snapshot.analysisName}" ` +
-                    'failed — the analysis may be incomplete.', restoreError);
-            }
-        });
+    async restoreSnapshot(analysisNode, contextNode, snapshot) {
+        try {
+            await this.applyScalarConfig(analysisNode, snapshot);
+            await this.nodeManager.resetAnalysisSubNodes(analysisNode);
+            await this.nodeManager.addMandatorySubNodes(analysisNode, contextNode);
+            await this.populateAnalysis(analysisNode, contextNode, snapshot);
+            (0, utils_1.logMessage)(`[AnalysisFactory] Update failed — restored the previous definition of "${snapshot.analysisName}"`);
+        }
+        catch (restoreError) {
+            console.error(`[AnalysisFactory] Update failed AND restoring the previous definition of "${snapshot.analysisName}" ` +
+                'failed — the analysis may be incomplete.', restoreError);
+        }
     }
     /**
      * Links the anchor target, builds the three workflow DAGs, and stores the
      * trigger configs from a config object onto an analysis node whose mandatory
      * sub-nodes already exist. Shared by createFromJSON and updateFromJSON.
      */
-    populateAnalysis(analysisNode, contextNode, config) {
-        return __awaiter(this, void 0, void 0, function* () {
-            // ── Link anchor to target node ──
-            if (config.anchorNodeId) {
-                yield this.linkAnchorTarget(analysisNode, config.anchorNodeId, contextNode);
-                (0, utils_1.logMessage)(`[AnalysisFactory] Anchor linked to node: ${config.anchorNodeId}`);
-            }
-            // ── Build workflow DAGs ──
-            if (config.worknodeResolver && config.worknodeResolver.blocks.length > 0) {
-                const resolverNode = yield this.nodeManager.getAnalysisWorknodeResolverNode(analysisNode);
-                yield this.buildWorkflow(resolverNode, contextNode, config.worknodeResolver);
-                (0, utils_1.logMessage)(`[AnalysisFactory] Worknode resolver workflow created (${config.worknodeResolver.blocks.length} blocks)`);
-            }
-            if (config.inputWorkflow && config.inputWorkflow.blocks.length > 0) {
-                const inputNode = yield this.nodeManager.getAnalysisInputNode(analysisNode);
-                yield this.buildWorkflow(inputNode, contextNode, config.inputWorkflow);
-                (0, utils_1.logMessage)(`[AnalysisFactory] Input workflow created (${config.inputWorkflow.blocks.length} blocks)`);
-            }
-            if (config.executionWorkflow && config.executionWorkflow.blocks.length > 0) {
-                const executionNode = yield this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode);
-                yield this.buildWorkflow(executionNode, contextNode, config.executionWorkflow);
-                (0, utils_1.logMessage)(`[AnalysisFactory] Execution workflow created (${config.executionWorkflow.blocks.length} blocks)`);
-            }
-            // ── Store trigger configurations ──
-            if (config.triggers && config.triggers.length > 0) {
-                yield this.storeTriggerConfig(analysisNode, config.triggers);
-                (0, utils_1.logMessage)(`[AnalysisFactory] Trigger config stored (${config.triggers.length} trigger(s))`);
-            }
-        });
+    async populateAnalysis(analysisNode, contextNode, config) {
+        // ── Link anchor to target node ──
+        if (config.anchorNodeId) {
+            await this.linkAnchorTarget(analysisNode, config.anchorNodeId, contextNode);
+            (0, utils_1.logMessage)(`[AnalysisFactory] Anchor linked to node: ${config.anchorNodeId}`);
+        }
+        // ── Build workflow DAGs ──
+        if (config.worknodeResolver && config.worknodeResolver.blocks.length > 0) {
+            const resolverNode = await this.nodeManager.getAnalysisWorknodeResolverNode(analysisNode);
+            await this.buildWorkflow(resolverNode, contextNode, config.worknodeResolver);
+            (0, utils_1.logMessage)(`[AnalysisFactory] Worknode resolver workflow created (${config.worknodeResolver.blocks.length} blocks)`);
+        }
+        if (config.inputWorkflow && config.inputWorkflow.blocks.length > 0) {
+            const inputNode = await this.nodeManager.getAnalysisInputNode(analysisNode);
+            await this.buildWorkflow(inputNode, contextNode, config.inputWorkflow);
+            (0, utils_1.logMessage)(`[AnalysisFactory] Input workflow created (${config.inputWorkflow.blocks.length} blocks)`);
+        }
+        if (config.executionWorkflow && config.executionWorkflow.blocks.length > 0) {
+            const executionNode = await this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode);
+            await this.buildWorkflow(executionNode, contextNode, config.executionWorkflow);
+            (0, utils_1.logMessage)(`[AnalysisFactory] Execution workflow created (${config.executionWorkflow.blocks.length} blocks)`);
+        }
+        // ── Store trigger configurations ──
+        if (config.triggers && config.triggers.length > 0) {
+            await this.storeTriggerConfig(analysisNode, config.triggers);
+            (0, utils_1.logMessage)(`[AnalysisFactory] Trigger config stored (${config.triggers.length} trigger(s))`);
+        }
     }
     // ─────────────────────────────────────────────────────
     //  ANCHOR LINKING
@@ -450,17 +425,15 @@ class AnalysisFactoryService {
     /**
      * Links the analysis anchor node to the target node in the database.
      */
-    linkAnchorTarget(analysisNode, targetNodeId, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const anchorNode = yield this.nodeManager.getAnalysisAnchorNodeNode(analysisNode);
-            // Try to find the target node by ID
-            const targetNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(targetNodeId);
-            if (!targetNode) {
-                throw new Error(`[AnalysisFactory] Target node "${targetNodeId}" not found in graph. ` +
-                    'Make sure the node is loaded in SpinalGraphService before creating the analysis.');
-            }
-            yield anchorNode.addChildInContext(targetNode, analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-        });
+    async linkAnchorTarget(analysisNode, targetNodeId, contextNode) {
+        const anchorNode = await this.nodeManager.getAnalysisAnchorNodeNode(analysisNode);
+        // Try to find the target node by ID
+        const targetNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(targetNodeId);
+        if (!targetNode) {
+            throw new Error(`[AnalysisFactory] Target node "${targetNodeId}" not found in graph. ` +
+                'Make sure the node is loaded in SpinalGraphService before creating the analysis.');
+        }
+        await anchorNode.addChildInContext(targetNode, analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
     }
     // ─────────────────────────────────────────────────────
     //  WORKFLOW BUILDING
@@ -481,101 +454,99 @@ class AnalysisFactoryService {
      * @param contextNode - The analysis context
      * @param workflowConfig - The JSON workflow descriptor with block definitions
      */
-    buildWorkflow(workflowNode, contextNode, workflowConfig) {
+    async buildWorkflow(workflowNode, contextNode, workflowConfig) {
         var _a, _b, _c, _d, _e, _f, _g;
-        return __awaiter(this, void 0, void 0, function* () {
-            // Map of ref → created SpinalNode
-            const refToNode = new Map();
-            // Determine which blocks are "root" (no real block inputs)
-            // A block is root if it has no inputs, or all its inputs are '$node'
-            const isRootBlock = (blockDef) => {
-                if (!blockDef.inputs || blockDef.inputs.length === 0)
-                    return true;
-                return blockDef.inputs.every((ref) => ref === '$node');
-            };
-            // ── Phase 1: Create block nodes ──
-            // Root blocks → children of workflow node
-            // Dependent blocks → orphans (will be parented in Phase 2)
-            for (const blockDef of workflowConfig.blocks) {
-                let blockNode;
-                if (isRootBlock(blockDef)) {
-                    blockNode = yield this.blockManager.createBlock(workflowNode, contextNode, blockDef.algorithmName, (_a = blockDef.parameters) !== null && _a !== void 0 ? _a : {}, {
-                        name: (_b = blockDef.name) !== null && _b !== void 0 ? _b : blockDef.ref,
-                        registerAs: blockDef.registerAs,
-                    });
-                }
-                else {
-                    blockNode = this.blockManager.createOrphanBlock(blockDef.algorithmName, (_c = blockDef.parameters) !== null && _c !== void 0 ? _c : {}, {
-                        name: (_d = blockDef.name) !== null && _d !== void 0 ? _d : blockDef.ref,
-                        registerAs: blockDef.registerAs,
-                    });
-                }
-                refToNode.set(blockDef.ref, blockNode);
+        // Map of ref → created SpinalNode
+        const refToNode = new Map();
+        // Determine which blocks are "root" (no real block inputs)
+        // A block is root if it has no inputs, or all its inputs are '$node'
+        const isRootBlock = (blockDef) => {
+            if (!blockDef.inputs || blockDef.inputs.length === 0)
+                return true;
+            return blockDef.inputs.every((ref) => ref === '$node');
+        };
+        // ── Phase 1: Create block nodes ──
+        // Root blocks → children of workflow node
+        // Dependent blocks → orphans (will be parented in Phase 2)
+        for (const blockDef of workflowConfig.blocks) {
+            let blockNode;
+            if (isRootBlock(blockDef)) {
+                blockNode = await this.blockManager.createBlock(workflowNode, contextNode, blockDef.algorithmName, (_a = blockDef.parameters) !== null && _a !== void 0 ? _a : {}, {
+                    name: (_b = blockDef.name) !== null && _b !== void 0 ? _b : blockDef.ref,
+                    registerAs: blockDef.registerAs,
+                });
             }
-            // ── Phase 1b: Build FOREACH / IF sub-workflows ──
-            // Deferred until every top-level node exists, so a sub-block may reference a parent
-            // block declared later in the array — the workflow is a DAG, declaration order must
-            // not matter (building inline in Phase 1 only saw blocks defined before the FOREACH/IF).
-            // Each build returns the outer refs its subtree reads; at this level they must all be
-            // top-level blocks, and each becomes an ordering dep of its container (applied after
-            // Phase 2, so the container's real inputs keep their slots).
-            const containerDeps = new Map();
-            const unresolvedRefs = new Set();
-            yield this.buildNestedContainers(workflowConfig.blocks, refToNode, refToNode, contextNode, new Set(), containerDeps, unresolvedRefs);
-            // Unreachable in practice (sub-blocks only report refs they resolved in an enclosing
-            // scope, and here that scope is this workflow) — kept as a guard against drift.
-            if (unresolvedRefs.size > 0) {
-                throw new Error(`[AnalysisFactory] Sub-workflow blocks reference ${[...unresolvedRefs].map((r) => `"${r}"`).join(', ')} ` +
-                    'which do not exist in any enclosing workflow. Check your workflow block refs.');
+            else {
+                blockNode = this.blockManager.createOrphanBlock(blockDef.algorithmName, (_c = blockDef.parameters) !== null && _c !== void 0 ? _c : {}, {
+                    name: (_d = blockDef.name) !== null && _d !== void 0 ? _d : blockDef.ref,
+                    registerAs: blockDef.registerAs,
+                });
             }
-            // ── Phase 2: Wire dependencies ──
-            for (const blockDef of workflowConfig.blocks) {
-                if (!blockDef.inputs || blockDef.inputs.length === 0)
+            refToNode.set(blockDef.ref, blockNode);
+        }
+        // ── Phase 1b: Build FOREACH / IF sub-workflows ──
+        // Deferred until every top-level node exists, so a sub-block may reference a parent
+        // block declared later in the array — the workflow is a DAG, declaration order must
+        // not matter (building inline in Phase 1 only saw blocks defined before the FOREACH/IF).
+        // Each build returns the outer refs its subtree reads; at this level they must all be
+        // top-level blocks, and each becomes an ordering dep of its container (applied after
+        // Phase 2, so the container's real inputs keep their slots).
+        const containerDeps = new Map();
+        const unresolvedRefs = new Set();
+        await this.buildNestedContainers(workflowConfig.blocks, refToNode, refToNode, contextNode, new Set(), containerDeps, unresolvedRefs);
+        // Unreachable in practice (sub-blocks only report refs they resolved in an enclosing
+        // scope, and here that scope is this workflow) — kept as a guard against drift.
+        if (unresolvedRefs.size > 0) {
+            throw new Error(`[AnalysisFactory] Sub-workflow blocks reference ${[...unresolvedRefs].map((r) => `"${r}"`).join(', ')} ` +
+                'which do not exist in any enclosing workflow. Check your workflow block refs.');
+        }
+        // ── Phase 2: Wire dependencies ──
+        for (const blockDef of workflowConfig.blocks) {
+            if (!blockDef.inputs || blockDef.inputs.length === 0)
+                continue;
+            const dependentNode = refToNode.get(blockDef.ref);
+            if (!dependentNode)
+                continue;
+            // Resolve '$node' refs to WORK_NODE_RESERVED_ID in inputBlockIds
+            // but skip graph edges for '$node' (it's virtual)
+            const resolvedInputBlockIds = [];
+            for (let slot = 0; slot < blockDef.inputs.length; slot++) {
+                const sourceRef = blockDef.inputs[slot];
+                if (sourceRef === '$node') {
+                    // Virtual reference — just record the reserved ID, no graph edge
+                    resolvedInputBlockIds.push(WorkflowExecutionService_1.WORK_NODE_RESERVED_ID);
                     continue;
-                const dependentNode = refToNode.get(blockDef.ref);
-                if (!dependentNode)
-                    continue;
-                // Resolve '$node' refs to WORK_NODE_RESERVED_ID in inputBlockIds
-                // but skip graph edges for '$node' (it's virtual)
-                const resolvedInputBlockIds = [];
+                }
+                const sourceNode = refToNode.get(sourceRef);
+                if (!sourceNode) {
+                    throw new Error(`[AnalysisFactory] Block "${blockDef.ref}" references input "${sourceRef}" ` +
+                        'which does not exist. Check your workflow block refs.');
+                }
+                await this.blockManager.addDependency(sourceNode, dependentNode, contextNode, slot);
+            }
+            // If there were '$node' refs, merge them into the inputBlockIds
+            if (resolvedInputBlockIds.some((id) => id === WorkflowExecutionService_1.WORK_NODE_RESERVED_ID)) {
+                const currentIds = JSON.parse((_f = (_e = dependentNode.info.inputBlockIds) === null || _e === void 0 ? void 0 : _e.get()) !== null && _f !== void 0 ? _f : '[]');
+                // Build final ordered list: for each slot, use the '$node' ID or the
+                // already-wired ID. addDependency() inserts each real input at its real
+                // slot index (padding earlier slots with ''), so currentIds is already
+                // slot-aligned — read it by the actual slot, not a compacted counter.
+                const finalIds = [];
                 for (let slot = 0; slot < blockDef.inputs.length; slot++) {
-                    const sourceRef = blockDef.inputs[slot];
-                    if (sourceRef === '$node') {
-                        // Virtual reference — just record the reserved ID, no graph edge
-                        resolvedInputBlockIds.push(WorkflowExecutionService_1.WORK_NODE_RESERVED_ID);
-                        continue;
+                    if (blockDef.inputs[slot] === '$node') {
+                        finalIds.push(WorkflowExecutionService_1.WORK_NODE_RESERVED_ID);
                     }
-                    const sourceNode = refToNode.get(sourceRef);
-                    if (!sourceNode) {
-                        throw new Error(`[AnalysisFactory] Block "${blockDef.ref}" references input "${sourceRef}" ` +
-                            'which does not exist. Check your workflow block refs.');
+                    else {
+                        finalIds.push((_g = currentIds[slot]) !== null && _g !== void 0 ? _g : '');
                     }
-                    yield this.blockManager.addDependency(sourceNode, dependentNode, contextNode, slot);
                 }
-                // If there were '$node' refs, merge them into the inputBlockIds
-                if (resolvedInputBlockIds.some((id) => id === WorkflowExecutionService_1.WORK_NODE_RESERVED_ID)) {
-                    const currentIds = JSON.parse((_f = (_e = dependentNode.info.inputBlockIds) === null || _e === void 0 ? void 0 : _e.get()) !== null && _f !== void 0 ? _f : '[]');
-                    // Build final ordered list: for each slot, use the '$node' ID or the
-                    // already-wired ID. addDependency() inserts each real input at its real
-                    // slot index (padding earlier slots with ''), so currentIds is already
-                    // slot-aligned — read it by the actual slot, not a compacted counter.
-                    const finalIds = [];
-                    for (let slot = 0; slot < blockDef.inputs.length; slot++) {
-                        if (blockDef.inputs[slot] === '$node') {
-                            finalIds.push(WorkflowExecutionService_1.WORK_NODE_RESERVED_ID);
-                        }
-                        else {
-                            finalIds.push((_g = currentIds[slot]) !== null && _g !== void 0 ? _g : '');
-                        }
-                    }
-                    dependentNode.info.inputBlockIds.set(JSON.stringify(finalIds));
-                }
+                dependentNode.info.inputBlockIds.set(JSON.stringify(finalIds));
             }
-            // ── Phase 2b: Order FOREACH / IF containers after the blocks their sub-workflows read ──
-            yield this.applyContainerDeps(containerDeps, refToNode, contextNode);
-            // ── Phase 3: Wire order-only dependencies (`after`) ──
-            this.wireAfter(workflowConfig.blocks, 'workflow', refToNode);
-        });
+        }
+        // ── Phase 2b: Order FOREACH / IF containers after the blocks their sub-workflows read ──
+        await this.applyContainerDeps(containerDeps, refToNode, contextNode);
+        // ── Phase 3: Wire order-only dependencies (`after`) ──
+        this.wireAfter(workflowConfig.blocks, 'workflow', refToNode);
     }
     /**
      * Resolves the order-only dependencies (`after`) of each block to block IDs and
@@ -625,41 +596,39 @@ class AnalysisFactoryService {
      * @param scopeRefToNode - what nested sub-workflows can resolve: every enclosing scope plus
      *                         this one (this scope shadowing outer names)
      */
-    buildNestedContainers(blocks, refToNode, scopeRefToNode, contextNode, knownItemRefs, containerDeps, passUp) {
-        return __awaiter(this, void 0, void 0, function* () {
-            for (const blockDef of blocks) {
-                const blockNode = refToNode.get(blockDef.ref);
-                if (!blockNode)
-                    continue;
-                if ((0, analysisWorkflowBlock_1.isIterationBlock)(blockDef.algorithmName) && blockDef.subWorkflow) {
-                    if (!blockDef.itemRef) {
-                        throw new Error(`[AnalysisFactory] ${blockDef.algorithmName} block "${blockDef.ref}" is missing itemRef. ` +
-                            `Each ${blockDef.algorithmName} must declare a named ref for its iteration element.`);
-                    }
-                    // Store itemRef + (optional) iteration concurrency on the node
-                    this.blockManager.updateBlock(blockNode, {
-                        foreachItemRef: blockDef.itemRef,
-                        foreachConcurrency: blockDef.concurrency
-                            ? JSON.stringify(blockDef.concurrency)
-                            : undefined,
-                    });
-                    const nestedRefs = yield this.buildSubWorkflow(blockNode, contextNode, blockDef.subWorkflow, analysisWorkflowBlock_1.ITERATION_SUB_WORKFLOW_SLOT, blockDef.algorithmName, scopeRefToNode, new Set([...knownItemRefs, blockDef.itemRef]));
+    async buildNestedContainers(blocks, refToNode, scopeRefToNode, contextNode, knownItemRefs, containerDeps, passUp) {
+        for (const blockDef of blocks) {
+            const blockNode = refToNode.get(blockDef.ref);
+            if (!blockNode)
+                continue;
+            if ((0, analysisWorkflowBlock_1.isIterationBlock)(blockDef.algorithmName) && blockDef.subWorkflow) {
+                if (!blockDef.itemRef) {
+                    throw new Error(`[AnalysisFactory] ${blockDef.algorithmName} block "${blockDef.ref}" is missing itemRef. ` +
+                        `Each ${blockDef.algorithmName} must declare a named ref for its iteration element.`);
+                }
+                // Store itemRef + (optional) iteration concurrency on the node
+                this.blockManager.updateBlock(blockNode, {
+                    foreachItemRef: blockDef.itemRef,
+                    foreachConcurrency: blockDef.concurrency
+                        ? JSON.stringify(blockDef.concurrency)
+                        : undefined,
+                });
+                const nestedRefs = await this.buildSubWorkflow(blockNode, contextNode, blockDef.subWorkflow, analysisWorkflowBlock_1.ITERATION_SUB_WORKFLOW_SLOT, blockDef.algorithmName, scopeRefToNode, new Set([...knownItemRefs, blockDef.itemRef]));
+                this.routeExternalRefs(blockDef, nestedRefs, refToNode, containerDeps, passUp);
+            }
+            if (blockDef.algorithmName === 'IF') {
+                const branches = [
+                    [analysisWorkflowBlock_1.IF_THEN_SUB_WORKFLOW_SLOT, 'IF then', blockDef.thenWorkflow],
+                    [analysisWorkflowBlock_1.IF_ELSE_SUB_WORKFLOW_SLOT, 'IF else', blockDef.elseWorkflow],
+                ];
+                for (const [slot, label, branchConfig] of branches) {
+                    if (!branchConfig)
+                        continue;
+                    const nestedRefs = await this.buildSubWorkflow(blockNode, contextNode, branchConfig, slot, label, scopeRefToNode, knownItemRefs);
                     this.routeExternalRefs(blockDef, nestedRefs, refToNode, containerDeps, passUp);
                 }
-                if (blockDef.algorithmName === 'IF') {
-                    const branches = [
-                        [analysisWorkflowBlock_1.IF_THEN_SUB_WORKFLOW_SLOT, 'IF then', blockDef.thenWorkflow],
-                        [analysisWorkflowBlock_1.IF_ELSE_SUB_WORKFLOW_SLOT, 'IF else', blockDef.elseWorkflow],
-                    ];
-                    for (const [slot, label, branchConfig] of branches) {
-                        if (!branchConfig)
-                            continue;
-                        const nestedRefs = yield this.buildSubWorkflow(blockNode, contextNode, branchConfig, slot, label, scopeRefToNode, knownItemRefs);
-                        this.routeExternalRefs(blockDef, nestedRefs, refToNode, containerDeps, passUp);
-                    }
-                }
             }
-        });
+        }
     }
     /**
      * Builds one sub-workflow of a container block — the iteration body of a FOREACH / FILTER
@@ -674,85 +643,83 @@ class AnalysisFactoryService {
      * @returns the refs this subtree reads from enclosing scopes. The caller wires each one as
      *          an ordering dependency in the scope that owns it (see routeExternalRefs).
      */
-    buildSubWorkflow(containerNode, contextNode, subWorkflowConfig, slot, label, ancestorRefToNode, knownItemRefs) {
+    async buildSubWorkflow(containerNode, contextNode, subWorkflowConfig, slot, label, ancestorRefToNode, knownItemRefs) {
         var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            const refToNode = new Map();
-            const externalRefs = new Set();
-            const containerDeps = new Map();
-            // Phase 1: Create sub-blocks
-            for (const blockDef of subWorkflowConfig.blocks) {
-                const subBlockNode = yield this.blockManager.createSubBlock(containerNode, contextNode, slot, blockDef.algorithmName, (_a = blockDef.parameters) !== null && _a !== void 0 ? _a : {}, {
-                    name: (_b = blockDef.name) !== null && _b !== void 0 ? _b : blockDef.ref,
-                    registerAs: blockDef.registerAs,
-                });
-                refToNode.set(blockDef.ref, subBlockNode);
-            }
-            // Phase 1b: Build nested containers (after all siblings exist, so a nested sub-block
-            // may reference a sibling declared later in this sub-workflow).
-            const scopeRefToNode = new Map([...ancestorRefToNode, ...refToNode]);
-            yield this.buildNestedContainers(subWorkflowConfig.blocks, refToNode, scopeRefToNode, contextNode, knownItemRefs, containerDeps, externalRefs);
-            // Phase 2: Wire dependencies and build inputBlockIds
-            for (const blockDef of subWorkflowConfig.blocks) {
-                if (!blockDef.inputs || blockDef.inputs.length === 0)
-                    continue;
-                const dependentNode = refToNode.get(blockDef.ref);
-                if (!dependentNode)
-                    continue;
-                const finalIds = [];
-                for (const sourceRef of blockDef.inputs) {
-                    // '$node' is the implicit work node — pre-seeded at runtime under
-                    // WORK_NODE_RESERVED_ID, so it needs no graph edge.
-                    if (sourceRef === '$node') {
-                        finalIds.push(WorkflowExecutionService_1.WORK_NODE_RESERVED_ID);
-                        continue;
-                    }
-                    // The element of this or any enclosing FOREACH / FILTER
-                    const virtualId = this.resolveItemRef(sourceRef, undefined, knownItemRefs);
-                    if (virtualId) {
-                        finalIds.push(virtualId);
-                        continue;
-                    }
-                    // Sibling sub-block
-                    const localNode = refToNode.get(sourceRef);
-                    if (localNode) {
-                        yield this.blockManager.addSubBlockDependency(localNode, dependentNode, contextNode);
-                        finalIds.push(localNode.getId().get());
-                        continue;
-                    }
-                    // Enclosing-scope ref: no edge here (it would cross scopes). The value comes from
-                    // the inherited context; the owning scope wires the ordering dependency.
-                    const ancestorNode = ancestorRefToNode.get(sourceRef);
-                    if (ancestorNode) {
-                        finalIds.push(ancestorNode.getId().get());
-                        externalRefs.add(sourceRef);
-                        continue;
-                    }
-                    const itemHint = knownItemRefs.size > 0
-                        ? ` Use ${[...knownItemRefs].map((r) => `"${r}"`).join(' / ')} to reference an iteration element.`
-                        : '';
-                    throw new Error(`[AnalysisFactory] ${label} sub-block "${blockDef.ref}" references input "${sourceRef}" ` +
-                        `which does not exist in the sub-workflow or any enclosing workflow.${itemHint}`);
-                }
-                // Set the correctly ordered inputBlockIds (overrides addSubBlockDependency side effects)
-                dependentNode.info.inputBlockIds.set(JSON.stringify(finalIds));
-            }
-            // Phase 2b: order nested containers after the sibling blocks their subtrees read.
-            yield this.applyContainerDeps(containerDeps, refToNode, contextNode);
-            // Order-only dependencies (`after`); outer ones also constrain the enclosing order.
-            this.wireAfter(subWorkflowConfig.blocks, label, refToNode, ancestorRefToNode, knownItemRefs);
-            this.collectExternalAfterRefs(subWorkflowConfig.blocks, refToNode, ancestorRefToNode, knownItemRefs, externalRefs);
-            // Record the sub-workflow's output block on the container
-            const outputRef = subWorkflowConfig.outputRef;
-            const outputNode = refToNode.get(outputRef);
-            if (!outputNode) {
-                throw new Error(`[AnalysisFactory] ${label} outputRef "${outputRef}" does not match any sub-block ref`);
-            }
-            this.blockManager.updateBlock(containerNode, {
-                [slot.outputField]: outputNode.getId().get(),
+        const refToNode = new Map();
+        const externalRefs = new Set();
+        const containerDeps = new Map();
+        // Phase 1: Create sub-blocks
+        for (const blockDef of subWorkflowConfig.blocks) {
+            const subBlockNode = await this.blockManager.createSubBlock(containerNode, contextNode, slot, blockDef.algorithmName, (_a = blockDef.parameters) !== null && _a !== void 0 ? _a : {}, {
+                name: (_b = blockDef.name) !== null && _b !== void 0 ? _b : blockDef.ref,
+                registerAs: blockDef.registerAs,
             });
-            return externalRefs;
+            refToNode.set(blockDef.ref, subBlockNode);
+        }
+        // Phase 1b: Build nested containers (after all siblings exist, so a nested sub-block
+        // may reference a sibling declared later in this sub-workflow).
+        const scopeRefToNode = new Map([...ancestorRefToNode, ...refToNode]);
+        await this.buildNestedContainers(subWorkflowConfig.blocks, refToNode, scopeRefToNode, contextNode, knownItemRefs, containerDeps, externalRefs);
+        // Phase 2: Wire dependencies and build inputBlockIds
+        for (const blockDef of subWorkflowConfig.blocks) {
+            if (!blockDef.inputs || blockDef.inputs.length === 0)
+                continue;
+            const dependentNode = refToNode.get(blockDef.ref);
+            if (!dependentNode)
+                continue;
+            const finalIds = [];
+            for (const sourceRef of blockDef.inputs) {
+                // '$node' is the implicit work node — pre-seeded at runtime under
+                // WORK_NODE_RESERVED_ID, so it needs no graph edge.
+                if (sourceRef === '$node') {
+                    finalIds.push(WorkflowExecutionService_1.WORK_NODE_RESERVED_ID);
+                    continue;
+                }
+                // The element of this or any enclosing FOREACH / FILTER
+                const virtualId = this.resolveItemRef(sourceRef, undefined, knownItemRefs);
+                if (virtualId) {
+                    finalIds.push(virtualId);
+                    continue;
+                }
+                // Sibling sub-block
+                const localNode = refToNode.get(sourceRef);
+                if (localNode) {
+                    await this.blockManager.addSubBlockDependency(localNode, dependentNode, contextNode);
+                    finalIds.push(localNode.getId().get());
+                    continue;
+                }
+                // Enclosing-scope ref: no edge here (it would cross scopes). The value comes from
+                // the inherited context; the owning scope wires the ordering dependency.
+                const ancestorNode = ancestorRefToNode.get(sourceRef);
+                if (ancestorNode) {
+                    finalIds.push(ancestorNode.getId().get());
+                    externalRefs.add(sourceRef);
+                    continue;
+                }
+                const itemHint = knownItemRefs.size > 0
+                    ? ` Use ${[...knownItemRefs].map((r) => `"${r}"`).join(' / ')} to reference an iteration element.`
+                    : '';
+                throw new Error(`[AnalysisFactory] ${label} sub-block "${blockDef.ref}" references input "${sourceRef}" ` +
+                    `which does not exist in the sub-workflow or any enclosing workflow.${itemHint}`);
+            }
+            // Set the correctly ordered inputBlockIds (overrides addSubBlockDependency side effects)
+            dependentNode.info.inputBlockIds.set(JSON.stringify(finalIds));
+        }
+        // Phase 2b: order nested containers after the sibling blocks their subtrees read.
+        await this.applyContainerDeps(containerDeps, refToNode, contextNode);
+        // Order-only dependencies (`after`); outer ones also constrain the enclosing order.
+        this.wireAfter(subWorkflowConfig.blocks, label, refToNode, ancestorRefToNode, knownItemRefs);
+        this.collectExternalAfterRefs(subWorkflowConfig.blocks, refToNode, ancestorRefToNode, knownItemRefs, externalRefs);
+        // Record the sub-workflow's output block on the container
+        const outputRef = subWorkflowConfig.outputRef;
+        const outputNode = refToNode.get(outputRef);
+        if (!outputNode) {
+            throw new Error(`[AnalysisFactory] ${label} outputRef "${outputRef}" does not match any sub-block ref`);
+        }
+        this.blockManager.updateBlock(containerNode, {
+            [slot.outputField]: outputNode.getId().get(),
         });
+        return externalRefs;
     }
     /**
      * Routes the refs a container's subtree reads from outside its own sub-workflow.
@@ -791,27 +758,25 @@ class AnalysisFactoryService {
      * real inputs — appending here keeps slot 0 as the FOREACH collection / IF predicate, the
      * only slot those executors read, and keeps the deps from being overwritten.
      */
-    applyContainerDeps(containerDeps, refToNode, contextNode) {
+    async applyContainerDeps(containerDeps, refToNode, contextNode) {
         var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            for (const [containerRef, depRefs] of containerDeps) {
-                const containerNode = refToNode.get(containerRef);
-                if (!containerNode)
+        for (const [containerRef, depRefs] of containerDeps) {
+            const containerNode = refToNode.get(containerRef);
+            if (!containerNode)
+                continue;
+            const ids = JSON.parse((_b = (_a = containerNode.info.inputBlockIds) === null || _a === void 0 ? void 0 : _a.get()) !== null && _b !== void 0 ? _b : '[]');
+            for (const depRef of depRefs) {
+                const depNode = refToNode.get(depRef);
+                if (!depNode)
                     continue;
-                const ids = JSON.parse((_b = (_a = containerNode.info.inputBlockIds) === null || _a === void 0 ? void 0 : _a.get()) !== null && _b !== void 0 ? _b : '[]');
-                for (const depRef of depRefs) {
-                    const depNode = refToNode.get(depRef);
-                    if (!depNode)
-                        continue;
-                    const depId = depNode.getId().get();
-                    if (ids.includes(depId))
-                        continue;
-                    ids.push(depId);
-                    yield this.blockManager.addEdge(depNode, containerNode, contextNode);
-                }
-                containerNode.info.inputBlockIds.set(JSON.stringify(ids));
+                const depId = depNode.getId().get();
+                if (ids.includes(depId))
+                    continue;
+                ids.push(depId);
+                await this.blockManager.addEdge(depNode, containerNode, contextNode);
             }
-        });
+            containerNode.info.inputBlockIds.set(JSON.stringify(ids));
+        }
     }
     /**
      * Adds to `externalRefs` the `after` refs of these blocks that point to an enclosing
@@ -1096,11 +1061,9 @@ class AnalysisFactoryService {
     /**
      * Stores trigger configurations as an attribute on the analysis trigger node.
      */
-    storeTriggerConfig(analysisNode, triggers) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const triggerNode = yield this.nodeManager.getAnalysisTriggerNode(analysisNode);
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(triggerNode, 'triggerConfig', { triggers: JSON.stringify(triggers) });
-        });
+    async storeTriggerConfig(analysisNode, triggers) {
+        const triggerNode = await this.nodeManager.getAnalysisTriggerNode(analysisNode);
+        await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(triggerNode, 'triggerConfig', { triggers: JSON.stringify(triggers) });
     }
 }
 exports.default = AnalysisFactoryService;

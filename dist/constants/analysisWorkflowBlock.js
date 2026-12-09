@@ -12,7 +12,8 @@
  * sub-workflow's output block in an info field — see the sub-workflow slots below.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.IF_ELSE_SUB_WORKFLOW_SLOT = exports.IF_THEN_SUB_WORKFLOW_SLOT = exports.ITERATION_SUB_WORKFLOW_SLOT = exports.isIterationBlock = exports.ITERATION_BLOCK_NAMES = exports.IF_ELSE_TO_SUB_BLOCK_RELATION = exports.IF_THEN_TO_SUB_BLOCK_RELATION = exports.FOREACH_TO_SUB_BLOCK_RELATION = exports.PARENT_TO_WORKFLOW_BLOCK_RELATION = exports.WORKFLOW_BLOCK_NODE_TYPE = void 0;
+exports.IF_ELSE_SUB_WORKFLOW_SLOT = exports.IF_THEN_SUB_WORKFLOW_SLOT = exports.ITERATION_SUB_WORKFLOW_SLOT = exports.ITERATION_BLOCK_NAMES = exports.IF_ELSE_TO_SUB_BLOCK_RELATION = exports.IF_THEN_TO_SUB_BLOCK_RELATION = exports.FOREACH_TO_SUB_BLOCK_RELATION = exports.PARENT_TO_WORKFLOW_BLOCK_RELATION = exports.WORKFLOW_BLOCK_NODE_TYPE = void 0;
+exports.isIterationBlock = isIterationBlock;
 exports.WORKFLOW_BLOCK_NODE_TYPE = 'workflowBlockNode';
 /**
  * Relation used for:
@@ -37,7 +38,6 @@ exports.ITERATION_BLOCK_NAMES = ['FOREACH', 'FILTER'];
 function isIterationBlock(algorithmName) {
     return exports.ITERATION_BLOCK_NAMES.includes(algorithmName);
 }
-exports.isIterationBlock = isIterationBlock;
 /** The iteration body of a FOREACH / FILTER block. */
 exports.ITERATION_SUB_WORKFLOW_SLOT = {
     relation: exports.FOREACH_TO_SUB_BLOCK_RELATION,

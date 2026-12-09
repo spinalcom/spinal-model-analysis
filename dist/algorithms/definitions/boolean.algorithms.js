@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BOOLEAN_ALGORITHMS = void 0;
 const core_1 = require("./core");
@@ -74,11 +65,11 @@ exports.BOOLEAN_ALGORITHMS = [
         parameters: [
             { name: 'threshold', type: 'number', description: 'The threshold value', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const value = (0, core_1.toNumber)(input, 'GREATER_THAN input');
             const threshold = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.threshold, 'GREATER_THAN threshold');
             return value > threshold;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LESS_THAN',
@@ -90,11 +81,11 @@ exports.BOOLEAN_ALGORITHMS = [
         parameters: [
             { name: 'threshold', type: 'number', description: 'The threshold value', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const value = (0, core_1.toNumber)(input, 'LESS_THAN input');
             const threshold = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.threshold, 'LESS_THAN threshold');
             return value < threshold;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'BETWEEN',
@@ -107,12 +98,12 @@ exports.BOOLEAN_ALGORITHMS = [
             { name: 'min', type: 'number', description: 'Lower bound (inclusive)', required: true },
             { name: 'max', type: 'number', description: 'Upper bound (inclusive)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const value = (0, core_1.toNumber)(input, 'BETWEEN input');
             const min = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.min, 'BETWEEN min');
             const max = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.max, 'BETWEEN max');
             return value >= min && value <= max;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'NOT_BETWEEN',
@@ -125,12 +116,12 @@ exports.BOOLEAN_ALGORITHMS = [
             { name: 'min', type: 'number', description: 'Lower bound', required: true },
             { name: 'max', type: 'number', description: 'Upper bound', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const value = (0, core_1.toNumber)(input, 'NOT_BETWEEN input');
             const min = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.min, 'NOT_BETWEEN min');
             const max = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.max, 'NOT_BETWEEN max');
             return value < min || value > max;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'DIFFERENCE_THRESHOLD',
@@ -143,7 +134,7 @@ exports.BOOLEAN_ALGORITHMS = [
         parameters: [
             { name: 'threshold', type: 'number', description: 'Maximum allowed absolute difference', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('DIFFERENCE_THRESHOLD expects 2 numeric inputs');
             }
@@ -151,7 +142,7 @@ exports.BOOLEAN_ALGORITHMS = [
             const b = (0, core_1.toNumber)(input[1], 'DIFFERENCE_THRESHOLD input b');
             const threshold = (0, core_1.toNumber)(params === null || params === void 0 ? void 0 : params.threshold, 'DIFFERENCE_THRESHOLD threshold');
             return Math.abs(a - b) > threshold;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'AND',
@@ -161,7 +152,7 @@ exports.BOOLEAN_ALGORITHMS = [
         ],
         outputType: 'boolean',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input === 'boolean')
                 return input;
             if (Array.isArray(input)) {
@@ -174,7 +165,7 @@ exports.BOOLEAN_ALGORITHMS = [
                 return arr.every((v) => v === true);
             }
             throw new Error('AND expects boolean or boolean[] input');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'OR',
@@ -184,7 +175,7 @@ exports.BOOLEAN_ALGORITHMS = [
         ],
         outputType: 'boolean',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input === 'boolean')
                 return input;
             if (Array.isArray(input)) {
@@ -197,7 +188,7 @@ exports.BOOLEAN_ALGORITHMS = [
                 return arr.some((v) => v === true);
             }
             throw new Error('OR expects boolean or boolean[] input');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'NOT',
@@ -207,11 +198,11 @@ exports.BOOLEAN_ALGORITHMS = [
         ],
         outputType: 'boolean',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'boolean')
                 throw new Error('NOT expects a boolean input');
             return !input;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'EXISTS',
@@ -225,7 +216,7 @@ exports.BOOLEAN_ALGORITHMS = [
         ],
         outputType: 'boolean',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () { return hasValue(input); }),
+        run: async (input) => hasValue(input),
     }),
     (0, core_1.createAlgorithm)({
         name: 'EQUALS',
@@ -241,11 +232,11 @@ exports.BOOLEAN_ALGORITHMS = [
         parameters: [
             { name: 'ignoreCase', type: 'boolean', description: 'Compare text case-insensitively (default false).', default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!Array.isArray(input) || input.length < 2)
                 throw new Error('EQUALS expects 2 inputs: [a, b]');
             return valuesEqual(input[0], input[1], (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.ignoreCase, false));
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'EQUALS_PARAM',
@@ -260,11 +251,11 @@ exports.BOOLEAN_ALGORITHMS = [
             { name: 'expected', type: 'string', description: 'The value to compare against.', required: true },
             { name: 'ignoreCase', type: 'boolean', description: 'Compare text case-insensitively (default false).', default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if ((params === null || params === void 0 ? void 0 : params.expected) === undefined)
                 throw new Error('EQUALS_PARAM requires an "expected" parameter');
             return valuesEqual(input, params.expected, (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.ignoreCase, false));
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'MATCHES_REGEX',
@@ -279,7 +270,7 @@ exports.BOOLEAN_ALGORITHMS = [
             { name: 'pattern', type: 'string', description: 'The regular expression, e.g. "^Bureau".', required: true },
             { name: 'flags', type: 'string', description: 'Optional regex flags, e.g. "i".', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const pattern = params === null || params === void 0 ? void 0 : params.pattern;
             if (typeof pattern !== 'string' || pattern.length === 0) {
                 throw new Error('MATCHES_REGEX requires a non-empty "pattern" parameter');
@@ -303,7 +294,7 @@ exports.BOOLEAN_ALGORITHMS = [
                 throw new Error(`MATCHES_REGEX expects text, got ${Array.isArray(input) ? 'an array' : 'an object'}`);
             }
             return regex.test(String(input));
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=boolean.algorithms.js.map

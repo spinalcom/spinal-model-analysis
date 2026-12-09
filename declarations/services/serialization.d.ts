@@ -34,20 +34,20 @@ export declare function serializeExecutionResult(result: AnalysisExecutionResult
         workNodeId: string;
         workNodeName: string;
         success: boolean;
-        error?: string | undefined;
-        blockFailures?: import("./WorkflowExecutionService").BlockFailure[] | undefined;
+        error?: string;
+        blockFailures?: import("./WorkflowExecutionService").BlockFailure[];
     }[];
     analysisName: string;
     referenceTime: number;
     trigger?: {
-        id?: string | undefined;
-        type?: string | undefined;
-        inputRegister?: string | undefined;
-        threshold?: number | undefined;
-    } | undefined;
+        id?: string;
+        type?: string;
+        inputRegister?: string;
+        threshold?: number;
+    };
     totalWorkNodes: number;
     dryRun?: {
         writes: import("..").DryRunWrite[];
-        omittedWrites?: number | undefined;
-    } | undefined;
+        omittedWrites?: number;
+    };
 };

@@ -1,12 +1,6 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -22,7 +16,7 @@ const analysisTrigger_1 = require("../constants/analysisTrigger");
 const analysisWorknodeResolver_1 = require("../constants/analysisWorknodeResolver");
 const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-viewer-plugin-documentation-service");
 const version_1 = require("../version");
-const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
+const WorkflowBlockManagerService_1 = __importDefault(require("./WorkflowBlockManagerService"));
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
 class AnalyticNodeManagerService {
     // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -34,12 +28,10 @@ class AnalyticNodeManagerService {
      * @return {*}  {SpinalNode<any>[]}
      * @memberof AnalyticService
      */
-    getContexts(graph) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const contexts = yield graph.getChildren();
-            const analysisContexts = contexts.filter((context) => context.getType().get() === analysisContext_1.ANALYSIS_CONTEXT_NODE_TYPE);
-            return analysisContexts;
-        });
+    async getContexts(graph) {
+        const contexts = await graph.getChildren();
+        const analysisContexts = contexts.filter((context) => context.getType().get() === analysisContext_1.ANALYSIS_CONTEXT_NODE_TYPE);
+        return analysisContexts;
     }
     /**
      * This method use the context name to find and return the info of that context. If the context does not exist, it returns undefined.
@@ -48,13 +40,11 @@ class AnalyticNodeManagerService {
      * @return {*}  {(SpinalNode<any> | undefined)}
      * @memberof AnalyticService
      */
-    getContext(contextName, graph) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const contexts = yield this.getContexts(graph);
-            if (!contexts)
-                return undefined;
-            return contexts.find((context) => context.getName().get() === contextName);
-        });
+    async getContext(contextName, graph) {
+        const contexts = await this.getContexts(graph);
+        if (!contexts)
+            return undefined;
+        return contexts.find((context) => context.getName().get() === contextName);
     }
     /**
      * This method creates a new context and returns the info of the newly created context.
@@ -63,33 +53,29 @@ class AnalyticNodeManagerService {
      * @return {*}  {Promise<SpinalNode<any>>}
      * @memberof AnalyticService
      */
-    createContext(contextName, graph) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const alreadyExists = yield this.getContext(contextName, graph);
-            if (alreadyExists) {
-                console.error(`Context ${contextName} already exists`);
-                return alreadyExists;
-            }
-            const contextNode = new spinal_env_viewer_graph_service_1.SpinalContext(contextName, analysisContext_1.ANALYSIS_CONTEXT_NODE_TYPE);
-            return graph.addContext(contextNode).then((context) => {
-                spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(context, "metadata", {
-                    version: version_1.VERSION
-                });
-                return context;
+    async createContext(contextName, graph) {
+        const alreadyExists = await this.getContext(contextName, graph);
+        if (alreadyExists) {
+            console.error(`Context ${contextName} already exists`);
+            return alreadyExists;
+        }
+        const contextNode = new spinal_env_viewer_graph_service_1.SpinalContext(contextName, analysisContext_1.ANALYSIS_CONTEXT_NODE_TYPE);
+        return graph.addContext(contextNode).then((context) => {
+            spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(context, "metadata", {
+                version: version_1.VERSION
             });
+            return context;
         });
     }
-    getContextOfAnalytic(analyticNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if (analyticNode.getType().get() !== analysisNode_1.ANALYSIS_NODE_TYPE) {
-                throw new Error('Node is not an analysis node');
-            }
-            const parents = yield analyticNode.getParents(analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION);
-            if (parents.length === 0) {
-                throw new Error('Node is either not an Analysis node or is not linked to any analysis context ( should not happen since analysis nodes are always linked to a context)');
-            }
-            return parents[0];
-        });
+    async getContextOfAnalytic(analyticNode) {
+        if (analyticNode.getType().get() !== analysisNode_1.ANALYSIS_NODE_TYPE) {
+            throw new Error('Node is not an analysis node');
+        }
+        const parents = await analyticNode.getParents(analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION);
+        if (parents.length === 0) {
+            throw new Error('Node is either not an Analysis node or is not linked to any analysis context ( should not happen since analysis nodes are always linked to a context)');
+        }
+        return parents[0];
     }
     // #endregion CONTEXT
     // #region ANALYSIS
@@ -101,44 +87,40 @@ class AnalyticNodeManagerService {
      * @returns {Promise<SpinalNode<any>>} A Promise that resolves to the newly created analytic info.
      * @memberof AnalyticService
      */
-    addAnalysisNode(analysisNodeName, analysisNodeDescription, contextNode, concurrency, status, errorPolicy, reports) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const analysisNodeInfo = {
-                name: analysisNodeName,
-                description: analysisNodeDescription,
-                type: analysisNode_1.ANALYSIS_NODE_TYPE,
-            };
-            const analysisNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(analysisNodeInfo);
-            const analysisNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(analysisNodeId);
-            if (!analysisNode)
-                throw new Error('Failed to create analytic node');
-            yield contextNode.addChildInContext(analysisNode, analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            // Store the concurrency config and lifecycle status as visible/editable
-            // documentation attributes, and stamp the initial revision.
-            yield this.setConcurrencyConfig(analysisNode, concurrency);
-            yield this.setStatus(analysisNode, status);
-            yield this.setErrorPolicy(analysisNode, errorPolicy);
-            yield this.setReportSettings(analysisNode, reports);
-            this.setLastUpdate(analysisNode);
-            // Add mandatory sub-nodes (workflows, anchor, trigger, ...).
-            yield this.addMandatorySubNodes(analysisNode, contextNode);
-            return analysisNode;
-        });
+    async addAnalysisNode(analysisNodeName, analysisNodeDescription, contextNode, concurrency, status, errorPolicy, reports) {
+        const analysisNodeInfo = {
+            name: analysisNodeName,
+            description: analysisNodeDescription,
+            type: analysisNode_1.ANALYSIS_NODE_TYPE,
+        };
+        const analysisNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode(analysisNodeInfo);
+        const analysisNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(analysisNodeId);
+        if (!analysisNode)
+            throw new Error('Failed to create analytic node');
+        await contextNode.addChildInContext(analysisNode, analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        // Store the concurrency config and lifecycle status as visible/editable
+        // documentation attributes, and stamp the initial revision.
+        await this.setConcurrencyConfig(analysisNode, concurrency);
+        await this.setStatus(analysisNode, status);
+        await this.setErrorPolicy(analysisNode, errorPolicy);
+        await this.setReportSettings(analysisNode, reports);
+        this.setLastUpdate(analysisNode);
+        // Add mandatory sub-nodes (workflows, anchor, trigger, ...).
+        await this.addMandatorySubNodes(analysisNode, contextNode);
+        return analysisNode;
     }
     /**
      * Creates the mandatory sub-node structure under an analysis node (execution /
      * input / output workflows, trigger, worknode resolver, anchor). Used both when
      * first creating an analysis and when rebuilding it during an update.
      */
-    addMandatorySubNodes(analysisNode, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            yield this.addWorkflowNodeToAnalysisNode(analysisNode, contextNode);
-            yield this.addInputNodeToAnalysisNode(analysisNode, contextNode);
-            yield this.addOutputNodeToAnalysisNode(analysisNode, contextNode);
-            yield this.addTriggerNodeToAnalysisNode(analysisNode, contextNode);
-            yield this.addWorknodeResolverNodeToAnalysisNode(analysisNode, contextNode);
-            yield this.addAnchorNodeToAnalysisNode(analysisNode, contextNode);
-        });
+    async addMandatorySubNodes(analysisNode, contextNode) {
+        await this.addWorkflowNodeToAnalysisNode(analysisNode, contextNode);
+        await this.addInputNodeToAnalysisNode(analysisNode, contextNode);
+        await this.addOutputNodeToAnalysisNode(analysisNode, contextNode);
+        await this.addTriggerNodeToAnalysisNode(analysisNode, contextNode);
+        await this.addWorknodeResolverNodeToAnalysisNode(analysisNode, contextNode);
+        await this.addAnchorNodeToAnalysisNode(analysisNode, contextNode);
     }
     /**
      * Wipes everything under an analysis node — all mandatory sub-nodes (workflows,
@@ -149,34 +131,32 @@ class AnalyticNodeManagerService {
      * Externally-anchored target nodes are detached (not removed): like delete, only
      * the anchor *relation* is dropped so the building/digital-twin nodes survive.
      */
-    resetAnalysisSubNodes(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            // Detach the externally-anchored target node(s) first so they aren't removed.
-            const anchorNode = yield this.getAnalysisAnchorNodeNode(analysisNode);
-            if (anchorNode && anchorNode.getRelationNames().includes(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION)) {
-                yield anchorNode.removeRelation(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+    async resetAnalysisSubNodes(analysisNode) {
+        // Detach the externally-anchored target node(s) first so they aren't removed.
+        const anchorNode = await this.getAnalysisAnchorNodeNode(analysisNode);
+        if (anchorNode && anchorNode.getRelationNames().includes(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION)) {
+            await anchorNode.removeRelation(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        }
+        // Remove only the mandatory sub-node relations (containers carry their blocks
+        // with them). We target these explicitly — NOT every relation — so the node's
+        // own documentation attributes (concurrency, status) are left untouched.
+        const mandatoryRelations = [
+            analysisExecutionWorkflow_1.ANALYSIS_NODE_TO_EXECUTION_WORKFLOW_RELATION,
+            analysisInput_1.ANALYSIS_NODE_TO_INPUT_NODE_RELATION,
+            analysisOutput_1.ANALYSIS_NODE_TO_OUTPUT_NODE_RELATION,
+            analysisTrigger_1.ANALYSIS_NODE_TO_TRIGGER_NODE_RELATION,
+            analysisWorknodeResolver_1.ANALYSIS_NODE_TO_WORKNODE_RESOLVER_RELATION,
+            analysisAnchor_1.ANALYSIS_NODE_TO_ANCHOR_RELATION,
+        ];
+        const existing = analysisNode.getRelationNames();
+        for (const relation of mandatoryRelations) {
+            if (!existing.includes(relation))
+                continue;
+            const children = await analysisNode.getChildren(relation);
+            for (const child of children) {
+                await child.removeFromGraph();
             }
-            // Remove only the mandatory sub-node relations (containers carry their blocks
-            // with them). We target these explicitly — NOT every relation — so the node's
-            // own documentation attributes (concurrency, status) are left untouched.
-            const mandatoryRelations = [
-                analysisExecutionWorkflow_1.ANALYSIS_NODE_TO_EXECUTION_WORKFLOW_RELATION,
-                analysisInput_1.ANALYSIS_NODE_TO_INPUT_NODE_RELATION,
-                analysisOutput_1.ANALYSIS_NODE_TO_OUTPUT_NODE_RELATION,
-                analysisTrigger_1.ANALYSIS_NODE_TO_TRIGGER_NODE_RELATION,
-                analysisWorknodeResolver_1.ANALYSIS_NODE_TO_WORKNODE_RESOLVER_RELATION,
-                analysisAnchor_1.ANALYSIS_NODE_TO_ANCHOR_RELATION,
-            ];
-            const existing = analysisNode.getRelationNames();
-            for (const relation of mandatoryRelations) {
-                if (!existing.includes(relation))
-                    continue;
-                const children = yield analysisNode.getChildren(relation);
-                for (const child of children) {
-                    yield child.removeFromGraph();
-                }
-            }
-        });
+        }
     }
     /**
      * Normalizes a (possibly partial / undefined) concurrency config into a complete,
@@ -199,20 +179,18 @@ class AnalyticNodeManagerService {
      * {@link DEFAULT_CONCURRENCY} for any missing/malformed field (e.g. analyses
      * created before this feature existed, or a hand-edited invalid value).
      */
-    getConcurrencyConfig(analysisNode) {
+    async getConcurrencyConfig(analysisNode) {
         var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.CONCURRENCY_CATEGORY);
-            if (!attrs || attrs.length === 0)
-                return Object.assign({}, analysisNode_1.DEFAULT_CONCURRENCY);
-            const modeAttr = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisNode_1.CONCURRENCY_ATTR_MODE; });
-            const limitAttr = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisNode_1.CONCURRENCY_ATTR_LIMIT; });
-            const rawMode = (_a = modeAttr === null || modeAttr === void 0 ? void 0 : modeAttr.value) === null || _a === void 0 ? void 0 : _a.get();
-            const rawLimit = (_b = limitAttr === null || limitAttr === void 0 ? void 0 : limitAttr.value) === null || _b === void 0 ? void 0 : _b.get();
-            return this.normalizeConcurrency({
-                mode: rawMode,
-                limit: typeof rawLimit === 'number' ? rawLimit : Number(rawLimit),
-            });
+        const attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.CONCURRENCY_CATEGORY);
+        if (!attrs || attrs.length === 0)
+            return { ...analysisNode_1.DEFAULT_CONCURRENCY };
+        const modeAttr = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisNode_1.CONCURRENCY_ATTR_MODE; });
+        const limitAttr = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisNode_1.CONCURRENCY_ATTR_LIMIT; });
+        const rawMode = (_a = modeAttr === null || modeAttr === void 0 ? void 0 : modeAttr.value) === null || _a === void 0 ? void 0 : _a.get();
+        const rawLimit = (_b = limitAttr === null || limitAttr === void 0 ? void 0 : limitAttr.value) === null || _b === void 0 ? void 0 : _b.get();
+        return this.normalizeConcurrency({
+            mode: rawMode,
+            limit: typeof rawLimit === 'number' ? rawLimit : Number(rawLimit),
         });
     }
     /**
@@ -220,13 +198,11 @@ class AnalyticNodeManagerService {
      * analysis node (creating the category/attributes on first write). Normalizes the
      * input first so stored values are always valid.
      */
-    setConcurrencyConfig(analysisNode, concurrency) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const normalized = this.normalizeConcurrency(concurrency);
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.CONCURRENCY_CATEGORY, {
-                [analysisNode_1.CONCURRENCY_ATTR_MODE]: normalized.mode,
-                [analysisNode_1.CONCURRENCY_ATTR_LIMIT]: String(normalized.limit),
-            });
+    async setConcurrencyConfig(analysisNode, concurrency) {
+        const normalized = this.normalizeConcurrency(concurrency);
+        await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.CONCURRENCY_CATEGORY, {
+            [analysisNode_1.CONCURRENCY_ATTR_MODE]: normalized.mode,
+            [analysisNode_1.CONCURRENCY_ATTR_LIMIT]: String(normalized.limit),
         });
     }
     /**
@@ -245,31 +221,25 @@ class AnalyticNodeManagerService {
      * — including analyses created before this feature existed, which are therefore
      * treated as parked until explicitly activated.
      */
-    getStatus(analysisNode) {
+    async getStatus(analysisNode) {
         var _a;
-        return __awaiter(this, void 0, void 0, function* () {
-            const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.STATUS_CATEGORY);
-            const statusAttr = attrs === null || attrs === void 0 ? void 0 : attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisNode_1.STATUS_ATTR; });
-            return this.normalizeStatus((_a = statusAttr === null || statusAttr === void 0 ? void 0 : statusAttr.value) === null || _a === void 0 ? void 0 : _a.get());
-        });
+        const attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.STATUS_CATEGORY);
+        const statusAttr = attrs === null || attrs === void 0 ? void 0 : attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisNode_1.STATUS_ATTR; });
+        return this.normalizeStatus((_a = statusAttr === null || statusAttr === void 0 ? void 0 : statusAttr.value) === null || _a === void 0 ? void 0 : _a.get());
     }
     /**
      * Convenience predicate: true when the analysis is Active (the organ should run it).
      */
-    isAnalysisActive(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return (yield this.getStatus(analysisNode)) === 'Active';
-        });
+    async isAnalysisActive(analysisNode) {
+        return (await this.getStatus(analysisNode)) === 'Active';
     }
     /**
      * Writes the lifecycle status as a documentation attribute on the analysis node
      * (creating the category/attribute on first write). Normalizes first so the stored
      * value is always a valid status.
      */
-    setStatus(analysisNode, status) {
-        return __awaiter(this, void 0, void 0, function* () {
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.STATUS_CATEGORY, { [analysisNode_1.STATUS_ATTR]: this.normalizeStatus(status) });
-        });
+    async setStatus(analysisNode, status) {
+        await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.STATUS_CATEGORY, { [analysisNode_1.STATUS_ATTR]: this.normalizeStatus(status) });
     }
     /**
      * Coerces an arbitrary value into a valid {@link ErrorPolicy}. Only an explicit "stop"
@@ -286,22 +256,18 @@ class AnalyticNodeManagerService {
      * to {@link DEFAULT_ERROR_POLICY} (continue) when missing or invalid — including analyses
      * created before this feature existed, which therefore become fault-isolated by default.
      */
-    getErrorPolicy(analysisNode) {
+    async getErrorPolicy(analysisNode) {
         var _a;
-        return __awaiter(this, void 0, void 0, function* () {
-            const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.ERROR_POLICY_CATEGORY);
-            const policyAttr = attrs === null || attrs === void 0 ? void 0 : attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisNode_1.ERROR_POLICY_ATTR; });
-            return this.normalizeErrorPolicy((_a = policyAttr === null || policyAttr === void 0 ? void 0 : policyAttr.value) === null || _a === void 0 ? void 0 : _a.get());
-        });
+        const attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.ERROR_POLICY_CATEGORY);
+        const policyAttr = attrs === null || attrs === void 0 ? void 0 : attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisNode_1.ERROR_POLICY_ATTR; });
+        return this.normalizeErrorPolicy((_a = policyAttr === null || policyAttr === void 0 ? void 0 : policyAttr.value) === null || _a === void 0 ? void 0 : _a.get());
     }
     /**
      * Writes the error policy as a documentation attribute on the analysis node (creating the
      * category/attribute on first write). Normalizes first so the stored value is always valid.
      */
-    setErrorPolicy(analysisNode, policy) {
-        return __awaiter(this, void 0, void 0, function* () {
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.ERROR_POLICY_CATEGORY, { [analysisNode_1.ERROR_POLICY_ATTR]: this.normalizeErrorPolicy(policy) });
-        });
+    async setErrorPolicy(analysisNode, policy) {
+        await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.ERROR_POLICY_CATEGORY, { [analysisNode_1.ERROR_POLICY_ATTR]: this.normalizeErrorPolicy(policy) });
     }
     /**
      * Coerces arbitrary report settings into valid ones: counts are whole numbers from 0 to
@@ -333,26 +299,22 @@ class AnalyticNodeManagerService {
      * Reads which execution reports the analysis keeps, from its documentation attributes
      * (category {@link REPORTS_CATEGORY}). Defaults for analyses that have none.
      */
-    getReportSettings(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.REPORTS_CATEGORY);
-            const value = (label) => { var _a, _b; return (_b = (_a = attrs === null || attrs === void 0 ? void 0 : attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === label; })) === null || _a === void 0 ? void 0 : _a.value) === null || _b === void 0 ? void 0 : _b.get(); };
-            return this.normalizeReportSettings({
-                keep: value(analysisNode_1.REPORTS_ATTR_KEEP),
-                keepFailed: value(analysisNode_1.REPORTS_ATTR_KEEP_FAILED),
-                detailed: value(analysisNode_1.REPORTS_ATTR_DETAILED),
-            });
+    async getReportSettings(analysisNode) {
+        const attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(analysisNode, analysisNode_1.REPORTS_CATEGORY);
+        const value = (label) => { var _a, _b; return (_b = (_a = attrs === null || attrs === void 0 ? void 0 : attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === label; })) === null || _a === void 0 ? void 0 : _a.value) === null || _b === void 0 ? void 0 : _b.get(); };
+        return this.normalizeReportSettings({
+            keep: value(analysisNode_1.REPORTS_ATTR_KEEP),
+            keepFailed: value(analysisNode_1.REPORTS_ATTR_KEEP_FAILED),
+            detailed: value(analysisNode_1.REPORTS_ATTR_DETAILED),
         });
     }
     /** Writes which execution reports the analysis keeps, normalized first. */
-    setReportSettings(analysisNode, settings) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const normalized = this.normalizeReportSettings(settings);
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.REPORTS_CATEGORY, {
-                [analysisNode_1.REPORTS_ATTR_KEEP]: String(normalized.keep),
-                [analysisNode_1.REPORTS_ATTR_KEEP_FAILED]: String(normalized.keepFailed),
-                [analysisNode_1.REPORTS_ATTR_DETAILED]: String(normalized.detailed),
-            });
+    async setReportSettings(analysisNode, settings) {
+        const normalized = this.normalizeReportSettings(settings);
+        await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.REPORTS_CATEGORY, {
+            [analysisNode_1.REPORTS_ATTR_KEEP]: String(normalized.keep),
+            [analysisNode_1.REPORTS_ATTR_KEEP_FAILED]: String(normalized.keepFailed),
+            [analysisNode_1.REPORTS_ATTR_DETAILED]: String(normalized.detailed),
         });
     }
     /**
@@ -378,38 +340,30 @@ class AnalyticNodeManagerService {
             analysisNode.info.lastUpdate.set(ts);
         }
     }
-    getAnalysisNodesByContextName(contextName, graph) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const context = yield this.getContext(contextName, graph);
-            if (!context)
-                throw new Error(`Context with name ${contextName} not found`);
-            const analysisNodes = yield context.getChildren(analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION);
-            return analysisNodes;
-        });
+    async getAnalysisNodesByContextName(contextName, graph) {
+        const context = await this.getContext(contextName, graph);
+        if (!context)
+            throw new Error(`Context with name ${contextName} not found`);
+        const analysisNodes = await context.getChildren(analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION);
+        return analysisNodes;
     }
-    getAnalysisNodesByContextNode(contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const analysisNodes = yield contextNode.getChildren(analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION);
-            return analysisNodes;
-        });
+    async getAnalysisNodesByContextNode(contextNode) {
+        const analysisNodes = await contextNode.getChildren(analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION);
+        return analysisNodes;
     }
-    getAnalysisNodeByContextNode(contextNode, analysisNodeName) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const analysisNodes = yield this.getAnalysisNodesByContextNode(contextNode);
-            const analysisNode = analysisNodes.find((node) => node.getName().get() === analysisNodeName);
-            if (!analysisNode)
-                return undefined;
-            return analysisNode;
-        });
+    async getAnalysisNodeByContextNode(contextNode, analysisNodeName) {
+        const analysisNodes = await this.getAnalysisNodesByContextNode(contextNode);
+        const analysisNode = analysisNodes.find((node) => node.getName().get() === analysisNodeName);
+        if (!analysisNode)
+            return undefined;
+        return analysisNode;
     }
-    getAnalysisNode(contextName, analyticName, graph) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const analysisNodes = yield this.getAnalysisNodesByContextName(contextName, graph);
-            const analysisNode = analysisNodes.find((node) => node.getName().get() === analyticName);
-            if (!analysisNode)
-                return undefined;
-            return analysisNode;
-        });
+    async getAnalysisNode(contextName, analyticName, graph) {
+        const analysisNodes = await this.getAnalysisNodesByContextName(contextName, graph);
+        const analysisNode = analysisNodes.find((node) => node.getName().get() === analyticName);
+        if (!analysisNode)
+            return undefined;
+        return analysisNode;
     }
     // #endregion ANALYSIS
     // #region ANALYSIS DETAILS
@@ -421,96 +375,92 @@ class AnalyticNodeManagerService {
      * @param analysisNode - The SpinalNode of type analysisNode
      * @returns A round-trippable IAnalysisConfigJSON
      */
-    getAnalyticDetails(analysisNode) {
+    async getAnalyticDetails(analysisNode) {
         var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            const blockManager = new WorkflowBlockManagerService_1.default();
-            const context = yield this.getContextOfAnalytic(analysisNode);
-            // ── Anchor ──
-            const anchorNode = yield this.getAnalysisAnchorNodeNode(analysisNode);
-            const anchorTargets = yield anchorNode.getChildren(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION);
-            const anchorNodeId = anchorTargets.length > 0
-                ? anchorTargets[0]._server_id
-                : undefined;
-            // ── Workflows ──
-            const resolverNode = yield this.getAnalysisWorknodeResolverNode(analysisNode);
-            const inputNode = yield this.getAnalysisInputNode(analysisNode);
-            const executionNode = yield this.getAnalysisExecutionWorkflowNode(analysisNode);
-            const resolverDAG = yield blockManager.loadWorkflowDAG(resolverNode);
-            const inputDAG = yield blockManager.loadWorkflowDAG(inputNode);
-            const executionDAG = yield blockManager.loadWorkflowDAG(executionNode);
-            // ── Build result ──
-            const result = {
-                contextName: context.getName().get(),
-                analysisName: analysisNode.getName().get(),
-                // server_id is stable per-node across processes in modern BOS, so it's both the key
-                // organ-analysis assignment matches on and what the rest of the api-server loads by.
-                analysisId: analysisNode._server_id,
-                description: (_b = (_a = analysisNode.info.description) === null || _a === void 0 ? void 0 : _a.get()) !== null && _b !== void 0 ? _b : '',
-            };
-            if (anchorNodeId)
-                result.anchorNodeId = String(anchorNodeId);
-            if (resolverDAG.blocks.length > 0)
-                result.worknodeResolver = this.dagToWorkflowConfig(resolverDAG.blocks);
-            if (inputDAG.blocks.length > 0)
-                result.inputWorkflow = this.dagToWorkflowConfig(inputDAG.blocks);
-            if (executionDAG.blocks.length > 0)
-                result.executionWorkflow = this.dagToWorkflowConfig(executionDAG.blocks);
-            // ── Triggers ──
-            const triggers = yield this.getTriggerConfigs(analysisNode);
-            if (triggers.length > 0)
-                result.triggers = triggers;
-            // ── Concurrency ── (always emitted so the active strategy is explicit)
-            result.concurrency = yield this.getConcurrencyConfig(analysisNode);
-            // ── Status ── (always emitted so the lifecycle state is explicit)
-            result.status = yield this.getStatus(analysisNode);
-            // ── Error policy ── (always emitted so the failure behavior is explicit)
-            result.errorPolicy = yield this.getErrorPolicy(analysisNode);
-            // ── Execution reports kept ── (always emitted, like the other settings)
-            result.reports = yield this.getReportSettings(analysisNode);
-            return result;
-        });
+        const blockManager = new WorkflowBlockManagerService_1.default();
+        const context = await this.getContextOfAnalytic(analysisNode);
+        // ── Anchor ──
+        const anchorNode = await this.getAnalysisAnchorNodeNode(analysisNode);
+        const anchorTargets = await anchorNode.getChildren(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION);
+        const anchorNodeId = anchorTargets.length > 0
+            ? anchorTargets[0]._server_id
+            : undefined;
+        // ── Workflows ──
+        const resolverNode = await this.getAnalysisWorknodeResolverNode(analysisNode);
+        const inputNode = await this.getAnalysisInputNode(analysisNode);
+        const executionNode = await this.getAnalysisExecutionWorkflowNode(analysisNode);
+        const resolverDAG = await blockManager.loadWorkflowDAG(resolverNode);
+        const inputDAG = await blockManager.loadWorkflowDAG(inputNode);
+        const executionDAG = await blockManager.loadWorkflowDAG(executionNode);
+        // ── Build result ──
+        const result = {
+            contextName: context.getName().get(),
+            analysisName: analysisNode.getName().get(),
+            // server_id is stable per-node across processes in modern BOS, so it's both the key
+            // organ-analysis assignment matches on and what the rest of the api-server loads by.
+            analysisId: analysisNode._server_id,
+            description: (_b = (_a = analysisNode.info.description) === null || _a === void 0 ? void 0 : _a.get()) !== null && _b !== void 0 ? _b : '',
+        };
+        if (anchorNodeId)
+            result.anchorNodeId = String(anchorNodeId);
+        if (resolverDAG.blocks.length > 0)
+            result.worknodeResolver = this.dagToWorkflowConfig(resolverDAG.blocks);
+        if (inputDAG.blocks.length > 0)
+            result.inputWorkflow = this.dagToWorkflowConfig(inputDAG.blocks);
+        if (executionDAG.blocks.length > 0)
+            result.executionWorkflow = this.dagToWorkflowConfig(executionDAG.blocks);
+        // ── Triggers ──
+        const triggers = await this.getTriggerConfigs(analysisNode);
+        if (triggers.length > 0)
+            result.triggers = triggers;
+        // ── Concurrency ── (always emitted so the active strategy is explicit)
+        result.concurrency = await this.getConcurrencyConfig(analysisNode);
+        // ── Status ── (always emitted so the lifecycle state is explicit)
+        result.status = await this.getStatus(analysisNode);
+        // ── Error policy ── (always emitted so the failure behavior is explicit)
+        result.errorPolicy = await this.getErrorPolicy(analysisNode);
+        // ── Execution reports kept ── (always emitted, like the other settings)
+        result.reports = await this.getReportSettings(analysisNode);
+        return result;
     }
     /**
      * Reads the trigger configurations stored on the analysis trigger node.
      * Returns a clean, round-trippable array of ITriggerConfigJSON (undefined
      * fields stripped). Returns [] when no triggers are configured.
      */
-    getTriggerConfigs(analysisNode) {
+    async getTriggerConfigs(analysisNode) {
         var _a;
-        return __awaiter(this, void 0, void 0, function* () {
-            const triggerNode = yield this.getAnalysisTriggerNode(analysisNode);
-            const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(triggerNode, analysisTrigger_1.TRIGGER_CATEGORY);
-            const configAttr = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisTrigger_1.TRIGGER_ATTR_CONFIGS; });
-            if (!configAttr)
-                return [];
-            const raw = (_a = configAttr.value) === null || _a === void 0 ? void 0 : _a.get();
-            if (typeof raw !== 'string')
-                return [];
-            let parsed;
-            try {
-                parsed = JSON.parse(raw);
-            }
-            catch (_b) {
-                return [];
-            }
-            if (!Array.isArray(parsed))
-                return [];
-            // Strip undefined/null fields so the emitted JSON stays clean.
-            return parsed.map((t) => {
-                const clean = { type: t.type };
-                if (t.id != null)
-                    clean.id = t.id;
-                if (t.intervalTimeMs != null)
-                    clean.intervalTimeMs = t.intervalTimeMs;
-                if (t.cronExpression != null)
-                    clean.cronExpression = t.cronExpression;
-                if (t.inputRegister != null)
-                    clean.inputRegister = t.inputRegister;
-                if (t.threshold != null)
-                    clean.threshold = t.threshold;
-                return clean;
-            });
+        const triggerNode = await this.getAnalysisTriggerNode(analysisNode);
+        const attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(triggerNode, analysisTrigger_1.TRIGGER_CATEGORY);
+        const configAttr = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === analysisTrigger_1.TRIGGER_ATTR_CONFIGS; });
+        if (!configAttr)
+            return [];
+        const raw = (_a = configAttr.value) === null || _a === void 0 ? void 0 : _a.get();
+        if (typeof raw !== 'string')
+            return [];
+        let parsed;
+        try {
+            parsed = JSON.parse(raw);
+        }
+        catch {
+            return [];
+        }
+        if (!Array.isArray(parsed))
+            return [];
+        // Strip undefined/null fields so the emitted JSON stays clean.
+        return parsed.map((t) => {
+            const clean = { type: t.type };
+            if (t.id != null)
+                clean.id = t.id;
+            if (t.intervalTimeMs != null)
+                clean.intervalTimeMs = t.intervalTimeMs;
+            if (t.cronExpression != null)
+                clean.cronExpression = t.cronExpression;
+            if (t.inputRegister != null)
+                clean.inputRegister = t.inputRegister;
+            if (t.threshold != null)
+                clean.threshold = t.threshold;
+            return clean;
         });
     }
     // #endregion ANALYSIS DETAILS
@@ -666,209 +616,171 @@ class AnalyticNodeManagerService {
     }
     // #endregion DAG → JSON CONVERSION
     // #region ANCHOR
-    linkNodeToAnchorNode(anchorNode, nodeToLink, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            yield anchorNode.addChildInContext(nodeToLink, analysisAnchor_1.ANALYSIS_NODE_TO_ANCHOR_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-        });
+    async linkNodeToAnchorNode(anchorNode, nodeToLink, contextNode) {
+        await anchorNode.addChildInContext(nodeToLink, analysisAnchor_1.ANALYSIS_NODE_TO_ANCHOR_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
     }
-    removeLinkToAnchorNode(anchorNode, anchoredNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            anchorNode.removeChild(anchoredNode, analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-        });
+    async removeLinkToAnchorNode(anchorNode, anchoredNode) {
+        anchorNode.removeChild(anchoredNode, analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
     }
     // #endregion ANCHOR
     // #region NODE GLOBAL
-    removeChild(parentNode, childNode, relation) {
-        return __awaiter(this, void 0, void 0, function* () {
+    async removeChild(parentNode, childNode, relation) {
+        try {
+            await parentNode.removeChild(childNode, relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        }
+        catch (e) {
             try {
-                yield parentNode.removeChild(childNode, relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+                await parentNode.removeChild(childNode, relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_LST_PTR_TYPE);
             }
             catch (e) {
-                try {
-                    yield parentNode.removeChild(childNode, relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_LST_PTR_TYPE);
-                }
-                catch (e) {
-                    console.log(e);
-                }
+                console.log(e);
             }
-        });
+        }
     }
-    safeDeleteNode(node, shouldDeleteChildren = false) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const relations = node.getRelationNames();
-            for (const relation of relations) {
-                const children = yield node.getChildren(relation);
-                for (const child of children) {
-                    yield this.removeChild(node, child, relation);
-                    if (shouldDeleteChildren)
-                        yield child.removeFromGraph();
-                }
+    async safeDeleteNode(node, shouldDeleteChildren = false) {
+        const relations = node.getRelationNames();
+        for (const relation of relations) {
+            const children = await node.getChildren(relation);
+            for (const child of children) {
+                await this.removeChild(node, child, relation);
+                if (shouldDeleteChildren)
+                    await child.removeFromGraph();
             }
-            yield node.removeFromGraph();
-        });
+        }
+        await node.removeFromGraph();
     }
-    deleteAnalysisContext(contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const analysisNodes = yield contextNode.getChildren(analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION);
-            for (const analysisNode of analysisNodes) {
-                yield this.deleteAnalysisNode(analysisNode);
-            }
-            yield contextNode.removeFromGraph();
-        });
+    async deleteAnalysisContext(contextNode) {
+        const analysisNodes = await contextNode.getChildren(analysisNode_1.ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION);
+        for (const analysisNode of analysisNodes) {
+            await this.deleteAnalysisNode(analysisNode);
+        }
+        await contextNode.removeFromGraph();
     }
-    deleteAnalysisNode(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const anchorNode = yield this.getAnalysisAnchorNodeNode(analysisNode);
-            const relations = anchorNode.getRelationNames();
-            if (relations.includes(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION)) {
-                yield anchorNode.removeRelation(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            }
-            yield analysisNode.removeFromGraph();
-        });
+    async deleteAnalysisNode(analysisNode) {
+        const anchorNode = await this.getAnalysisAnchorNodeNode(analysisNode);
+        const relations = anchorNode.getRelationNames();
+        if (relations.includes(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION)) {
+            await anchorNode.removeRelation(analysisAnchor_1.ANCHOR_NODE_TO_LINKED_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        }
+        await analysisNode.removeFromGraph();
     }
     // #endregion NODE GLOBAL
     // #region ADD ANALYSIS SUBNODES
-    addWorkflowNodeToAnalysisNode(analysisNode, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const workflowNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
-                name: analysisExecutionWorkflow_1.EXECUTION_WORKFLOW_NODE_NAME,
-                type: analysisExecutionWorkflow_1.EXECUTION_WORKFLOW_NODE_TYPE
-            });
-            const workflowNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(workflowNodeId);
-            if (!workflowNode)
-                throw new Error('Failed to create workflow node');
-            yield analysisNode.addChildInContext(workflowNode, analysisExecutionWorkflow_1.ANALYSIS_NODE_TO_EXECUTION_WORKFLOW_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            return workflowNode;
+    async addWorkflowNodeToAnalysisNode(analysisNode, contextNode) {
+        const workflowNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
+            name: analysisExecutionWorkflow_1.EXECUTION_WORKFLOW_NODE_NAME,
+            type: analysisExecutionWorkflow_1.EXECUTION_WORKFLOW_NODE_TYPE
         });
+        const workflowNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(workflowNodeId);
+        if (!workflowNode)
+            throw new Error('Failed to create workflow node');
+        await analysisNode.addChildInContext(workflowNode, analysisExecutionWorkflow_1.ANALYSIS_NODE_TO_EXECUTION_WORKFLOW_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        return workflowNode;
     }
-    addInputNodeToAnalysisNode(analysisNode, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
-                name: analysisInput_1.INPUT_NODE_NAME,
-                type: analysisInput_1.INPUT_NODE_TYPE
-            });
-            const inputNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(inputNodeId);
-            if (!inputNode)
-                throw new Error('Failed to create inputs node');
-            yield analysisNode.addChildInContext(inputNode, analysisInput_1.ANALYSIS_NODE_TO_INPUT_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            return inputNode;
+    async addInputNodeToAnalysisNode(analysisNode, contextNode) {
+        const inputNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
+            name: analysisInput_1.INPUT_NODE_NAME,
+            type: analysisInput_1.INPUT_NODE_TYPE
         });
+        const inputNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(inputNodeId);
+        if (!inputNode)
+            throw new Error('Failed to create inputs node');
+        await analysisNode.addChildInContext(inputNode, analysisInput_1.ANALYSIS_NODE_TO_INPUT_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        return inputNode;
     }
-    addOutputNodeToAnalysisNode(analysisNode, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const outputNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
-                name: analysisOutput_1.OUTPUT_NODE_NAME,
-                type: analysisOutput_1.OUTPUT_NODE_TYPE
-            });
-            const outputNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(outputNodeId);
-            if (!outputNode)
-                throw new Error('Failed to create output node');
-            yield analysisNode.addChildInContext(outputNode, analysisOutput_1.ANALYSIS_NODE_TO_OUTPUT_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            return outputNode;
+    async addOutputNodeToAnalysisNode(analysisNode, contextNode) {
+        const outputNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
+            name: analysisOutput_1.OUTPUT_NODE_NAME,
+            type: analysisOutput_1.OUTPUT_NODE_TYPE
         });
+        const outputNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(outputNodeId);
+        if (!outputNode)
+            throw new Error('Failed to create output node');
+        await analysisNode.addChildInContext(outputNode, analysisOutput_1.ANALYSIS_NODE_TO_OUTPUT_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        return outputNode;
     }
-    addTriggerNodeToAnalysisNode(analysisNode, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const triggerNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
-                name: analysisTrigger_1.TRIGGER_NODE_NAME,
-                type: analysisTrigger_1.TRIGGER_NODE_TYPE
-            });
-            const triggerNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(triggerNodeId);
-            if (!triggerNode)
-                throw new Error('Failed to create trigger node');
-            yield analysisNode.addChildInContext(triggerNode, analysisTrigger_1.ANALYSIS_NODE_TO_TRIGGER_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            return triggerNode;
+    async addTriggerNodeToAnalysisNode(analysisNode, contextNode) {
+        const triggerNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
+            name: analysisTrigger_1.TRIGGER_NODE_NAME,
+            type: analysisTrigger_1.TRIGGER_NODE_TYPE
         });
+        const triggerNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(triggerNodeId);
+        if (!triggerNode)
+            throw new Error('Failed to create trigger node');
+        await analysisNode.addChildInContext(triggerNode, analysisTrigger_1.ANALYSIS_NODE_TO_TRIGGER_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        return triggerNode;
     }
-    addWorknodeResolverNodeToAnalysisNode(analysisNode, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const worknodeResolverNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
-                name: analysisWorknodeResolver_1.WORKNODE_RESOLVER_NODE_NAME,
-                type: analysisWorknodeResolver_1.WORKNODE_RESOLVER_NODE_TYPE
-            });
-            const worknodeResolverNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(worknodeResolverNodeId);
-            if (!worknodeResolverNode)
-                throw new Error('Failed to create worknode resolver node');
-            yield analysisNode.addChildInContext(worknodeResolverNode, analysisWorknodeResolver_1.ANALYSIS_NODE_TO_WORKNODE_RESOLVER_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            return worknodeResolverNode;
+    async addWorknodeResolverNodeToAnalysisNode(analysisNode, contextNode) {
+        const worknodeResolverNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
+            name: analysisWorknodeResolver_1.WORKNODE_RESOLVER_NODE_NAME,
+            type: analysisWorknodeResolver_1.WORKNODE_RESOLVER_NODE_TYPE
         });
+        const worknodeResolverNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(worknodeResolverNodeId);
+        if (!worknodeResolverNode)
+            throw new Error('Failed to create worknode resolver node');
+        await analysisNode.addChildInContext(worknodeResolverNode, analysisWorknodeResolver_1.ANALYSIS_NODE_TO_WORKNODE_RESOLVER_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        return worknodeResolverNode;
     }
-    addAnchorNodeToAnalysisNode(analysisNode, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const anchorNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
-                name: analysisAnchor_1.ANCHOR_NODE_NAME,
-                type: analysisAnchor_1.ANCHOR_NODE_TYPE
-            });
-            const anchorNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(anchorNodeId);
-            if (!anchorNode)
-                throw new Error('Failed to create anchor node');
-            yield analysisNode.addChildInContext(anchorNode, analysisAnchor_1.ANALYSIS_NODE_TO_ANCHOR_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            return anchorNode;
+    async addAnchorNodeToAnalysisNode(analysisNode, contextNode) {
+        const anchorNodeId = spinal_env_viewer_graph_service_1.SpinalGraphService.createNode({
+            name: analysisAnchor_1.ANCHOR_NODE_NAME,
+            type: analysisAnchor_1.ANCHOR_NODE_TYPE
         });
+        const anchorNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(anchorNodeId);
+        if (!anchorNode)
+            throw new Error('Failed to create anchor node');
+        await analysisNode.addChildInContext(anchorNode, analysisAnchor_1.ANALYSIS_NODE_TO_ANCHOR_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        return anchorNode;
     }
     // #endregion ADD ANALYSIS SUBNODES
     // #region GET ANALYSIS SUBNODES
-    getAnalysisExecutionWorkflowNode(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const workflowNode = yield analysisNode.getChild(((child) => child.getName().get() === analysisExecutionWorkflow_1.EXECUTION_WORKFLOW_NODE_NAME), analysisExecutionWorkflow_1.ANALYSIS_NODE_TO_EXECUTION_WORKFLOW_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            if (!workflowNode)
-                throw new Error('Workflow node not found for analysis node ' + analysisNode.getName().get());
-            return workflowNode;
-        });
+    async getAnalysisExecutionWorkflowNode(analysisNode) {
+        const workflowNode = await analysisNode.getChild(((child) => child.getName().get() === analysisExecutionWorkflow_1.EXECUTION_WORKFLOW_NODE_NAME), analysisExecutionWorkflow_1.ANALYSIS_NODE_TO_EXECUTION_WORKFLOW_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        if (!workflowNode)
+            throw new Error('Workflow node not found for analysis node ' + analysisNode.getName().get());
+        return workflowNode;
     }
-    getAnalysisInputNode(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const inputNode = yield analysisNode.getChild(((child) => child.getName().get() === analysisInput_1.INPUT_NODE_NAME), analysisInput_1.ANALYSIS_NODE_TO_INPUT_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            if (!inputNode)
-                throw new Error('Input node not found for analysis node ' + analysisNode.getName().get());
-            return inputNode;
-        });
+    async getAnalysisInputNode(analysisNode) {
+        const inputNode = await analysisNode.getChild(((child) => child.getName().get() === analysisInput_1.INPUT_NODE_NAME), analysisInput_1.ANALYSIS_NODE_TO_INPUT_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        if (!inputNode)
+            throw new Error('Input node not found for analysis node ' + analysisNode.getName().get());
+        return inputNode;
     }
-    getAnalysisOutputNode(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const outputNode = yield analysisNode.getChild(((child) => child.getName().get() === analysisOutput_1.OUTPUT_NODE_NAME), analysisOutput_1.ANALYSIS_NODE_TO_OUTPUT_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            if (!outputNode)
-                throw new Error('Output node not found for analysis node ' + analysisNode.getName().get());
-            return outputNode;
-        });
+    async getAnalysisOutputNode(analysisNode) {
+        const outputNode = await analysisNode.getChild(((child) => child.getName().get() === analysisOutput_1.OUTPUT_NODE_NAME), analysisOutput_1.ANALYSIS_NODE_TO_OUTPUT_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        if (!outputNode)
+            throw new Error('Output node not found for analysis node ' + analysisNode.getName().get());
+        return outputNode;
     }
-    getAnalysisTriggerNode(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const triggerNode = yield analysisNode.getChild(((child) => child.getName().get() === analysisTrigger_1.TRIGGER_NODE_NAME), analysisTrigger_1.ANALYSIS_NODE_TO_TRIGGER_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            if (!triggerNode)
-                throw new Error('Trigger node not found for analysis node ' + analysisNode.getName().get());
-            return triggerNode;
-        });
+    async getAnalysisTriggerNode(analysisNode) {
+        const triggerNode = await analysisNode.getChild(((child) => child.getName().get() === analysisTrigger_1.TRIGGER_NODE_NAME), analysisTrigger_1.ANALYSIS_NODE_TO_TRIGGER_NODE_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        if (!triggerNode)
+            throw new Error('Trigger node not found for analysis node ' + analysisNode.getName().get());
+        return triggerNode;
     }
-    getAnalysisWorknodeResolverNode(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const worknodeResolverNode = yield analysisNode.getChild(((child) => child.getName().get() === analysisWorknodeResolver_1.WORKNODE_RESOLVER_NODE_NAME), analysisWorknodeResolver_1.ANALYSIS_NODE_TO_WORKNODE_RESOLVER_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            if (!worknodeResolverNode)
-                throw new Error('Worknode resolver node not found for analysis node ' + analysisNode.getName().get());
-            return worknodeResolverNode;
-        });
+    async getAnalysisWorknodeResolverNode(analysisNode) {
+        const worknodeResolverNode = await analysisNode.getChild(((child) => child.getName().get() === analysisWorknodeResolver_1.WORKNODE_RESOLVER_NODE_NAME), analysisWorknodeResolver_1.ANALYSIS_NODE_TO_WORKNODE_RESOLVER_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        if (!worknodeResolverNode)
+            throw new Error('Worknode resolver node not found for analysis node ' + analysisNode.getName().get());
+        return worknodeResolverNode;
     }
-    getAnalysisAnchorNodeNode(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const anchorNode = yield analysisNode.getChild(((child) => child.getName().get() === analysisAnchor_1.ANCHOR_NODE_NAME), analysisAnchor_1.ANALYSIS_NODE_TO_ANCHOR_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-            if (!anchorNode)
-                throw new Error('Anchor node not found for analysis node ' + analysisNode.getName().get());
-            return anchorNode;
-        });
+    async getAnalysisAnchorNodeNode(analysisNode) {
+        const anchorNode = await analysisNode.getChild(((child) => child.getName().get() === analysisAnchor_1.ANCHOR_NODE_NAME), analysisAnchor_1.ANALYSIS_NODE_TO_ANCHOR_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
+        if (!anchorNode)
+            throw new Error('Anchor node not found for analysis node ' + analysisNode.getName().get());
+        return anchorNode;
     }
     // #endregion GET ANALYSIS SUBNODES
     // #region PRIVATE
     // #endregion PRIVATE
-    reverseChildrenOrder(node, relationName) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const myRelation = node.children.PtrLst[relationName].children;
-            const ids = myRelation.info.ids;
-            [ids[0], ids[1]] = [ids[1], ids[0]];
-            const myPtr = yield myRelation.ptr.load();
-            [myPtr[0], myPtr[1]] = [myPtr[1], myPtr[0]];
-            ids._signal_change();
-            myPtr._signal_change();
-        });
+    async reverseChildrenOrder(node, relationName) {
+        const myRelation = node.children.PtrLst[relationName].children;
+        const ids = myRelation.info.ids;
+        [ids[0], ids[1]] = [ids[1], ids[0]];
+        const myPtr = await myRelation.ptr.load();
+        [myPtr[0], myPtr[1]] = [myPtr[1], myPtr[0]];
+        ids._signal_change();
+        myPtr._signal_change();
     }
 }
 exports.default = AnalyticNodeManagerService;

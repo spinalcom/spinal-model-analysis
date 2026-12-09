@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CONVERSION_ALGORITHMS = void 0;
 const core_1 = require("./core");
@@ -20,7 +11,7 @@ exports.CONVERSION_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'string')
                 throw new Error('PARSE_NUMBER expects a string input');
             const parsed = Number(input);
@@ -28,7 +19,7 @@ exports.CONVERSION_ALGORITHMS = [
                 throw new Error(`PARSE_NUMBER: cannot parse "${input}" as a number`);
             }
             return parsed;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'BOOLEAN_TO_NUMBER',
@@ -38,11 +29,11 @@ exports.CONVERSION_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'boolean')
                 throw new Error('BOOLEAN_TO_NUMBER expects a boolean input');
             return input ? 1 : 0;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'NUMBER_TO_BOOLEAN',
@@ -52,11 +43,11 @@ exports.CONVERSION_ALGORITHMS = [
         ],
         outputType: 'boolean',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'number')
                 throw new Error('NUMBER_TO_BOOLEAN expects a number input');
             return input !== 0;
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=conversion.algorithms.js.map

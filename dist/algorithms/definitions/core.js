@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = exports.dryRunBehaviourOf = exports.isHeldBackInReplay = exports.replayBehaviourOf = exports.DEFAULT_TRACE_MAX_RUNS = void 0;
 const keywords_1 = require("./keywords");
@@ -53,11 +44,15 @@ const toNumber = (value, label = 'value') => {
 exports.toNumber = toNumber;
 const createAlgorithm = (definition) => {
     var _a, _b;
-    return Object.freeze(Object.assign(Object.assign({}, definition), { inputs: definition.inputs.map((i) => (Object.assign({}, i))), parameters: [...definition.parameters], 
+    return Object.freeze({
+        ...definition,
+        inputs: definition.inputs.map((i) => ({ ...i })),
+        parameters: [...definition.parameters],
         // Merge inline keywords with the central map (by name), de-duplicated.
         keywords: Object.freeze([
             ...new Set([...((_a = definition.keywords) !== null && _a !== void 0 ? _a : []), ...((_b = keywords_1.ALGORITHM_KEYWORDS[definition.name]) !== null && _b !== void 0 ? _b : [])]),
-        ]) }));
+        ]),
+    });
 };
 exports.createAlgorithm = createAlgorithm;
 class AlgorithmRegistry {
@@ -80,11 +75,9 @@ class AlgorithmRegistry {
     has(name) {
         return this.registry.has(name);
     }
-    execute(name, input, params, context) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const algorithm = this.get(name);
-            return yield algorithm.run(input, params, context);
-        });
+    async execute(name, input, params, context) {
+        const algorithm = this.get(name);
+        return await algorithm.run(input, params, context);
     }
     list() {
         return [...this.registry.values()];

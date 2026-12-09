@@ -1,6 +1,15 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isAnalyticAssigned = exports.removeAssignedAnalytic = exports.addAssignedAnalytic = exports.setAssignmentAnalytics = exports.setAssignmentEnabled = exports.readAssignment = exports.listAssignmentOrganNames = exports.loadAssignmentFile = exports.loadOrCreateAssignmentFile = exports.AnalysisAssignmentModel = exports.ANALYSIS_ASSIGNMENT_DIR = void 0;
+exports.AnalysisAssignmentModel = exports.ANALYSIS_ASSIGNMENT_DIR = void 0;
+exports.loadOrCreateAssignmentFile = loadOrCreateAssignmentFile;
+exports.loadAssignmentFile = loadAssignmentFile;
+exports.listAssignmentOrganNames = listAssignmentOrganNames;
+exports.readAssignment = readAssignment;
+exports.setAssignmentEnabled = setAssignmentEnabled;
+exports.setAssignmentAnalytics = setAssignmentAnalytics;
+exports.addAssignedAnalytic = addAssignedAnalytic;
+exports.removeAssignedAnalytic = removeAssignedAnalytic;
+exports.isAnalyticAssigned = isAnalyticAssigned;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_core_connectorjs_type_1 = require("spinal-core-connectorjs_type");
 /**
@@ -69,7 +78,6 @@ function loadOrCreateAssignmentFile(organName, conn) {
         });
     });
 }
-exports.loadOrCreateAssignmentFile = loadOrCreateAssignmentFile;
 /**
  * Loads an organ's assignment file, or resolves `null` if it doesn't exist (no creation).
  * Use from the api-server to read/manage another organ's assignment.
@@ -80,7 +88,6 @@ function loadAssignmentFile(organName, conn) {
         spinal_core_connectorjs_type_1.spinalCore.load(fs, filePath(organName), (file) => resolve(file), () => resolve(null));
     });
 }
-exports.loadAssignmentFile = loadAssignmentFile;
 /** Lists the organ names that have an assignment file (best-effort; [] if the dir is empty). */
 function listAssignmentOrganNames(conn) {
     const fs = resolveConn(conn);
@@ -103,7 +110,6 @@ function listAssignmentOrganNames(conn) {
         }
     });
 }
-exports.listAssignmentOrganNames = listAssignmentOrganNames;
 /** Reads a model into a plain { enabled, analytics } (safe on null/undefined). */
 function readAssignment(model) {
     var _a, _b, _c, _d;
@@ -116,17 +122,15 @@ function readAssignment(model) {
         if (Array.isArray(raw))
             analytics = raw.map((x) => String(x));
     }
-    catch (_e) {
+    catch {
         /* ignore — treat as empty */
     }
     return { enabled, analytics };
 }
-exports.readAssignment = readAssignment;
 /** Toggles filtered (assignment) mode for the organ owning this model. */
 function setAssignmentEnabled(model, enabled) {
     model.enabled.set(!!enabled);
 }
-exports.setAssignmentEnabled = setAssignmentEnabled;
 /** Replaces the whole assigned list (de-duplicated, order preserved). */
 function setAssignmentAnalytics(model, ids) {
     const lst = model.analytics;
@@ -140,7 +144,6 @@ function setAssignmentAnalytics(model, ids) {
         }
     }
 }
-exports.setAssignmentAnalytics = setAssignmentAnalytics;
 /** Adds one analysis id to the list. Returns false if it was already present. */
 function addAssignedAnalytic(model, analyticId) {
     const lst = model.analytics;
@@ -150,7 +153,6 @@ function addAssignedAnalytic(model, analyticId) {
     lst.push(s);
     return true;
 }
-exports.addAssignedAnalytic = addAssignedAnalytic;
 /** Removes one analysis id from the list. Returns false if it wasn't present. */
 function removeAssignedAnalytic(model, analyticId) {
     const lst = model.analytics;
@@ -160,7 +162,6 @@ function removeAssignedAnalytic(model, analyticId) {
     lst.remove(s);
     return true;
 }
-exports.removeAssignedAnalytic = removeAssignedAnalytic;
 /** Whether this organ should handle the given analysis id, per its record. */
 function isAnalyticAssigned(model, analyticId) {
     var _a, _b;
@@ -169,9 +170,8 @@ function isAnalyticAssigned(model, analyticId) {
     try {
         return ((_b = (_a = model.analytics) === null || _a === void 0 ? void 0 : _a.indexOf) === null || _b === void 0 ? void 0 : _b.call(_a, String(analyticId))) !== -1;
     }
-    catch (_c) {
+    catch {
         return false;
     }
 }
-exports.isAnalyticAssigned = isAnalyticAssigned;
 //# sourceMappingURL=AnalysisAssignmentService.js.map

@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.STRING_ALGORITHMS = void 0;
 const core_1 = require("./core");
@@ -40,7 +31,7 @@ exports.STRING_ALGORITHMS = [
         parameters: [
             { name: 'template', type: 'string', description: 'The template string with positional placeholders, e.g. "Bearer {0}".', multiline: true, required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const template = params === null || params === void 0 ? void 0 : params.template;
             if (typeof template !== 'string') {
                 throw new Error('FORMAT_STRING requires a string "template" parameter');
@@ -57,7 +48,7 @@ exports.STRING_ALGORITHMS = [
                 }
                 return stringifyValue(values[idx]);
             });
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=string.algorithms.js.map

@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.REGISTER_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -32,12 +23,12 @@ exports.REGISTER_ALGORITHMS = [
         inputs: [],
         outputType: 'SpinalNode',
         parameters: [],
-        run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (_input, _params, context) => {
             if (!(context === null || context === void 0 ? void 0 : context.selfNode)) {
                 throw new Error('CURRENT_NODE: no work node available in execution context');
             }
             return context.selfNode;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXECUTION_REFERENCE_TIME',
@@ -46,10 +37,10 @@ exports.REGISTER_ALGORITHMS = [
         inputs: [],
         outputType: 'number',
         parameters: [],
-        run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (_input, _params, context) => {
             var _a, _b;
             return (_b = (_a = context === null || context === void 0 ? void 0 : context.execution) === null || _a === void 0 ? void 0 : _a.referenceTime) !== null && _b !== void 0 ? _b : Date.now();
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_CURRENT_DATE',
@@ -58,9 +49,9 @@ exports.REGISTER_ALGORITHMS = [
         inputs: [],
         outputType: 'number',
         parameters: [],
-        run: () => __awaiter(void 0, void 0, void 0, function* () {
+        run: async () => {
             return Date.now();
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXECUTION_TRIGGER_TYPE',
@@ -68,10 +59,10 @@ exports.REGISTER_ALGORITHMS = [
         inputs: [],
         outputType: 'string',
         parameters: [],
-        run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _c, _d;
-            return (_d = (_c = context === null || context === void 0 ? void 0 : context.execution) === null || _c === void 0 ? void 0 : _c.trigger) === null || _d === void 0 ? void 0 : _d.type;
-        }),
+        run: async (_input, _params, context) => {
+            var _a, _b;
+            return (_b = (_a = context === null || context === void 0 ? void 0 : context.execution) === null || _a === void 0 ? void 0 : _a.trigger) === null || _b === void 0 ? void 0 : _b.type;
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXECUTION_TRIGGER_ID',
@@ -79,10 +70,10 @@ exports.REGISTER_ALGORITHMS = [
         inputs: [],
         outputType: 'string',
         parameters: [],
-        run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _e, _f;
-            return (_f = (_e = context === null || context === void 0 ? void 0 : context.execution) === null || _e === void 0 ? void 0 : _e.trigger) === null || _f === void 0 ? void 0 : _f.id;
-        }),
+        run: async (_input, _params, context) => {
+            var _a, _b;
+            return (_b = (_a = context === null || context === void 0 ? void 0 : context.execution) === null || _a === void 0 ? void 0 : _a.trigger) === null || _b === void 0 ? void 0 : _b.id;
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXECUTION_TRIGGER_INPUT_REGISTER',
@@ -90,10 +81,10 @@ exports.REGISTER_ALGORITHMS = [
         inputs: [],
         outputType: 'string',
         parameters: [],
-        run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _g, _h;
-            return (_h = (_g = context === null || context === void 0 ? void 0 : context.execution) === null || _g === void 0 ? void 0 : _g.trigger) === null || _h === void 0 ? void 0 : _h.inputRegister;
-        }),
+        run: async (_input, _params, context) => {
+            var _a, _b;
+            return (_b = (_a = context === null || context === void 0 ? void 0 : context.execution) === null || _a === void 0 ? void 0 : _a.trigger) === null || _b === void 0 ? void 0 : _b.inputRegister;
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXECUTION_TRIGGER_THRESHOLD',
@@ -101,10 +92,10 @@ exports.REGISTER_ALGORITHMS = [
         inputs: [],
         outputType: 'number',
         parameters: [],
-        run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _j, _k;
-            return (_k = (_j = context === null || context === void 0 ? void 0 : context.execution) === null || _j === void 0 ? void 0 : _j.trigger) === null || _k === void 0 ? void 0 : _k.threshold;
-        }),
+        run: async (_input, _params, context) => {
+            var _a, _b;
+            return (_b = (_a = context === null || context === void 0 ? void 0 : context.execution) === null || _a === void 0 ? void 0 : _a.trigger) === null || _b === void 0 ? void 0 : _b.threshold;
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_INPUT_REGISTER',
@@ -116,10 +107,10 @@ exports.REGISTER_ALGORITHMS = [
         ],
         outputType: 'any',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             // Pass through unchanged — the executor handles registration via block.registerAs
             return input;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'FETCH_INPUT_REGISTER',
@@ -135,9 +126,9 @@ exports.REGISTER_ALGORITHMS = [
                 required: true,
             },
         ],
-        run: () => __awaiter(void 0, void 0, void 0, function* () {
+        run: async () => {
             throw new Error('FETCH_INPUT_REGISTER is handled by the DAG executor, not called directly');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'ELEMENT',
@@ -146,9 +137,9 @@ exports.REGISTER_ALGORITHMS = [
         inputs: [],
         outputType: 'any',
         parameters: [],
-        run: () => __awaiter(void 0, void 0, void 0, function* () {
+        run: async () => {
             throw new Error('ELEMENT block is handled by the DAG executor, not called directly');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'FOREACH',
@@ -163,9 +154,9 @@ exports.REGISTER_ALGORITHMS = [
         ],
         outputType: 'any[]',
         parameters: [],
-        run: () => __awaiter(void 0, void 0, void 0, function* () {
+        run: async () => {
             throw new Error('FOREACH is handled by the DAG executor, not called directly');
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'FILTER',
@@ -181,9 +172,9 @@ exports.REGISTER_ALGORITHMS = [
         ],
         outputType: 'any[]',
         parameters: [],
-        run: () => __awaiter(void 0, void 0, void 0, function* () {
+        run: async () => {
             throw new Error('FILTER is handled by the DAG executor, not called directly');
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=register.algorithms.js.map

@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MAIL_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -62,7 +53,7 @@ function valueAsText(value) {
     try {
         return JSON.stringify(value);
     }
-    catch (_a) {
+    catch {
         return String(value);
     }
 }
@@ -95,7 +86,7 @@ exports.MAIL_ALGORITHMS = [
             { name: 'bcc', type: 'string', description: 'Optional BCC address(es), separated by "," or ";".', required: false },
             { name: 'dryRun', type: 'boolean', description: 'Build the mail without sending it (default false) — returns what would be sent.', default: false, required: false },
         ],
-        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params, context) => {
             var _a, _b;
             // One wired input → it IS the recipients (possibly a list of addresses); more → [to, ...values].
             const wired = (_a = context === null || context === void 0 ? void 0 : context.inputCount) !== null && _a !== void 0 ? _a : 1;
@@ -128,9 +119,15 @@ exports.MAIL_ALGORITHMS = [
             if ((0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.dryRun, false)) {
                 return { sent: false, dryRun: true, to, cc, bcc, subject, [format]: body };
             }
-            const result = yield (0, mailer_1.sendMail)(Object.assign({ to, cc: cc.length ? cc : undefined, bcc: bcc.length ? bcc : undefined, subject }, (format === 'html' ? { html: body } : { text: body })));
+            const result = await (0, mailer_1.sendMail)({
+                to,
+                cc: cc.length ? cc : undefined,
+                bcc: bcc.length ? bcc : undefined,
+                subject,
+                ...(format === 'html' ? { html: body } : { text: body }),
+            });
             return { sent: true, to, subject, messageId: result === null || result === void 0 ? void 0 : result.messageId };
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=mail.algorithms.js.map

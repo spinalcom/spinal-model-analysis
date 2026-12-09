@@ -1,17 +1,41 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.NETWORK_ALGORITHMS = void 0;
 const child_process_1 = require("child_process");
-const net = require("net");
+const net = __importStar(require("net"));
 const core_1 = require("./core");
 const utils_1 = require("../../services/utils");
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -55,7 +79,7 @@ const icmpAttempt = (host, timeoutMs) => new Promise((resolve) => {
     const noAnswer = `no answer within ${waitSeconds} s`;
     (0, child_process_1.execFile)('ping', ['-c', '1', '-W', String(waitSeconds), host], 
     // the margin covers resolving a host name, which -W does not bound; C locale for readable reasons
-    { timeout: waitSeconds * 1000 + 5000, env: Object.assign(Object.assign({}, process.env), { LC_ALL: 'C' }) }, (error, stdout, stderr) => {
+    { timeout: waitSeconds * 1000 + 5000, env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {
         var _a;
         if (!error)
             return resolve(null);
@@ -90,7 +114,7 @@ exports.NETWORK_ALGORITHMS = [
             { name: 'timeoutMs', type: 'number', description: `How long each attempt waits for an answer, in milliseconds (default ${DEFAULT_TIMEOUT_MS}; whole seconds for a ping).`, default: DEFAULT_TIMEOUT_MS, required: false },
             { name: 'attempts', type: 'number', description: `Attempts before the host counts as unreachable (default ${DEFAULT_ATTEMPTS}, at most ${MAX_ATTEMPTS}).`, default: DEFAULT_ATTEMPTS, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const rawHost = typeof input === 'string' && input.trim() !== '' ? input : params === null || params === void 0 ? void 0 : params.host;
             const host = typeof rawHost === 'string' ? rawHost.trim() : '';
             if (!host)
@@ -103,14 +127,14 @@ exports.NETWORK_ALGORITHMS = [
             const target = port === undefined ? host : `${host}:${port}`;
             let failure = null;
             for (let attempt = 0; attempt < attempts; attempt += 1) {
-                failure = port === undefined ? yield icmpAttempt(host, timeoutMs) : yield tcpAttempt(host, port, timeoutMs);
+                failure = port === undefined ? await icmpAttempt(host, timeoutMs) : await tcpAttempt(host, port, timeoutMs);
                 if (failure === null)
                     return true;
             }
             // Before reporting the host down, make sure ping itself works here: a missing command or a
             // forbidden ICMP socket would otherwise read as an outage on every run.
             if (port === undefined) {
-                const loopback = yield icmpAttempt('127.0.0.1', 1000);
+                const loopback = await icmpAttempt('127.0.0.1', 1000);
                 if (loopback !== null) {
                     throw new Error(`PING: the ping command does not work on the machine the analytic runs on (${loopback}), ` +
                         `so ${host} cannot be checked — set "port" to check a TCP port instead`);
@@ -118,7 +142,7 @@ exports.NETWORK_ALGORITHMS = [
             }
             (0, utils_1.logMessage)(`[PING] ${target} unreachable after ${attempts} attempt(s): ${failure}`);
             return false;
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=network.algorithms.js.map

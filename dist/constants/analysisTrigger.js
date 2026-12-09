@@ -20,7 +20,7 @@ var TRIGGER_TYPE;
     TRIGGER_TYPE["CRON"] = "CRON";
     /** Change-of-value: bind on input register models and execute on change */
     TRIGGER_TYPE["COV"] = "COV";
-})(TRIGGER_TYPE = exports.TRIGGER_TYPE || (exports.TRIGGER_TYPE = {}));
+})(TRIGGER_TYPE || (exports.TRIGGER_TYPE = TRIGGER_TYPE = {}));
 /** Optional identifier field shared by every trigger type. */
 const TRIGGER_ID_FIELD = {
     name: 'id',

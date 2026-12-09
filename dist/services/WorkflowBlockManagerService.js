@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
@@ -39,12 +30,10 @@ class WorkflowBlockManagerService {
      * @param options - Optional: block name, registerAs, foreachOutputBlockId
      * @returns The created block SpinalNode
      */
-    createBlock(parentNode, contextNode, algorithmName, parameters = {}, options) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const blockNode = this.createOrphanBlock(algorithmName, parameters, options);
-            yield parentNode.addChildInContext(blockNode, analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            return blockNode;
-        });
+    async createBlock(parentNode, contextNode, algorithmName, parameters = {}, options) {
+        const blockNode = this.createOrphanBlock(algorithmName, parameters, options);
+        await parentNode.addChildInContext(blockNode, analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        return blockNode;
     }
     /**
      * Creates a block SpinalNode without attaching it to any parent.
@@ -64,12 +53,10 @@ class WorkflowBlockManagerService {
      * iteration body, IF then / else branch). Sub-blocks form a mini-DAG under the container,
      * hanging off it through the slot's dedicated relation.
      */
-    createSubBlock(containerBlock, contextNode, slot, algorithmName, parameters = {}, options) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const blockNode = this.instantiateBlock(algorithmName, parameters, options, 'sub-block');
-            yield containerBlock.addChildInContext(blockNode, slot.relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-            return blockNode;
-        });
+    async createSubBlock(containerBlock, contextNode, slot, algorithmName, parameters = {}, options) {
+        const blockNode = this.instantiateBlock(algorithmName, parameters, options, 'sub-block');
+        await containerBlock.addChildInContext(blockNode, slot.relation, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+        return blockNode;
     }
     /** Creates a sub-block in a FOREACH / FILTER block's iteration body. */
     createForeachSubBlock(foreachBlock, contextNode, algorithmName, parameters = {}, options) {
@@ -118,24 +105,22 @@ class WorkflowBlockManagerService {
      * @param contextNode - The analysis context node
      * @param slotIndex - Optional input slot position (0-based). Appends if omitted.
      */
-    addDependency(sourceBlock, dependentBlock, contextNode, slotIndex) {
-        return __awaiter(this, void 0, void 0, function* () {
-            yield this.addEdge(sourceBlock, dependentBlock, contextNode);
-            // Update inputBlockIds on the dependent block
-            const currentIds = this.getInputBlockIds(dependentBlock);
-            const sourceId = sourceBlock.getId().get();
-            if (slotIndex !== undefined && slotIndex >= 0) {
-                // Pad with empty strings if needed, then insert at slot
-                while (currentIds.length < slotIndex) {
-                    currentIds.push('');
-                }
-                currentIds.splice(slotIndex, 0, sourceId);
+    async addDependency(sourceBlock, dependentBlock, contextNode, slotIndex) {
+        await this.addEdge(sourceBlock, dependentBlock, contextNode);
+        // Update inputBlockIds on the dependent block
+        const currentIds = this.getInputBlockIds(dependentBlock);
+        const sourceId = sourceBlock.getId().get();
+        if (slotIndex !== undefined && slotIndex >= 0) {
+            // Pad with empty strings if needed, then insert at slot
+            while (currentIds.length < slotIndex) {
+                currentIds.push('');
             }
-            else {
-                currentIds.push(sourceId);
-            }
-            dependentBlock.info.inputBlockIds.set(JSON.stringify(currentIds));
-        });
+            currentIds.splice(slotIndex, 0, sourceId);
+        }
+        else {
+            currentIds.push(sourceId);
+        }
+        dependentBlock.info.inputBlockIds.set(JSON.stringify(currentIds));
     }
     /**
      * Adds only the graph edge sourceBlock → dependentBlock, leaving inputBlockIds untouched.
@@ -143,20 +128,16 @@ class WorkflowBlockManagerService {
      * target into the DAG it is loading, so an edge across scopes would leak a nested block
      * into an outer DAG.
      */
-    addEdge(sourceBlock, dependentBlock, contextNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            yield sourceBlock.addChildInContext(dependentBlock, analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
-        });
+    async addEdge(sourceBlock, dependentBlock, contextNode) {
+        await sourceBlock.addChildInContext(dependentBlock, analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
     }
     /**
      * Adds a data-flow dependency between FOREACH sub-blocks.
      * Same as addDependency but within the context of a FOREACH sub-workflow.
      */
-    addSubBlockDependency(sourceSubBlock, dependentSubBlock, contextNode, slotIndex) {
-        return __awaiter(this, void 0, void 0, function* () {
-            // Uses the same relation for edges between sub-blocks
-            yield this.addDependency(sourceSubBlock, dependentSubBlock, contextNode, slotIndex);
-        });
+    async addSubBlockDependency(sourceSubBlock, dependentSubBlock, contextNode, slotIndex) {
+        // Uses the same relation for edges between sub-blocks
+        await this.addDependency(sourceSubBlock, dependentSubBlock, contextNode, slotIndex);
     }
     // ─────────────────────────────────────────────────────
     //  UPDATE BLOCKS
@@ -233,82 +214,74 @@ class WorkflowBlockManagerService {
      * @param workflowNode - The workflow SpinalNode (input, execution, or worknode resolver)
      * @returns The in-memory DAG representation
      */
-    loadWorkflowDAG(workflowNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const visited = new Map();
-            yield this.collectBlocks(workflowNode, visited);
-            return { blocks: [...visited.values()] };
-        });
+    async loadWorkflowDAG(workflowNode) {
+        const visited = new Map();
+        await this.collectBlocks(workflowNode, visited);
+        return { blocks: [...visited.values()] };
     }
     /**
      * Recursively collects all blocks reachable from a parent node.
      * Handles deduplication (a block with multiple parents is only processed once).
      */
-    collectBlocks(parentNode, visited) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const children = yield parentNode.getChildren(analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION);
-            for (const childNode of children) {
-                const childId = childNode.getId().get();
-                if (visited.has(childId))
-                    continue;
-                const block = this.blockNodeToMemory(childNode);
-                visited.set(childId, block);
-                yield this.attachSubWorkflows(block, childNode);
-                // Recurse to find downstream dependent blocks
-                yield this.collectBlocks(childNode, visited);
-            }
-        });
+    async collectBlocks(parentNode, visited) {
+        const children = await parentNode.getChildren(analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION);
+        for (const childNode of children) {
+            const childId = childNode.getId().get();
+            if (visited.has(childId))
+                continue;
+            const block = this.blockNodeToMemory(childNode);
+            visited.set(childId, block);
+            await this.attachSubWorkflows(block, childNode);
+            // Recurse to find downstream dependent blocks
+            await this.collectBlocks(childNode, visited);
+        }
     }
     /**
      * Loads a container block's sub-workflows onto its in-memory block: the iteration body
      * of a FOREACH / FILTER, or the then / else branches of an IF. A no-op for other blocks.
      */
-    attachSubWorkflows(block, blockNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName)) {
-                const sub = yield this.loadSubWorkflow(blockNode, analysisWorkflowBlock_1.ITERATION_SUB_WORKFLOW_SLOT);
-                if (!sub) {
-                    throw new Error(`${block.algorithmName} block "${block.name}" has no sub-workflow blocks`);
-                }
-                block.subWorkflow = sub;
+    async attachSubWorkflows(block, blockNode) {
+        if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName)) {
+            const sub = await this.loadSubWorkflow(blockNode, analysisWorkflowBlock_1.ITERATION_SUB_WORKFLOW_SLOT);
+            if (!sub) {
+                throw new Error(`${block.algorithmName} block "${block.name}" has no sub-workflow blocks`);
             }
-            if (block.algorithmName === 'IF') {
-                block.thenWorkflow = yield this.loadSubWorkflow(blockNode, analysisWorkflowBlock_1.IF_THEN_SUB_WORKFLOW_SLOT);
-                block.elseWorkflow = yield this.loadSubWorkflow(blockNode, analysisWorkflowBlock_1.IF_ELSE_SUB_WORKFLOW_SLOT);
-            }
-        });
+            block.subWorkflow = sub;
+        }
+        if (block.algorithmName === 'IF') {
+            block.thenWorkflow = await this.loadSubWorkflow(blockNode, analysisWorkflowBlock_1.IF_THEN_SUB_WORKFLOW_SLOT);
+            block.elseWorkflow = await this.loadSubWorkflow(blockNode, analysisWorkflowBlock_1.IF_ELSE_SUB_WORKFLOW_SLOT);
+        }
     }
     /**
      * Loads one sub-workflow slot of a container block: its root sub-blocks (via the slot's
      * relation), everything reachable from them, and the designated output block. Returns
      * undefined when the slot holds no sub-blocks (an IF branch that was not defined).
      */
-    loadSubWorkflow(containerNode, slot) {
+    async loadSubWorkflow(containerNode, slot) {
         var _a, _b;
-        return __awaiter(this, void 0, void 0, function* () {
-            const subRoots = yield containerNode.getChildren(slot.relation);
-            if (subRoots.length === 0)
-                return undefined;
-            const subVisited = new Map();
-            for (const subRoot of subRoots) {
-                const subId = subRoot.getId().get();
-                if (subVisited.has(subId))
-                    continue;
-                const block = this.blockNodeToMemory(subRoot);
-                subVisited.set(subId, block);
-                yield this.attachSubWorkflows(block, subRoot);
-                // Sub-block dependents use the normal block relation
-                yield this.collectBlocks(subRoot, subVisited);
-            }
-            const outputBlockId = containerNode.info[slot.outputField]
-                ? containerNode.info[slot.outputField].get()
-                : '';
-            if (!outputBlockId) {
-                throw new Error(`${(_b = (_a = containerNode.info.algorithmName) === null || _a === void 0 ? void 0 : _a.get()) !== null && _b !== void 0 ? _b : 'Container'} block ` +
-                    `"${containerNode.getName().get()}" is missing ${slot.outputField}`);
-            }
-            return { blocks: [...subVisited.values()], outputBlockId };
-        });
+        const subRoots = await containerNode.getChildren(slot.relation);
+        if (subRoots.length === 0)
+            return undefined;
+        const subVisited = new Map();
+        for (const subRoot of subRoots) {
+            const subId = subRoot.getId().get();
+            if (subVisited.has(subId))
+                continue;
+            const block = this.blockNodeToMemory(subRoot);
+            subVisited.set(subId, block);
+            await this.attachSubWorkflows(block, subRoot);
+            // Sub-block dependents use the normal block relation
+            await this.collectBlocks(subRoot, subVisited);
+        }
+        const outputBlockId = containerNode.info[slot.outputField]
+            ? containerNode.info[slot.outputField].get()
+            : '';
+        if (!outputBlockId) {
+            throw new Error(`${(_b = (_a = containerNode.info.algorithmName) === null || _a === void 0 ? void 0 : _a.get()) !== null && _b !== void 0 ? _b : 'Container'} block ` +
+                `"${containerNode.getName().get()}" is missing ${slot.outputField}`);
+        }
+        return { blocks: [...subVisited.values()], outputBlockId };
     }
     /**
      * Converts a block SpinalNode to its in-memory IWorkflowBlock representation.
@@ -324,7 +297,7 @@ class WorkflowBlockManagerService {
             if (paramStr)
                 parameters = JSON.parse(paramStr);
         }
-        catch (_e) {
+        catch {
             /* invalid JSON — use empty params */
         }
         const inputBlockIds = this.getInputBlockIds(blockNode);
@@ -350,7 +323,7 @@ class WorkflowBlockManagerService {
             try {
                 block.foreachConcurrency = JSON.parse(blockNode.info.foreachConcurrency.get());
             }
-            catch (_f) {
+            catch {
                 /* invalid JSON — leave undefined (executor falls back to SEQUENTIAL) */
             }
         }
@@ -370,7 +343,7 @@ class WorkflowBlockManagerService {
                 return [];
             return JSON.parse(raw);
         }
-        catch (_b) {
+        catch {
             return [];
         }
     }
@@ -386,7 +359,7 @@ class WorkflowBlockManagerService {
                 return [];
             return JSON.parse(raw);
         }
-        catch (_b) {
+        catch {
             return [];
         }
     }
@@ -406,18 +379,14 @@ class WorkflowBlockManagerService {
     /**
      * Gets all block nodes that are direct children of a workflow node.
      */
-    getWorkflowBlocks(workflowNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return workflowNode.getChildren(analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION);
-        });
+    async getWorkflowBlocks(workflowNode) {
+        return workflowNode.getChildren(analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION);
     }
     /**
      * Gets the sub-blocks of a FOREACH block.
      */
-    getForeachSubBlocks(foreachBlock) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return foreachBlock.getChildren(analysisWorkflowBlock_1.FOREACH_TO_SUB_BLOCK_RELATION);
-        });
+    async getForeachSubBlocks(foreachBlock) {
+        return foreachBlock.getChildren(analysisWorkflowBlock_1.FOREACH_TO_SUB_BLOCK_RELATION);
     }
 }
 exports.default = WorkflowBlockManagerService;

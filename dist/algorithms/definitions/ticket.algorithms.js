@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TICKET_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -64,7 +55,7 @@ function readTicketInput(value) {
                 if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
                     return parsed;
             }
-            catch (_a) {
+            catch {
                 // Not JSON: it is a name that starts with "{".
             }
         }
@@ -95,22 +86,20 @@ const resolveIfExists = (raw) => {
     throw new Error(`CREATE_TICKET: "ifExists" must be "allow", "reuse" or "error", got ${JSON.stringify(raw)}`);
 };
 /** The target's ticket with this name in a step of this process — any step, the archive included. */
-function findTicket(target, relationName, name, processId) {
-    return __awaiter(this, void 0, void 0, function* () {
-        for (const ticket of (yield target.getChildren([relationName]))) {
-            if (ticket.getType().get() !== TICKET_NODE_TYPE || ticket.getName().get() !== name)
+async function findTicket(target, relationName, name, processId) {
+    for (const ticket of (await target.getChildren([relationName]))) {
+        if (ticket.getType().get() !== TICKET_NODE_TYPE || ticket.getName().get() !== name)
+            continue;
+        // A ticket's parents through the ticket relation are its step and the node(s) it is attached to.
+        for (const step of (await ticket.getParents([TICKET_RELATION_NAME]))) {
+            if (step.getType().get() !== STEP_NODE_TYPE)
                 continue;
-            // A ticket's parents through the ticket relation are its step and the node(s) it is attached to.
-            for (const step of (yield ticket.getParents([TICKET_RELATION_NAME]))) {
-                if (step.getType().get() !== STEP_NODE_TYPE)
-                    continue;
-                const processes = (yield step.getParents([STEP_RELATION_NAME]));
-                if (processes.some((process) => process.getId().get() === processId))
-                    return ticket;
-            }
+            const processes = (await step.getParents([STEP_RELATION_NAME]));
+            if (processes.some((process) => process.getId().get() === processId))
+                return ticket;
         }
-        return undefined;
-    });
+    }
+    return undefined;
 }
 /**
  * Resolves a ticket context (workflow) by name and registers it in the graph
@@ -170,7 +159,7 @@ exports.TICKET_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params, runContext) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params, runContext) => {
             var _a;
             // One wired input → the node; two → [node, ticket]. A ticket input is never a node, which is
             // what tells the pair apart from a list of nodes wired alone.
@@ -231,7 +220,7 @@ exports.TICKET_ALGORITHMS = [
             const contextId = context.getId().get();
             // Resolve the process (domain) by name → first match. Processes are the context's
             // children; traverse them directly so we don't depend on getGraph() either.
-            const processes = (yield context.getChildrenInContext(context));
+            const processes = (await context.getChildrenInContext(context));
             const process = processes.find((p) => { var _a, _b, _c; return ((_c = (_a = p === null || p === void 0 ? void 0 : p.getName) === null || _a === void 0 ? void 0 : (_b = _a.call(p)).get) === null || _c === void 0 ? void 0 : _c.call(_b)) === processName; });
             if (!process) {
                 throw new Error(`CREATE_TICKET: process (domain) "${processName}" not found in workflow "${contextName}"`);
@@ -246,25 +235,25 @@ exports.TICKET_ALGORITHMS = [
             spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(target);
             const targetId = target.getId().get();
             // The service drops the ticket into the process's first step.
-            const create = () => __awaiter(void 0, void 0, void 0, function* () {
-                const ticketId = yield ticketService.addTicket(Object.assign({}, ticketInfo), processId, contextId, targetId, ticketType);
+            const create = async () => {
+                const ticketId = await ticketService.addTicket({ ...ticketInfo }, processId, contextId, targetId, ticketType);
                 // addTicket registers the ticket node (graphServiceAddNode), so it's resolvable here.
                 const ticketNode = spinal_env_viewer_graph_service_1.SpinalGraphService.getRealNode(ticketId);
                 if (!ticketNode) {
                     throw new Error(`CREATE_TICKET: ticket "${ticketId}" was created but could not be resolved as a node`);
                 }
                 if (attributesCategory !== TICKET_INFO_CATEGORY && Object.keys(extraAttributes).length > 0) {
-                    yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(ticketNode, attributesCategory, extraAttributes);
+                    await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(ticketNode, attributesCategory, extraAttributes);
                 }
                 return ticketNode;
-            });
+            };
             if (ifExists === 'allow')
                 return create();
             // Get-or-create, serialized per (node, process, name) so parallel FOREACH iterations
             // cannot both miss the lookup and create the ticket twice.
             const relationName = ticketType === 'Alarm' ? ALARM_RELATION_NAME : TICKET_RELATION_NAME;
-            return (0, concurrency_1.withKeyLock)(`ticket|${targetId}|${processId}|${relationName}|${ticketName}`, () => __awaiter(void 0, void 0, void 0, function* () {
-                const existing = yield findTicket(target, relationName, ticketName, processId);
+            return (0, concurrency_1.withKeyLock)(`ticket|${targetId}|${processId}|${relationName}|${ticketName}`, async () => {
+                const existing = await findTicket(target, relationName, ticketName, processId);
                 if (!existing)
                     return create();
                 if (ifExists === 'error') {
@@ -272,8 +261,8 @@ exports.TICKET_ALGORITHMS = [
                 }
                 spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(existing);
                 return existing;
-            }));
-        }),
+            });
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_TICKETS_FROM_NODE',
@@ -287,17 +276,17 @@ exports.TICKET_ALGORITHMS = [
         ],
         outputType: 'SpinalNode[]',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (!isSpinalNode(input)) {
                 throw new Error('GET_TICKETS_FROM_NODE expects a SpinalNode input (the node whose tickets to list)');
             }
             spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(input);
             // Tickets hang off the node via the ticket relation — pure node traversal, no ticket service.
-            const tickets = (yield input.getChildren([TICKET_RELATION_NAME]));
+            const tickets = (await input.getChildren([TICKET_RELATION_NAME]));
             // Register each ticket so a downstream MOVE_TICKET_TO_NEXT_STEP can resolve it.
             tickets.forEach((t) => spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(t));
             return tickets;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'MOVE_TICKET_TO_NEXT_STEP',
@@ -313,7 +302,7 @@ exports.TICKET_ALGORITHMS = [
         parameters: [
             { name: 'contextName', type: 'string', description: 'Name of the ticket context (a.k.a. workflow) the ticket belongs to.', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!isSpinalNode(input)) {
                 throw new Error('MOVE_TICKET_TO_NEXT_STEP expects a SpinalNode input (the ticket node to advance)');
             }
@@ -332,11 +321,11 @@ exports.TICKET_ALGORITHMS = [
             // so the service's getRealNode lookups for all three nodes succeed.
             const context = resolveTicketContext(contextName, 'MOVE_TICKET_TO_NEXT_STEP');
             const contextId = context.getId().get();
-            const processNode = (yield ticketService.getTicketProcess(ticketId));
+            const processNode = (await ticketService.getTicketProcess(ticketId));
             const processId = processNode.getId().get();
-            yield ticketService.moveTicketToNextStep(contextId, processId, ticketId);
+            await ticketService.moveTicketToNextStep(contextId, processId, ticketId);
             return input;
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=ticket.algorithms.js.map

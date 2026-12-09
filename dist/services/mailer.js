@@ -20,17 +20,9 @@
  * Sending goes through spinal-service-mailer, which must be installed in the organ. It ships as
  * ESM, so it is loaded with a native dynamic import, lazily and once (see excel.algorithms.ts).
  */
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendMail = exports.setMailSender = void 0;
+exports.setMailSender = setMailSender;
+exports.sendMail = sendMail;
 const DEFAULT_MAX_PER_MINUTE = 60;
 const _importESM = new Function('specifier', 'return import(specifier);');
 let customSender;
@@ -46,7 +38,6 @@ function setMailSender(sender) {
     smtpSenderPromise = null;
     recentSends = [];
 }
-exports.setMailSender = setMailSender;
 function readSmtpConfig() {
     var _a, _b, _c, _d, _e;
     const env = process.env;
@@ -74,43 +65,41 @@ function readSmtpConfig() {
         defaultFrom: from,
     };
 }
-function getSmtpSender() {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (!smtpSenderPromise) {
-            const pending = (() => __awaiter(this, void 0, void 0, function* () {
-                var _a, _b;
-                const config = readSmtpConfig();
-                let mailerModule;
+async function getSmtpSender() {
+    if (!smtpSenderPromise) {
+        const pending = (async () => {
+            var _a, _b;
+            const config = readSmtpConfig();
+            let mailerModule;
+            try {
+                mailerModule = await _importESM('spinal-service-mailer');
+            }
+            catch (error) {
+                const reason = error instanceof Error ? error.message : String(error);
+                throw new Error(`Mail: the "spinal-service-mailer" package is not installed in this organ (${reason})`);
+            }
+            const SpinalMailer = (_a = mailerModule === null || mailerModule === void 0 ? void 0 : mailerModule.SpinalMailer) !== null && _a !== void 0 ? _a : (_b = mailerModule === null || mailerModule === void 0 ? void 0 : mailerModule.default) === null || _b === void 0 ? void 0 : _b.SpinalMailer;
+            if (typeof SpinalMailer !== 'function') {
+                throw new Error('Mail: could not load SpinalMailer from "spinal-service-mailer" (unexpected module shape)');
+            }
+            const mailer = new SpinalMailer(config);
+            return async (message) => {
                 try {
-                    mailerModule = yield _importESM('spinal-service-mailer');
+                    return await mailer.send(message);
                 }
                 catch (error) {
-                    const reason = error instanceof Error ? error.message : String(error);
-                    throw new Error(`Mail: the "spinal-service-mailer" package is not installed in this organ (${reason})`);
+                    throw explainSmtpRefusal(error, config.host, Boolean(config.auth));
                 }
-                const SpinalMailer = (_a = mailerModule === null || mailerModule === void 0 ? void 0 : mailerModule.SpinalMailer) !== null && _a !== void 0 ? _a : (_b = mailerModule === null || mailerModule === void 0 ? void 0 : mailerModule.default) === null || _b === void 0 ? void 0 : _b.SpinalMailer;
-                if (typeof SpinalMailer !== 'function') {
-                    throw new Error('Mail: could not load SpinalMailer from "spinal-service-mailer" (unexpected module shape)');
-                }
-                const mailer = new SpinalMailer(config);
-                return (message) => __awaiter(this, void 0, void 0, function* () {
-                    try {
-                        return yield mailer.send(message);
-                    }
-                    catch (error) {
-                        throw explainSmtpRefusal(error, config.host, Boolean(config.auth));
-                    }
-                });
-            }))();
-            // A failed setup (missing config or package) is not cached: it is retried on the next mail.
-            pending.catch(() => {
-                if (smtpSenderPromise === pending)
-                    smtpSenderPromise = null;
-            });
-            smtpSenderPromise = pending;
-        }
-        return smtpSenderPromise;
-    });
+            };
+        })();
+        // A failed setup (missing config or package) is not cached: it is retried on the next mail.
+        pending.catch(() => {
+            if (smtpSenderPromise === pending)
+                smtpSenderPromise = null;
+        });
+        smtpSenderPromise = pending;
+    }
+    return smtpSenderPromise;
 }
 /**
  * The two refusals a misconfigured account gets, rewritten with the fix. Raw SMTP replies (e.g.
@@ -146,12 +135,9 @@ function takeSendSlot(now = Date.now()) {
     recentSends.push(now);
 }
 /** Sends a mail from the organ's account (see the header for the configuration). */
-function sendMail(message) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const sender = customSender !== null && customSender !== void 0 ? customSender : (yield getSmtpSender());
-        takeSendSlot();
-        return sender(message);
-    });
+async function sendMail(message) {
+    const sender = customSender !== null && customSender !== void 0 ? customSender : (await getSmtpSender());
+    takeSendSlot();
+    return sender(message);
 }
-exports.sendMail = sendMail;
 //# sourceMappingURL=mailer.js.map

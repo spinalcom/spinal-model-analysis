@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OBJECT_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -21,7 +12,7 @@ exports.OBJECT_ALGORITHMS = [
         parameters: [
             { name: 'json', type: 'string', description: 'Optional JSON string to initialize the object', multiline: true, required: false },
         ],
-        run: (_input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (_input, params) => {
             const json = params === null || params === void 0 ? void 0 : params.json;
             if (typeof json === 'string' && json.length > 0) {
                 // Validate JSON
@@ -29,7 +20,7 @@ exports.OBJECT_ALGORITHMS = [
                 return json;
             }
             return '{}';
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_PROPERTY',
@@ -44,7 +35,7 @@ exports.OBJECT_ALGORITHMS = [
         parameters: [
             { name: 'key', type: 'string', description: 'The property key (supports dot notation for nested access)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const live = input !== null && typeof input === 'object';
             if (live && typeof input.getId === 'function') {
                 throw new Error('GET_PROPERTY reads objects, not nodes — use GET_NODE_INFO or GET_ATTRIBUTE for a node');
@@ -73,7 +64,7 @@ exports.OBJECT_ALGORITHMS = [
             if (live)
                 return current;
             return typeof current === 'object' ? JSON.stringify(current) : String(current);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_PROPERTY',
@@ -86,7 +77,7 @@ exports.OBJECT_ALGORITHMS = [
             { name: 'key', type: 'string', description: 'The property key (supports dot notation for nested access)', required: true },
             { name: 'value', type: 'string', description: 'The value to set (will be parsed as JSON if possible)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON string input');
             const key = params === null || params === void 0 ? void 0 : params.key;
@@ -102,7 +93,7 @@ exports.OBJECT_ALGORITHMS = [
             try {
                 parsedValue = JSON.parse(String(rawValue));
             }
-            catch (_a) {
+            catch {
                 parsedValue = rawValue;
             }
             const parts = key.split('.');
@@ -115,7 +106,7 @@ exports.OBJECT_ALGORITHMS = [
             }
             current[parts[parts.length - 1]] = parsedValue;
             return JSON.stringify(obj);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_PROPERTY_DYNAMIC',
@@ -128,7 +119,7 @@ exports.OBJECT_ALGORITHMS = [
         parameters: [
             { name: 'key', type: 'string', description: 'The property key (supports dot notation)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('SET_PROPERTY_DYNAMIC expects 2 inputs: [jsonString, value]');
             }
@@ -151,7 +142,7 @@ exports.OBJECT_ALGORITHMS = [
             }
             current[parts[parts.length - 1]] = value;
             return JSON.stringify(obj);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'DELETE_PROPERTY',
@@ -163,7 +154,7 @@ exports.OBJECT_ALGORITHMS = [
         parameters: [
             { name: 'key', type: 'string', description: 'The property key to delete (supports dot notation)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON string input');
             const key = params === null || params === void 0 ? void 0 : params.key;
@@ -181,7 +172,7 @@ exports.OBJECT_ALGORITHMS = [
             }
             delete current[parts[parts.length - 1]];
             return JSON.stringify(obj);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'MERGE_OBJECTS',
@@ -192,7 +183,7 @@ exports.OBJECT_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('MERGE_OBJECTS expects 2 inputs: [jsonString1, jsonString2]');
             }
@@ -202,8 +193,8 @@ exports.OBJECT_ALGORITHMS = [
             }
             const obj1 = JSON.parse(str1);
             const obj2 = JSON.parse(str2);
-            return JSON.stringify(Object.assign(Object.assign({}, obj1), obj2));
-        }),
+            return JSON.stringify({ ...obj1, ...obj2 });
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'HAS_PROPERTY',
@@ -215,7 +206,7 @@ exports.OBJECT_ALGORITHMS = [
         parameters: [
             { name: 'key', type: 'string', description: 'The property key to check (supports dot notation)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON string input');
             const key = params === null || params === void 0 ? void 0 : params.key;
@@ -234,7 +225,7 @@ exports.OBJECT_ALGORITHMS = [
                 current = current[part];
             }
             return true;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_KEYS',
@@ -244,7 +235,7 @@ exports.OBJECT_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON string input');
             const obj = JSON.parse(input);
@@ -252,7 +243,7 @@ exports.OBJECT_ALGORITHMS = [
                 throw new Error('Input is not a JSON object');
             }
             return JSON.stringify(Object.keys(obj));
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=object.algorithms.js.map

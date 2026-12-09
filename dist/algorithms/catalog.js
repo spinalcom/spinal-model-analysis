@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAlgorithmCatalog = exports.getAlgorithmCategory = exports.ALGORITHM_CATEGORIES = void 0;
+exports.ALGORITHM_CATEGORIES = void 0;
+exports.getAlgorithmCategory = getAlgorithmCategory;
+exports.getAlgorithmCatalog = getAlgorithmCatalog;
 const algorithms_1 = require("./algorithms");
 const localize_1 = require("../i18n/localize");
 /** The categories, in the order a builder lists them: get data → compute → decide → act. */
@@ -56,7 +58,6 @@ function getAlgorithmCategory(algorithm) {
     const categoryId = (_a = algorithm.category) !== null && _a !== void 0 ? _a : CATEGORY_BY_NAME.get(algorithm.name);
     return categoryId && KNOWN_CATEGORY_IDS.has(categoryId) ? categoryId : OTHER_CATEGORY.id;
 }
-exports.getAlgorithmCategory = getAlgorithmCategory;
 /**
  * The localized catalog (English by default), ready to serve: categories in display order and
  * the algorithms of each. Any missing translation falls back to English.
@@ -67,7 +68,7 @@ function getAlgorithmCatalog(locale, definitions = algorithms_1.ALGORITHM_DEFINI
     const algorithms = {};
     for (const definition of definitions) {
         const categoryId = getAlgorithmCategory(definition);
-        ((_a = algorithms[categoryId]) !== null && _a !== void 0 ? _a : (algorithms[categoryId] = [])).push(Object.assign(Object.assign({}, (0, localize_1.localizeAlgorithm)(definition, locale)), { category: categoryId }));
+        ((_a = algorithms[categoryId]) !== null && _a !== void 0 ? _a : (algorithms[categoryId] = [])).push({ ...(0, localize_1.localizeAlgorithm)(definition, locale), category: categoryId });
     }
     const categories = [...exports.ALGORITHM_CATEGORIES, OTHER_CATEGORY]
         .filter((category) => { var _a; return (_a = algorithms[category.id]) === null || _a === void 0 ? void 0 : _a.length; })
@@ -86,5 +87,4 @@ function getAlgorithmCatalog(locale, definitions = algorithms_1.ALGORITHM_DEFINI
         ordered[category.id] = algorithms[category.id];
     return { categories, algorithms: ordered, count: definitions.length };
 }
-exports.getAlgorithmCatalog = getAlgorithmCatalog;
 //# sourceMappingURL=catalog.js.map

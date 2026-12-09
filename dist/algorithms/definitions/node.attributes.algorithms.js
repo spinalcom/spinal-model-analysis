@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.NODE_ATTRIBUTES_ALGORITHMS = void 0;
 const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-viewer-plugin-documentation-service");
@@ -34,7 +25,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             { name: 'categoryName', type: 'string', description: 'The attribute category name', required: true },
             { name: 'label', type: 'string', description: 'The attribute label', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             var _a;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
@@ -46,12 +37,12 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             if (typeof label !== 'string' || label.length === 0) {
                 throw new Error('Invalid or missing label parameter');
             }
-            const attr = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.findOneAttributeInCategory(input, categoryName, label);
+            const attr = await spinal_env_viewer_plugin_documentation_service_1.attributeService.findOneAttributeInCategory(input, categoryName, label);
             if (attr === -1) {
                 throw new Error(`Attribute "${label}" not found in category "${categoryName}"`);
             }
             return (_a = attr.value) === null || _a === void 0 ? void 0 : _a.get();
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_ATTRIBUTE',
@@ -68,7 +59,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             { name: 'createIfNotExist', type: 'boolean', description: 'If true, creates the attribute if it does not exist. If false, only updates existing attributes (default: true).', default: true, required: false },
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('SET_ATTRIBUTE expects 2 inputs: [node, value]');
             }
@@ -87,7 +78,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
                 throw new Error('Invalid or missing label parameter');
             }
             if (!createIfNotExist) {
-                const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, categoryName);
+                const attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(node, categoryName);
                 const existing = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === label; });
                 if (!existing) {
                     throw new Error(`Attribute "${label}" not found in category "${categoryName}" and createIfNotExist is false`);
@@ -97,9 +88,9 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             // cast to `any` so this compiles against any version. On an older doc-service the
             // extra arg is harmlessly ignored — the attribute still updates, it just doesn't
             // stamp directModificationDate.
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(node, categoryName, { [label]: (0, utils_1.toAttributeText)(value) }, updateDirectModificationDate);
+            await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(node, categoryName, { [label]: (0, utils_1.toAttributeText)(value) }, updateDirectModificationDate);
             return value;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_ATTRIBUTE_PARAM',
@@ -116,7 +107,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             { name: 'createIfNotExist', type: 'boolean', description: 'If true, creates the attribute if it does not exist. If false, only updates existing attributes (default: true).', default: true, required: false },
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
             const categoryName = params === null || params === void 0 ? void 0 : params.categoryName;
@@ -134,7 +125,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
                 throw new Error('Invalid or missing value parameter');
             }
             if (!createIfNotExist) {
-                const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(input, categoryName);
+                const attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(input, categoryName);
                 const existing = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === label; });
                 if (!existing) {
                     throw new Error(`Attribute "${label}" not found in category "${categoryName}" and createIfNotExist is false`);
@@ -142,9 +133,9 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             }
             // See note above: the 4th arg is doc-service-version-dependent, cast for compile
             // portability; harmlessly ignored on an older doc-service.
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(input, categoryName, { [label]: String(value) }, updateDirectModificationDate);
+            await spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(input, categoryName, { [label]: String(value) }, updateDirectModificationDate);
             return value;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_ALL_ATTRIBUTES',
@@ -157,8 +148,8 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
         parameters: [
             { name: 'categoryName', type: 'string', description: 'The attribute category name', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _b, _c;
+        run: async (input, params) => {
+            var _a, _b;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
             const categoryName = params === null || params === void 0 ? void 0 : params.categoryName;
@@ -167,20 +158,20 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             }
             let attrs;
             if (categoryName) {
-                attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(input, categoryName);
+                attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(input, categoryName);
             }
             else {
-                attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAllAttributes(input);
+                attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAllAttributes(input);
             }
             const result = {};
             for (const attr of attrs) {
-                const label = (_b = attr.label) === null || _b === void 0 ? void 0 : _b.get();
-                const value = (_c = attr.value) === null || _c === void 0 ? void 0 : _c.get();
+                const label = (_a = attr.label) === null || _a === void 0 ? void 0 : _a.get();
+                const value = (_b = attr.value) === null || _b === void 0 ? void 0 : _b.get();
                 if (label)
                     result[label] = value;
             }
             return JSON.stringify(result);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_ATTRIBUTE_MODEL',
@@ -194,7 +185,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             { name: 'categoryName', type: 'string', description: 'The attribute category name', required: true },
             { name: 'label', type: 'string', description: 'The attribute label', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
             const categoryName = params === null || params === void 0 ? void 0 : params.categoryName;
@@ -205,13 +196,13 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             if (typeof label !== 'string' || label.length === 0) {
                 throw new Error('Invalid or missing label parameter');
             }
-            const attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(input, categoryName);
+            const attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(input, categoryName);
             const attr = attrs.find((a) => { var _a; return ((_a = a.label) === null || _a === void 0 ? void 0 : _a.get()) === label; });
             if (!attr) {
                 throw new Error(`Attribute "${label}" not found in category "${categoryName}"`);
             }
             return attr;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_ALL_ATTRIBUTE_MODELS',
@@ -224,7 +215,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
         parameters: [
             { name: 'categoryName', type: 'string', description: 'The attribute category name', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
             const categoryName = params === null || params === void 0 ? void 0 : params.categoryName;
@@ -233,13 +224,13 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
             }
             let attrs;
             if (categoryName) {
-                attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(input, categoryName);
+                attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAttributesByCategory(input, categoryName);
             }
             else {
-                attrs = yield spinal_env_viewer_plugin_documentation_service_1.attributeService.getAllAttributes(input);
+                attrs = await spinal_env_viewer_plugin_documentation_service_1.attributeService.getAllAttributes(input);
             }
             return attrs;
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=node.attributes.algorithms.js.map

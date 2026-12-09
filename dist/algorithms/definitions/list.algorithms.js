@@ -1,13 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.LIST_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -21,7 +12,7 @@ exports.LIST_ALGORITHMS = [
         parameters: [
             { name: 'json', type: 'string', description: 'Optional JSON array string to initialize the list', multiline: true, required: false },
         ],
-        run: (_input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (_input, params) => {
             const json = params === null || params === void 0 ? void 0 : params.json;
             if (typeof json === 'string' && json.length > 0) {
                 const parsed = JSON.parse(json);
@@ -30,7 +21,7 @@ exports.LIST_ALGORITHMS = [
                 return json;
             }
             return '[]';
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_PUSH',
@@ -41,7 +32,7 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('LIST_PUSH expects 2 inputs: [arrayJson, value]');
             }
@@ -53,7 +44,7 @@ exports.LIST_ALGORITHMS = [
                 throw new Error('First input is not a JSON array');
             arr.push(value);
             return JSON.stringify(arr);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_PUSH_PARAM',
@@ -65,7 +56,7 @@ exports.LIST_ALGORITHMS = [
         parameters: [
             { name: 'value', type: 'string', description: 'The value to push (will be parsed as JSON if possible)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
@@ -78,12 +69,12 @@ exports.LIST_ALGORITHMS = [
             try {
                 parsedValue = JSON.parse(String(rawValue));
             }
-            catch (_a) {
+            catch {
                 parsedValue = rawValue;
             }
             arr.push(parsedValue);
             return JSON.stringify(arr);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_POP',
@@ -93,7 +84,7 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
@@ -103,7 +94,7 @@ exports.LIST_ALGORITHMS = [
                 throw new Error('Cannot pop from an empty array');
             arr.pop();
             return JSON.stringify(arr);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_SHIFT',
@@ -113,7 +104,7 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
@@ -123,7 +114,7 @@ exports.LIST_ALGORITHMS = [
                 throw new Error('Cannot shift from an empty array');
             arr.shift();
             return JSON.stringify(arr);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_UNSHIFT',
@@ -134,7 +125,7 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('LIST_UNSHIFT expects 2 inputs: [arrayJson, value]');
             }
@@ -146,7 +137,7 @@ exports.LIST_ALGORITHMS = [
                 throw new Error('First input is not a JSON array');
             arr.unshift(value);
             return JSON.stringify(arr);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_CONCAT',
@@ -157,7 +148,7 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('LIST_CONCAT expects 2 inputs: [arrayJson1, arrayJson2]');
             }
@@ -171,7 +162,7 @@ exports.LIST_ALGORITHMS = [
                 throw new Error('Both inputs must be JSON arrays');
             }
             return JSON.stringify([...arr1, ...arr2]);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_GET',
@@ -184,7 +175,7 @@ exports.LIST_ALGORITHMS = [
         parameters: [
             { name: 'index', type: 'number', description: 'The index of the element to get (supports negative indexing)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const live = Array.isArray(input);
             if (!live && typeof input !== 'string')
                 throw new Error('Expected an array or a JSON array string input');
@@ -205,7 +196,7 @@ exports.LIST_ALGORITHMS = [
             if (live)
                 return value;
             return typeof value === 'object' ? JSON.stringify(value) : String(value);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_LENGTH',
@@ -215,14 +206,14 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
             if (!Array.isArray(arr))
                 throw new Error('Input is not a JSON array');
             return arr.length;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_INCLUDES',
@@ -234,7 +225,7 @@ exports.LIST_ALGORITHMS = [
         parameters: [
             { name: 'value', type: 'string', description: 'The value to search for (will be parsed as JSON if possible)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
@@ -247,11 +238,11 @@ exports.LIST_ALGORITHMS = [
             try {
                 parsedValue = JSON.parse(String(rawValue));
             }
-            catch (_b) {
+            catch {
                 parsedValue = rawValue;
             }
             return arr.includes(parsedValue);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_INDEX_OF',
@@ -263,7 +254,7 @@ exports.LIST_ALGORITHMS = [
         parameters: [
             { name: 'value', type: 'string', description: 'The value to search for (will be parsed as JSON if possible)', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
@@ -276,11 +267,11 @@ exports.LIST_ALGORITHMS = [
             try {
                 parsedValue = JSON.parse(String(rawValue));
             }
-            catch (_c) {
+            catch {
                 parsedValue = rawValue;
             }
             return arr.indexOf(parsedValue);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_SLICE',
@@ -293,7 +284,7 @@ exports.LIST_ALGORITHMS = [
             { name: 'start', type: 'number', description: 'Start index (inclusive, supports negative)', required: false },
             { name: 'end', type: 'number', description: 'End index (exclusive, supports negative)', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
@@ -302,7 +293,7 @@ exports.LIST_ALGORITHMS = [
             const start = (params === null || params === void 0 ? void 0 : params.start) !== undefined ? Number(params.start) : undefined;
             const end = (params === null || params === void 0 ? void 0 : params.end) !== undefined ? Number(params.end) : undefined;
             return JSON.stringify(arr.slice(start, end));
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_REVERSE',
@@ -312,14 +303,14 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
             if (!Array.isArray(arr))
                 throw new Error('Input is not a JSON array');
             return JSON.stringify(arr.reverse());
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_FLATTEN',
@@ -329,14 +320,14 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
             if (!Array.isArray(arr))
                 throw new Error('Input is not a JSON array');
             return JSON.stringify(arr.flat());
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'LIST_UNIQUE',
@@ -346,14 +337,14 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'string',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (typeof input !== 'string')
                 throw new Error('Expected a JSON array string input');
             const arr = JSON.parse(input);
             if (!Array.isArray(arr))
                 throw new Error('Input is not a JSON array');
             return JSON.stringify([...new Set(arr)]);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'COUNT',
@@ -367,7 +358,7 @@ exports.LIST_ALGORITHMS = [
         ],
         outputType: 'number',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             if (input === null || input === undefined)
                 return 0;
             if (Array.isArray(input))
@@ -378,12 +369,12 @@ exports.LIST_ALGORITHMS = [
                     if (Array.isArray(parsed))
                         return parsed.length;
                 }
-                catch (_d) {
+                catch {
                     /* not JSON — a plain string is one value */
                 }
             }
             return 1;
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=list.algorithms.js.map

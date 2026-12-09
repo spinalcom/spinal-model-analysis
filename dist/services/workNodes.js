@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.toWorkNodes = void 0;
+exports.toWorkNodes = toWorkNodes;
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
 /**
  * The work nodes a work node resolver produced, from the output of its last block.
@@ -33,5 +33,4 @@ function toWorkNodes(output) {
     }
     return workNodes;
 }
-exports.toWorkNodes = toWorkNodes;
 //# sourceMappingURL=workNodes.js.map

@@ -1,24 +1,4 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
-var __rest = (this && this.__rest) || function (s, e) {
-    var t = {};
-    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
-        t[p] = s[p];
-    if (s != null && typeof Object.getOwnPropertySymbols === "function")
-        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
-            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
-                t[p[i]] = s[p[i]];
-        }
-    return t;
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DETAILED_REPORT_MAX_RUNS = exports.REPORT_LIMITS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -79,18 +59,16 @@ class AnalysisReportService {
      * report that cannot be saved must not fail the run — it is logged. Returns the report when
      * it was kept.
      */
-    record(analysisNode, input, settings) {
+    async record(analysisNode, input, settings) {
         var _a, _b, _c;
-        return __awaiter(this, void 0, void 0, function* () {
-            try {
-                const report = this.buildReport(analysisNode, input);
-                return (yield this.saveReport(analysisNode, report, settings)) ? report : undefined;
-            }
-            catch (error) {
-                console.warn(`[AnalysisReport] The report of "${(_c = (_a = analysisNode.getName) === null || _a === void 0 ? void 0 : (_b = _a.call(analysisNode)).get) === null || _c === void 0 ? void 0 : _c.call(_b)}" could not be saved: ${messageOf(error)}`);
-                return undefined;
-            }
-        });
+        try {
+            const report = this.buildReport(analysisNode, input);
+            return (await this.saveReport(analysisNode, report, settings)) ? report : undefined;
+        }
+        catch (error) {
+            console.warn(`[AnalysisReport] The report of "${(_c = (_a = analysisNode.getName) === null || _a === void 0 ? void 0 : (_b = _a.call(analysisNode)).get) === null || _c === void 0 ? void 0 : _c.call(_b)}" could not be saved: ${messageOf(error)}`);
+            return undefined;
+        }
     }
     /** The report of a run: its summary, and its result made small enough to keep. */
     buildReport(analysisNode, input) {
@@ -107,7 +85,23 @@ class AnalysisReportService {
         const error = input.error !== undefined ? shorten(messageOf(input.error), 2000) : undefined;
         const workNode = typeof input.workNode === 'string' ? input.workNode : (_h = (_f = (_e = input.workNode) === null || _e === void 0 ? void 0 : _e.getName) === null || _f === void 0 ? void 0 : (_g = _f.call(_e)).get) === null || _h === void 0 ? void 0 : _h.call(_g);
         const trigger = (_j = result === null || result === void 0 ? void 0 : result.trigger) !== null && _j !== void 0 ? _j : (_k = input.execution) === null || _k === void 0 ? void 0 : _k.trigger;
-        const report = Object.assign(Object.assign(Object.assign(Object.assign({ id: `${finishedAt.toString(36)}${(0, crypto_1.randomBytes)(4).toString('hex')}`, analysisId: analysisNode.getId().get(), analysisName: analysisNode.getName().get(), startedAt: input.startedAt, finishedAt, durationMs: Math.max(0, finishedAt - input.startedAt), referenceTime: (_o = (_l = result === null || result === void 0 ? void 0 : result.referenceTime) !== null && _l !== void 0 ? _l : (_m = input.execution) === null || _m === void 0 ? void 0 : _m.referenceTime) !== null && _o !== void 0 ? _o : input.startedAt, source: input.source }, (trigger && (trigger.id || trigger.type) ? { trigger: { id: trigger.id, type: trigger.type } } : {})), (workNode ? { workNode } : {})), { revision: this.nodeManager.getLastUpdate(analysisNode), moduleVersion: version_1.VERSION, status: statusOf(counts, error), counts }), (error !== undefined ? { error } : {}));
+        const report = {
+            id: `${finishedAt.toString(36)}${(0, crypto_1.randomBytes)(4).toString('hex')}`,
+            analysisId: analysisNode.getId().get(),
+            analysisName: analysisNode.getName().get(),
+            startedAt: input.startedAt,
+            finishedAt,
+            durationMs: Math.max(0, finishedAt - input.startedAt),
+            referenceTime: (_o = (_l = result === null || result === void 0 ? void 0 : result.referenceTime) !== null && _l !== void 0 ? _l : (_m = input.execution) === null || _m === void 0 ? void 0 : _m.referenceTime) !== null && _o !== void 0 ? _o : input.startedAt,
+            source: input.source,
+            ...(trigger && (trigger.id || trigger.type) ? { trigger: { id: trigger.id, type: trigger.type } } : {}),
+            ...(workNode ? { workNode } : {}),
+            revision: this.nodeManager.getLastUpdate(analysisNode),
+            moduleVersion: version_1.VERSION,
+            status: statusOf(counts, error),
+            counts,
+            ...(error !== undefined ? { error } : {}),
+        };
         if (result)
             this.attachResult(report, result);
         return report;
@@ -117,133 +111,121 @@ class AnalysisReportService {
      * the last `keep` reports and the last `keepFailed` not in success; a report outside both is
      * not saved (returns false).
      */
-    saveReport(analysisNode, report, settings) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const keep = settings !== null && settings !== void 0 ? settings : (yield this.nodeManager.getReportSettings(analysisNode));
-            if (keep.keep + keep.keepFailed === 0)
+    async saveReport(analysisNode, report, settings) {
+        const keep = settings !== null && settings !== void 0 ? settings : (await this.nodeManager.getReportSettings(analysisNode));
+        if (keep.keep + keep.keepFailed === 0)
+            return false;
+        return (0, concurrency_1.withKeyLock)(`analysis-reports:${analysisNode.getId().get()}`, async () => {
+            const element = await this.getReportsElement(analysisNode, true);
+            const slots = slotsOf(element);
+            const kept = keptIds([...slots.map((slot) => slot.summary).filter(isSummary), summaryOf(report)], keep);
+            if (!kept.has(report.id))
                 return false;
-            return (0, concurrency_1.withKeyLock)(`analysis-reports:${analysisNode.getId().get()}`, () => __awaiter(this, void 0, void 0, function* () {
-                const element = yield this.getReportsElement(analysisNode, true);
-                const slots = slotsOf(element);
-                const kept = keptIds([...slots.map((slot) => slot.summary).filter(isSummary), summaryOf(report)], keep);
-                if (!kept.has(report.id))
-                    return false;
-                // Free: the empty slots, and those of the reports no longer kept.
-                const free = slots.filter((slot) => !slot.summary || !kept.has(slot.summary.id));
-                const target = free.shift();
-                const summaryJson = JSON.stringify(summaryOf(report));
-                const reportJson = JSON.stringify(report);
-                if (target) {
-                    yield writeSlot(target.model, summaryJson, reportJson);
-                }
-                else {
-                    const slot = new spinal_core_connectorjs_type_1.Model();
-                    slot.add_attr({
-                        summary: new spinal_core_connectorjs_type_1.Str(summaryJson),
-                        report: new spinal_env_viewer_graph_service_1.SpinalNodePointer(new spinal_core_connectorjs_type_1.Str(reportJson)),
-                    });
-                    element.slots.push(slot);
-                }
-                for (const other of free) {
-                    if (other.summary)
-                        yield writeSlot(other.model, '', '');
-                }
-                return true;
-            }));
+            // Free: the empty slots, and those of the reports no longer kept.
+            const free = slots.filter((slot) => !slot.summary || !kept.has(slot.summary.id));
+            const target = free.shift();
+            const summaryJson = JSON.stringify(summaryOf(report));
+            const reportJson = JSON.stringify(report);
+            if (target) {
+                await writeSlot(target.model, summaryJson, reportJson);
+            }
+            else {
+                const slot = new spinal_core_connectorjs_type_1.Model();
+                slot.add_attr({
+                    summary: new spinal_core_connectorjs_type_1.Str(summaryJson),
+                    report: new spinal_env_viewer_graph_service_1.SpinalNodePointer(new spinal_core_connectorjs_type_1.Str(reportJson)),
+                });
+                element.slots.push(slot);
+            }
+            for (const other of free) {
+                if (other.summary)
+                    await writeSlot(other.model, '', '');
+            }
+            return true;
         });
     }
     /** Empties the analysis's reports (the slots stay, to be reused). Returns how many there were. */
-    clearReports(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            return (0, concurrency_1.withKeyLock)(`analysis-reports:${analysisNode.getId().get()}`, () => __awaiter(this, void 0, void 0, function* () {
-                const element = yield this.getReportsElement(analysisNode, false);
-                if (!element)
-                    return 0;
-                let cleared = 0;
-                for (const slot of slotsOf(element)) {
-                    if (!slot.summary)
-                        continue;
-                    yield writeSlot(slot.model, '', '');
-                    cleared++;
-                }
-                return cleared;
-            }));
+    async clearReports(analysisNode) {
+        return (0, concurrency_1.withKeyLock)(`analysis-reports:${analysisNode.getId().get()}`, async () => {
+            const element = await this.getReportsElement(analysisNode, false);
+            if (!element)
+                return 0;
+            let cleared = 0;
+            for (const slot of slotsOf(element)) {
+                if (!slot.summary)
+                    continue;
+                await writeSlot(slot.model, '', '');
+                cleared++;
+            }
+            return cleared;
         });
     }
     // ─────────────────────────────────────────────────────
     //  READ
     // ─────────────────────────────────────────────────────
     /** The reports the analysis keeps, newest first — their summaries; no report is loaded. */
-    listReports(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const revision = this.nodeManager.getLastUpdate(analysisNode);
-            const element = yield this.getReportsElement(analysisNode, false);
-            const summaries = element ? slotsOf(element).map((slot) => slot.summary).filter(isSummary) : [];
-            summaries.sort(newestFirst);
-            return {
-                analysisId: analysisNode.getId().get(),
-                revision,
-                settings: yield this.nodeManager.getReportSettings(analysisNode),
-                reports: summaries.map((summary) => (Object.assign(Object.assign({}, summary), { outdated: summary.revision !== revision }))),
-            };
-        });
+    async listReports(analysisNode) {
+        const revision = this.nodeManager.getLastUpdate(analysisNode);
+        const element = await this.getReportsElement(analysisNode, false);
+        const summaries = element ? slotsOf(element).map((slot) => slot.summary).filter(isSummary) : [];
+        summaries.sort(newestFirst);
+        return {
+            analysisId: analysisNode.getId().get(),
+            revision,
+            settings: await this.nodeManager.getReportSettings(analysisNode),
+            reports: summaries.map((summary) => ({ ...summary, outdated: summary.revision !== revision })),
+        };
     }
     /** The newest report's summary, or undefined when the analysis has none. */
-    getLatestSummary(analysisNode) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const element = yield this.getReportsElement(analysisNode, false);
-            if (!element)
-                return undefined;
-            const latest = slotsOf(element).map((slot) => slot.summary).filter(isSummary).sort(newestFirst)[0];
-            if (!latest)
-                return undefined;
-            return Object.assign(Object.assign({}, latest), { outdated: latest.revision !== this.nodeManager.getLastUpdate(analysisNode) });
-        });
+    async getLatestSummary(analysisNode) {
+        const element = await this.getReportsElement(analysisNode, false);
+        if (!element)
+            return undefined;
+        const latest = slotsOf(element).map((slot) => slot.summary).filter(isSummary).sort(newestFirst)[0];
+        if (!latest)
+            return undefined;
+        return { ...latest, outdated: latest.revision !== this.nodeManager.getLastUpdate(analysisNode) };
     }
     /** A report in full, or undefined when the analysis does not keep it (any more). */
-    getReport(analysisNode, reportId) {
+    async getReport(analysisNode, reportId) {
         var _a;
-        return __awaiter(this, void 0, void 0, function* () {
-            const element = yield this.getReportsElement(analysisNode, false);
-            if (!element)
-                return undefined;
-            const slot = slotsOf(element).find((candidate) => { var _a; return ((_a = candidate.summary) === null || _a === void 0 ? void 0 : _a.id) === reportId; });
-            if (!slot)
-                return undefined;
-            const stored = yield slot.model.report.load();
-            const text = (_a = stored === null || stored === void 0 ? void 0 : stored.get) === null || _a === void 0 ? void 0 : _a.call(stored);
-            if (typeof text !== 'string' || !text)
-                return undefined;
-            const report = JSON.parse(text);
-            return Object.assign(Object.assign({}, report), { outdated: report.revision !== this.nodeManager.getLastUpdate(analysisNode) });
-        });
+        const element = await this.getReportsElement(analysisNode, false);
+        if (!element)
+            return undefined;
+        const slot = slotsOf(element).find((candidate) => { var _a; return ((_a = candidate.summary) === null || _a === void 0 ? void 0 : _a.id) === reportId; });
+        if (!slot)
+            return undefined;
+        const stored = await slot.model.report.load();
+        const text = (_a = stored === null || stored === void 0 ? void 0 : stored.get) === null || _a === void 0 ? void 0 : _a.call(stored);
+        if (typeof text !== 'string' || !text)
+            return undefined;
+        const report = JSON.parse(text);
+        return { ...report, outdated: report.revision !== this.nodeManager.getLastUpdate(analysisNode) };
     }
     // ─────────────────────────────────────────────────────
     //  INTERNALS
     // ─────────────────────────────────────────────────────
     /** The model holding the analysis's report slots — made with its node when `create`. */
-    getReportsElement(analysisNode, create) {
-        return __awaiter(this, void 0, void 0, function* () {
-            const relations = analysisNode.getRelationNames();
-            let reportsNode = relations.includes(analysisReports_1.ANALYSIS_NODE_TO_REPORTS_RELATION)
-                ? (yield analysisNode.getChildren(analysisReports_1.ANALYSIS_NODE_TO_REPORTS_RELATION))[0]
-                : undefined;
-            if (!reportsNode) {
-                if (!create)
-                    return undefined;
-                const element = new spinal_core_connectorjs_type_1.Model();
-                element.add_attr({ version: 1, slots: new spinal_core_connectorjs_type_1.Lst() });
-                reportsNode = new spinal_env_viewer_graph_service_1.SpinalNode(analysisReports_1.REPORTS_NODE_NAME, analysisReports_1.REPORTS_NODE_TYPE, element);
-                yield analysisNode.addChild(reportsNode, analysisReports_1.ANALYSIS_NODE_TO_REPORTS_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
-                return element;
-            }
-            const element = yield reportsNode.getElement(true);
-            if (!element)
+    async getReportsElement(analysisNode, create) {
+        const relations = analysisNode.getRelationNames();
+        let reportsNode = relations.includes(analysisReports_1.ANALYSIS_NODE_TO_REPORTS_RELATION)
+            ? (await analysisNode.getChildren(analysisReports_1.ANALYSIS_NODE_TO_REPORTS_RELATION))[0]
+            : undefined;
+        if (!reportsNode) {
+            if (!create)
                 return undefined;
-            if (!element.slots)
-                element.add_attr('slots', new spinal_core_connectorjs_type_1.Lst());
+            const element = new spinal_core_connectorjs_type_1.Model();
+            element.add_attr({ version: 1, slots: new spinal_core_connectorjs_type_1.Lst() });
+            reportsNode = new spinal_env_viewer_graph_service_1.SpinalNode(analysisReports_1.REPORTS_NODE_NAME, analysisReports_1.REPORTS_NODE_TYPE, element);
+            await analysisNode.addChild(reportsNode, analysisReports_1.ANALYSIS_NODE_TO_REPORTS_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE);
             return element;
-        });
+        }
+        const element = await reportsNode.getElement(true);
+        if (!element)
+            return undefined;
+        if (!element.slots)
+            element.add_attr('slots', new spinal_core_connectorjs_type_1.Lst());
+        return element;
     }
     /**
      * Puts the result in the report, made small enough to keep: the failing work nodes first,
@@ -270,7 +252,7 @@ class AnalysisReportService {
         const results = all.filter((r) => chosen.has(r)).map((r) => compactWorkNode(r, flags));
         if (flags.values)
             trimmed.add('values');
-        report.result = Object.assign(Object.assign({}, serialized), { results });
+        report.result = { ...serialized, results };
         const fits = () => JSON.stringify(report).length <= exports.REPORT_LIMITS.maxChars;
         const drop = (r, keys) => {
             const present = keys.filter((key) => r[key] !== undefined);
@@ -320,7 +302,7 @@ function statusOf(counts, error) {
 /** A report's summary: the report without its result. */
 function summaryOf(report) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { result, omittedWorkNodes } = report, summary = __rest(report, ["result", "omittedWorkNodes"]);
+    const { result, omittedWorkNodes, ...summary } = report;
     return summary;
 }
 function isSummary(value) {
@@ -349,7 +331,7 @@ function slotsOf(element) {
             try {
                 summary = JSON.parse(text);
             }
-            catch (_d) {
+            catch {
                 summary = undefined;
             }
         }
@@ -358,28 +340,26 @@ function slotsOf(element) {
     return slots;
 }
 /** Overwrites a slot: its report (loaded first), then its summary. */
-function writeSlot(slot, summaryJson, reportJson) {
+async function writeSlot(slot, summaryJson, reportJson) {
     var _a;
-    return __awaiter(this, void 0, void 0, function* () {
-        let stored;
-        try {
-            stored = yield ((_a = slot.report) === null || _a === void 0 ? void 0 : _a.load());
-        }
-        catch (_b) {
-            stored = undefined;
-        }
-        if (stored && typeof stored.set === 'function') {
-            stored.set(reportJson);
-        }
-        else {
-            slot.mod_attr('report', new spinal_env_viewer_graph_service_1.SpinalNodePointer(new spinal_core_connectorjs_type_1.Str(reportJson)));
-        }
-        slot.summary.set(summaryJson);
-    });
+    let stored;
+    try {
+        stored = await ((_a = slot.report) === null || _a === void 0 ? void 0 : _a.load());
+    }
+    catch {
+        stored = undefined;
+    }
+    if (stored && typeof stored.set === 'function') {
+        stored.set(reportJson);
+    }
+    else {
+        slot.mod_attr('report', new spinal_env_viewer_graph_service_1.SpinalNodePointer(new spinal_core_connectorjs_type_1.Str(reportJson)));
+    }
+    slot.summary.set(summaryJson);
 }
 /** A work node's result, its values shortened (outputs, registers, the elements and outputs of its traces). */
 function compactWorkNode(result, flags) {
-    const compacted = Object.assign({}, result);
+    const compacted = { ...result };
     if (typeof result.error === 'string')
         compacted.error = shorten(result.error);
     if (result.inputRegisters)
@@ -387,14 +367,22 @@ function compactWorkNode(result, flags) {
     if (result.executionOutputs)
         compacted.executionOutputs = compactRecord(result.executionOutputs, flags);
     if (result.blockFailures) {
-        compacted.blockFailures = result.blockFailures.map((failure) => (typeof failure.error === 'string' ? Object.assign(Object.assign({}, failure), { error: shorten(failure.error) }) : failure));
+        compacted.blockFailures = result.blockFailures.map((failure) => (typeof failure.error === 'string' ? { ...failure, error: shorten(failure.error) } : failure));
     }
     if (result.subWorkflows)
         compacted.subWorkflows = result.subWorkflows.map((trace) => compactTrace(trace, flags));
     return compacted;
 }
 function compactTrace(trace, flags) {
-    return Object.assign(Object.assign({}, trace), { runs: trace.runs.map((run) => (Object.assign(Object.assign(Object.assign(Object.assign({}, run), (run.item !== undefined ? { item: compactValue(run.item, 0, flags) } : {})), { outputs: compactRecord(run.outputs, flags) }), (run.subWorkflows ? { subWorkflows: run.subWorkflows.map((inner) => compactTrace(inner, flags)) } : {})))) });
+    return {
+        ...trace,
+        runs: trace.runs.map((run) => ({
+            ...run,
+            ...(run.item !== undefined ? { item: compactValue(run.item, 0, flags) } : {}),
+            outputs: compactRecord(run.outputs, flags),
+            ...(run.subWorkflows ? { subWorkflows: run.subWorkflows.map((inner) => compactTrace(inner, flags)) } : {}),
+        })),
+    };
 }
 /** A value made small for a report (REPORT_LIMITS); see compactValue in serialization. */
 function compactValue(value, depth, flags) {

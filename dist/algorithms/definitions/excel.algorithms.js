@@ -1,15 +1,40 @@
 "use strict";
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.EXCEL_ALGORITHMS = exports.docServiceSupportsFileApi = void 0;
+exports.EXCEL_ALGORITHMS = void 0;
+exports.docServiceSupportsFileApi = docServiceSupportsFileApi;
 const spinal_core_connectorjs_type_1 = require("spinal-core-connectorjs_type");
 // The file-management APIs used by LOAD_EXCEL / SAVE_EXCEL_TO_NODE
 // (getFilesLinkedToNode / uploadFiles / removeFileLinked / getCurrentVersionAsBuffer) exist
@@ -18,7 +43,7 @@ const spinal_core_connectorjs_type_1 = require("spinal-core-connectorjs_type");
 // (see docServiceSupportsFileApi) so on an older doc-service those two blocks fail with a clear
 // message instead of "not a function". Every other Excel block operates purely on the in-memory
 // workbook handle and needs none of this.
-const documentationService = require("spinal-env-viewer-plugin-documentation-service");
+const documentationService = __importStar(require("spinal-env-viewer-plugin-documentation-service"));
 const FileExplorer = documentationService === null || documentationService === void 0 ? void 0 : documentationService.FileExplorer;
 const core_1 = require("./core");
 const utils_1 = require("../../services/utils");
@@ -34,7 +59,6 @@ function docServiceSupportsFileApi() {
         typeof FileExplorer.uploadFiles === 'function' &&
         typeof FileExplorer.removeFileLinked === 'function');
 }
-exports.docServiceSupportsFileApi = docServiceSupportsFileApi;
 /** Throws a clear, actionable error when the doc-service file API is missing. */
 function requireDocServiceFileApi(blockName) {
     if (docServiceSupportsFileApi())
@@ -69,19 +93,17 @@ function requireDocServiceFileApi(blockName) {
 // an Excel block actually runs.
 const _importESM = new Function('specifier', 'return import(specifier);');
 let _fillerModulePromise = null;
-function loadFillerClass() {
+async function loadFillerClass() {
     var _a, _b, _c;
-    return __awaiter(this, void 0, void 0, function* () {
-        if (!_fillerModulePromise) {
-            _fillerModulePromise = _importESM('spinal-service-excel-filler');
-        }
-        const mod = yield _fillerModulePromise;
-        const ctor = (_c = (_a = mod === null || mod === void 0 ? void 0 : mod.SpinalExcelFiller) !== null && _a !== void 0 ? _a : (_b = mod === null || mod === void 0 ? void 0 : mod.default) === null || _b === void 0 ? void 0 : _b.SpinalExcelFiller) !== null && _c !== void 0 ? _c : mod === null || mod === void 0 ? void 0 : mod.default;
-        if (typeof ctor !== 'function') {
-            throw new Error('Could not load SpinalExcelFiller from "spinal-service-excel-filler" (unexpected module shape)');
-        }
-        return ctor;
-    });
+    if (!_fillerModulePromise) {
+        _fillerModulePromise = _importESM('spinal-service-excel-filler');
+    }
+    const mod = await _fillerModulePromise;
+    const ctor = (_c = (_a = mod === null || mod === void 0 ? void 0 : mod.SpinalExcelFiller) !== null && _a !== void 0 ? _a : (_b = mod === null || mod === void 0 ? void 0 : mod.default) === null || _b === void 0 ? void 0 : _b.SpinalExcelFiller) !== null && _c !== void 0 ? _c : mod === null || mod === void 0 ? void 0 : mod.default;
+    if (typeof ctor !== 'function') {
+        throw new Error('Could not load SpinalExcelFiller from "spinal-service-excel-filler" (unexpected module shape)');
+    }
+    return ctor;
 }
 // ── helpers ──────────────────────────────────────────────────────────────────
 const isSpinalNode = (value) => Boolean(value) &&
@@ -116,7 +138,7 @@ function asPlainObject(value, blockName) {
         try {
             obj = JSON.parse(value);
         }
-        catch (_a) {
+        catch {
             throw new Error(`${blockName}: input must be a JSON object string or an object`);
         }
     }
@@ -132,7 +154,7 @@ function asArray(value, blockName) {
         try {
             v = JSON.parse(value);
         }
-        catch (_a) {
+        catch {
             throw new Error(`${blockName}: values must be a JSON array or an array`);
         }
     }
@@ -168,13 +190,11 @@ const safeFileName = (file) => {
     return typeof n === 'string' ? n : '';
 };
 /** Renders the filled workbook to a Buffer, optionally preserving embedded charts. */
-function produceBuffer(handle, preserveCharts) {
-    return __awaiter(this, void 0, void 0, function* () {
-        if (preserveCharts && handle.originalBuffer) {
-            return handle.filler.toBufferWithCharts(handle.originalBuffer);
-        }
-        return handle.filler.toBuffer();
-    });
+async function produceBuffer(handle, preserveCharts) {
+    if (preserveCharts && handle.originalBuffer) {
+        return handle.filler.toBufferWithCharts(handle.originalBuffer);
+    }
+    return handle.filler.toBuffer();
 }
 /** Resolves the ifExists parameter (default 'replace'); accepts a few friendly aliases. */
 function resolveIfExists(value) {
@@ -198,72 +218,68 @@ function resolveIfExists(value) {
  *  - 'error': throw if a document with that name already exists (nothing is written).
  *  - 'allow': just add it (the previous behavior — may create duplicates).
  */
-function saveBufferAsDocument(node, filename, buffer, ifExists) {
+async function saveBufferAsDocument(node, filename, buffer, ifExists) {
     var _a;
-    return __awaiter(this, void 0, void 0, function* () {
-        requireDocServiceFileApi('SAVE_EXCEL_TO_NODE');
-        if (ifExists !== 'allow') {
-            const existing = (_a = (yield FileExplorer.getFilesLinkedToNode(node))) !== null && _a !== void 0 ? _a : [];
-            const matches = existing.filter((f) => safeFileName(f) === filename);
-            if (matches.length > 0) {
-                if (ifExists === 'error') {
-                    throw new Error(`SAVE_EXCEL_TO_NODE: a document named "${filename}" already exists on the node ` +
-                        `(ifExists="error"). Use ifExists="replace" to overwrite, or "allow" to keep both.`);
-                }
-                // 'replace' — drop all existing documents with that name before adding the new one.
-                for (const f of matches) {
-                    yield FileExplorer.removeFileLinked(node, f);
-                }
+    requireDocServiceFileApi('SAVE_EXCEL_TO_NODE');
+    if (ifExists !== 'allow') {
+        const existing = (_a = (await FileExplorer.getFilesLinkedToNode(node))) !== null && _a !== void 0 ? _a : [];
+        const matches = existing.filter((f) => safeFileName(f) === filename);
+        if (matches.length > 0) {
+            if (ifExists === 'error') {
+                throw new Error(`SAVE_EXCEL_TO_NODE: a document named "${filename}" already exists on the node ` +
+                    `(ifExists="error"). Use ifExists="replace" to overwrite, or "allow" to keep both.`);
+            }
+            // 'replace' — drop all existing documents with that name before adding the new one.
+            for (const f of matches) {
+                await FileExplorer.removeFileLinked(node, f);
             }
         }
-        yield FileExplorer.uploadFiles(node, [{ name: filename, buffer }]);
-    });
+    }
+    await FileExplorer.uploadFiles(node, [{ name: filename, buffer }]);
 }
 /**
  * Loads the .xlsx document attached to a node into a live Excel workbook handle that supports
  * both reading (GET_EXCEL_*) and filling (SET_EXCEL_*).
  */
-function loadWorkbookHandle(input, params, blockName) {
-    return __awaiter(this, void 0, void 0, function* () {
-        requireDocServiceFileApi(blockName);
-        const node = resolveNode(input);
-        if (!node)
-            throw new Error(`${blockName}: input must be a SpinalNode`);
-        const files = yield FileExplorer.getFilesLinkedToNode(node);
-        if (!files || files.length === 0) {
-            throw new Error(`${blockName}: the node has no attached document`);
+async function loadWorkbookHandle(input, params, blockName) {
+    requireDocServiceFileApi(blockName);
+    const node = resolveNode(input);
+    if (!node)
+        throw new Error(`${blockName}: input must be a SpinalNode`);
+    const files = await FileExplorer.getFilesLinkedToNode(node);
+    if (!files || files.length === 0) {
+        throw new Error(`${blockName}: the node has no attached document`);
+    }
+    const requested = typeof (params === null || params === void 0 ? void 0 : params.filename) === 'string' ? params.filename.trim() : '';
+    let chosen;
+    if (requested) {
+        chosen =
+            files.find((f) => safeFileName(f) === requested) ||
+                files.find((f) => safeFileName(f).toLowerCase() === requested.toLowerCase());
+        if (!chosen) {
+            const available = files.map((f) => safeFileName(f)).filter(Boolean).join(', ');
+            throw new Error(`${blockName}: no document named "${requested}" on the node (found: ${available || 'none'})`);
         }
-        const requested = typeof (params === null || params === void 0 ? void 0 : params.filename) === 'string' ? params.filename.trim() : '';
-        let chosen;
-        if (requested) {
-            chosen =
-                files.find((f) => safeFileName(f) === requested) ||
-                    files.find((f) => safeFileName(f).toLowerCase() === requested.toLowerCase());
-            if (!chosen) {
-                const available = files.map((f) => safeFileName(f)).filter(Boolean).join(', ');
-                throw new Error(`${blockName}: no document named "${requested}" on the node (found: ${available || 'none'})`);
-            }
-        }
-        else {
-            chosen = files.find((f) => /\.xlsx?$/i.test(safeFileName(f))) || files[0];
-        }
-        if (typeof chosen.getCurrentVersionAsBuffer !== 'function') {
-            throw new Error(`${blockName}: document "${safeFileName(chosen)}" cannot be read as a buffer`);
-        }
-        const buffer = yield chosen.getCurrentVersionAsBuffer(getHubUrl());
-        const Filler = yield loadFillerClass();
-        const defaultColor = typeof (params === null || params === void 0 ? void 0 : params.defaultColor) === 'string' && params.defaultColor.trim().length > 0
-            ? params.defaultColor.trim()
-            : undefined;
-        const filler = new Filler(defaultColor ? { defaultColor } : {});
-        yield filler.loadTemplateFromBuffer(buffer);
-        return {
-            __excelHandle: true,
-            filler,
-            originalBuffer: buffer,
-            sourceName: safeFileName(chosen) || null,
-        };
-    });
+    }
+    else {
+        chosen = files.find((f) => /\.xlsx?$/i.test(safeFileName(f))) || files[0];
+    }
+    if (typeof chosen.getCurrentVersionAsBuffer !== 'function') {
+        throw new Error(`${blockName}: document "${safeFileName(chosen)}" cannot be read as a buffer`);
+    }
+    const buffer = await chosen.getCurrentVersionAsBuffer(getHubUrl());
+    const Filler = await loadFillerClass();
+    const defaultColor = typeof (params === null || params === void 0 ? void 0 : params.defaultColor) === 'string' && params.defaultColor.trim().length > 0
+        ? params.defaultColor.trim()
+        : undefined;
+    const filler = new Filler(defaultColor ? { defaultColor } : {});
+    await filler.loadTemplateFromBuffer(buffer);
+    return {
+        __excelHandle: true,
+        filler,
+        originalBuffer: buffer,
+        sourceName: safeFileName(chosen) || null,
+    };
 }
 // ── read/extraction value shaping ─────────────────────────────────────────────
 // Days between Excel's epoch (1899-12-30, incl. the 1900 leap-year bug) and 1970-01-01.
@@ -412,9 +428,9 @@ exports.EXCEL_ALGORITHMS = [
             { name: 'filename', type: 'string', description: 'Name of the document to load (e.g. "report.xlsx"). If omitted, the first .xlsx attached to the node is used.', required: false },
             { name: 'defaultColor', type: 'string', description: 'Optional default cell background color as a hex string without "#" (e.g. "E3F2FD"), applied to every filled cell.', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            return (yield loadWorkbookHandle(input, params, 'LOAD_EXCEL'));
-        }),
+        run: async (input, params) => {
+            return (await loadWorkbookHandle(input, params, 'LOAD_EXCEL'));
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXCEL_VARIABLES',
@@ -425,10 +441,10 @@ exports.EXCEL_ALGORITHMS = [
         ],
         outputType: 'string[]',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const handle = requireHandle(input, 'GET_EXCEL_VARIABLES');
             return handle.filler.getVariables();
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXCEL_SHEETS',
@@ -439,10 +455,10 @@ exports.EXCEL_ALGORITHMS = [
         ],
         outputType: 'string[]',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const handle = requireHandle(input, 'GET_EXCEL_SHEETS');
             return handle.filler.getSheetNames();
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXCEL_CELL',
@@ -455,13 +471,13 @@ exports.EXCEL_ALGORITHMS = [
         parameters: [
             { name: 'ref', type: 'string', description: 'Cell reference in "SheetName!CellRef" form, e.g. "Sheet1!B3".', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const handle = requireHandle(input, 'GET_EXCEL_CELL');
             const ref = typeof (params === null || params === void 0 ? void 0 : params.ref) === 'string' ? params.ref.trim() : '';
             if (!ref)
                 throw new Error('GET_EXCEL_CELL requires a "ref" parameter (e.g. "Sheet1!B3")');
             return handle.filler.getCell(ref);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXCEL_COLUMN',
@@ -481,7 +497,7 @@ exports.EXCEL_ALGORITHMS = [
             { name: 'endRow', type: 'number', description: 'Last row to read (1-based, inclusive). Default: the sheet\'s last used row.', required: false },
             { name: 'skipHeader', type: 'boolean', description: 'Skip the first row in range as a header (default false).', default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const handle = requireHandle(input, 'GET_EXCEL_COLUMN');
             const sheet = typeof (params === null || params === void 0 ? void 0 : params.sheet) === 'string' ? params.sheet.trim() : '';
             if (!sheet)
@@ -501,7 +517,7 @@ exports.EXCEL_ALGORITHMS = [
                 skipHeader: (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.skipHeader, false),
             };
             return handle.filler.getColumn(sheet, column, options);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXCEL_RANGE',
@@ -515,13 +531,13 @@ exports.EXCEL_ALGORITHMS = [
         parameters: [
             { name: 'ref', type: 'string', description: 'Range reference in "SheetName!A1:C100" form.', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const handle = requireHandle(input, 'GET_EXCEL_RANGE');
             const ref = typeof (params === null || params === void 0 ? void 0 : params.ref) === 'string' ? params.ref.trim() : '';
             if (!ref)
                 throw new Error('GET_EXCEL_RANGE requires a "ref" parameter (e.g. "Sheet1!A1:C100")');
             return handle.filler.getRange(ref);
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'GET_EXCEL_ROWS',
@@ -541,7 +557,7 @@ exports.EXCEL_ALGORITHMS = [
             { name: 'headerRow', type: 'number', description: 'Row holding the column names (1-based, default 1). The data starts on the next row.', default: 1, required: false },
             { name: 'columns', type: 'string', description: 'Optional comma-separated columns to keep, as "Header" or "Header=key" to rename one (e.g. "Nom=name, Priorité=priority, Local"). Default: every named column, keyed by its header.', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const { filler } = requireHandle(input, 'GET_EXCEL_ROWS');
             const sheets = filler.getSheetNames();
             const sheet = (typeof (params === null || params === void 0 ? void 0 : params.sheet) === 'string' ? params.sheet.trim() : '') || sheets[0];
@@ -570,7 +586,7 @@ exports.EXCEL_ALGORITHMS = [
                     rows.push(row);
             }
             return rows;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'COLUMNS_TO_TIMESERIES',
@@ -589,7 +605,7 @@ exports.EXCEL_ALGORITHMS = [
             { name: 'dateIsExcelSerial', type: 'boolean', description: 'Interpret numeric timestamps as Excel serial day numbers instead of epoch ms (default false).', default: false, required: false },
             { name: 'dropInvalid', type: 'boolean', description: 'Drop rows whose date or value can\'t be parsed (default true). Set false to throw on the first bad row.', default: true, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('COLUMNS_TO_TIMESERIES expects 2 inputs: [timestamps, values]');
             }
@@ -612,7 +628,7 @@ exports.EXCEL_ALGORITHMS = [
             }
             out.sort((a, b) => a.date - b.date);
             return out;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_EXCEL_VARIABLES',
@@ -626,11 +642,11 @@ exports.EXCEL_ALGORITHMS = [
         ],
         outputType: 'ExcelWorkbook',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const [handle, payload] = requireHandleAndPayload(input, 'SET_EXCEL_VARIABLES');
             handle.filler.setVariables(asPlainObject(payload, 'SET_EXCEL_VARIABLES'));
             return handle;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_EXCEL_CELLS',
@@ -644,11 +660,11 @@ exports.EXCEL_ALGORITHMS = [
         ],
         outputType: 'ExcelWorkbook',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const [handle, payload] = requireHandleAndPayload(input, 'SET_EXCEL_CELLS');
             handle.filler.setCells(asPlainObject(payload, 'SET_EXCEL_CELLS'));
             return handle;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_EXCEL_RANGE',
@@ -665,7 +681,7 @@ exports.EXCEL_ALGORITHMS = [
             { name: 'anchor', type: 'string', description: 'Anchor cell to start from, "SheetName!CellRef" (e.g. "Sheet1!B3").', required: true },
             { name: 'direction', type: 'string', description: 'For 1D arrays: "column" (default, downward) or "row" (rightward). Ignored for 2D arrays.', options: ['column', 'row'], default: 'column', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const [handle, payload] = requireHandleAndPayload(input, 'SET_EXCEL_RANGE');
             const anchor = params === null || params === void 0 ? void 0 : params.anchor;
             if (typeof anchor !== 'string' || anchor.trim().length === 0) {
@@ -675,7 +691,7 @@ exports.EXCEL_ALGORITHMS = [
             const values = asArray(payload, 'SET_EXCEL_RANGE');
             handle.filler.setRange(anchor, values, { direction });
             return handle;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_EXCEL_COMMENTS',
@@ -687,11 +703,11 @@ exports.EXCEL_ALGORITHMS = [
         ],
         outputType: 'ExcelWorkbook',
         parameters: [],
-        run: (input) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input) => {
             const [handle, payload] = requireHandleAndPayload(input, 'SET_EXCEL_COMMENTS');
             handle.filler.setComments(asPlainObject(payload, 'SET_EXCEL_COMMENTS'));
             return handle;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'ADD_EXCEL_SHEET',
@@ -707,7 +723,7 @@ exports.EXCEL_ALGORITHMS = [
             { name: 'name', type: 'string', description: 'Name of the new sheet.', required: true },
             { name: 'copyFrom', type: 'string', description: 'Optional name of an existing sheet to duplicate.', required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const handle = requireHandle(input, 'ADD_EXCEL_SHEET');
             const name = params === null || params === void 0 ? void 0 : params.name;
             if (typeof name !== 'string' || name.trim().length === 0) {
@@ -718,7 +734,7 @@ exports.EXCEL_ALGORITHMS = [
                 : undefined;
             handle.filler.addSheet(name, copyFrom ? { copyFrom } : {});
             return handle;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'RENAME_EXCEL_SHEET',
@@ -732,7 +748,7 @@ exports.EXCEL_ALGORITHMS = [
             { name: 'oldName', type: 'string', description: 'Current sheet name.', required: true },
             { name: 'newName', type: 'string', description: 'New sheet name.', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const handle = requireHandle(input, 'RENAME_EXCEL_SHEET');
             const oldName = params === null || params === void 0 ? void 0 : params.oldName;
             const newName = params === null || params === void 0 ? void 0 : params.newName;
@@ -744,7 +760,7 @@ exports.EXCEL_ALGORITHMS = [
             }
             handle.filler.renameSheet(oldName, newName);
             return handle;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'DELETE_EXCEL_SHEET',
@@ -756,7 +772,7 @@ exports.EXCEL_ALGORITHMS = [
         parameters: [
             { name: 'name', type: 'string', description: 'Name of the sheet to delete.', required: true },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const handle = requireHandle(input, 'DELETE_EXCEL_SHEET');
             const name = params === null || params === void 0 ? void 0 : params.name;
             if (typeof name !== 'string' || name.trim().length === 0) {
@@ -764,7 +780,7 @@ exports.EXCEL_ALGORITHMS = [
             }
             handle.filler.deleteSheet(name);
             return handle;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'SAVE_EXCEL_TO_NODE',
@@ -783,7 +799,7 @@ exports.EXCEL_ALGORITHMS = [
             { name: 'ifExists', type: 'string', description: 'What to do if the node already has a document with the same name: "replace" (default — overwrite it), "error" (fail without writing), or "allow" (keep both, may create duplicates).', options: ['replace', 'error', 'allow'], default: 'replace', required: false },
             { name: 'preserveCharts', type: 'boolean', description: 'If true, restores charts from the original template that ExcelJS would otherwise drop (default: false).', default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const [handle, nodeRaw] = requireHandleAndPayload(input, 'SAVE_EXCEL_TO_NODE');
             const node = resolveNode(nodeRaw);
             if (!node)
@@ -797,10 +813,10 @@ exports.EXCEL_ALGORITHMS = [
                 filename += '.xlsx';
             const ifExists = resolveIfExists(params === null || params === void 0 ? void 0 : params.ifExists);
             const preserveCharts = (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.preserveCharts, false);
-            const buffer = yield produceBuffer(handle, preserveCharts);
-            yield saveBufferAsDocument(node, filename, buffer, ifExists);
+            const buffer = await produceBuffer(handle, preserveCharts);
+            await saveBufferAsDocument(node, filename, buffer, ifExists);
             return node;
-        }),
+        },
     }),
     (0, core_1.createAlgorithm)({
         name: 'EXCEL_TO_BASE64',
@@ -814,12 +830,12 @@ exports.EXCEL_ALGORITHMS = [
         parameters: [
             { name: 'preserveCharts', type: 'boolean', description: 'If true, restores charts from the original template that ExcelJS would otherwise drop (default: false).', default: false, required: false },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
+        run: async (input, params) => {
             const handle = requireHandle(input, 'EXCEL_TO_BASE64');
             const preserveCharts = (0, utils_1.resolveBooleanFlag)(params === null || params === void 0 ? void 0 : params.preserveCharts, false);
-            const buffer = yield produceBuffer(handle, preserveCharts);
+            const buffer = await produceBuffer(handle, preserveCharts);
             return buffer.toString('base64');
-        }),
+        },
     }),
 ];
 //# sourceMappingURL=excel.algorithms.js.map

@@ -24,14 +24,17 @@
  * <http://resources.spinalcom.com/licenses.pdf>.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.touchDirectModificationDate = exports.toAttributeText = exports.resolveBooleanFlag = exports.parseValue = exports.logMessage = void 0;
+exports.logMessage = logMessage;
+exports.parseValue = parseValue;
+exports.resolveBooleanFlag = resolveBooleanFlag;
+exports.toAttributeText = toAttributeText;
+exports.touchDirectModificationDate = touchDirectModificationDate;
 // Logging function
 function logMessage(message) {
     if (process.env.ADVANCED_LOGGING === 'true') {
         console.log(message);
     }
 }
-exports.logMessage = logMessage;
 function parseValue(value) {
     if (typeof value !== 'string')
         return value;
@@ -47,7 +50,6 @@ function parseValue(value) {
         return Number(value);
     return value;
 }
-exports.parseValue = parseValue;
 /**
  * Resolves a block parameter that is meant to be a boolean but may arrive as a
  * real boolean or as the string "true"/"false" (params are often stringified).
@@ -65,7 +67,6 @@ function resolveBooleanFlag(value, defaultValue = false) {
     }
     return defaultValue;
 }
-exports.resolveBooleanFlag = resolveBooleanFlag;
 /**
  * The text a node attribute stores for a value (attribute values are strings). Dates come from
  * Excel date cells, which have no time zone (they are read as UTC): they become the date and time
@@ -87,7 +88,6 @@ function toAttributeText(value) {
         return JSON.stringify(value);
     return String(value);
 }
-exports.toAttributeText = toAttributeText;
 /**
  * Stamps `node.info.directModificationDate` with the current time so downstream
  * consumers (e.g. the other organs) can detect a direct modification of the
@@ -104,5 +104,4 @@ function touchDirectModificationDate(node) {
         node.info.add_attr('directModificationDate', now);
     }
 }
-exports.touchDirectModificationDate = touchDirectModificationDate;
 //# sourceMappingURL=utils.js.map
