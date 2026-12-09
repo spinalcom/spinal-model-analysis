@@ -46,7 +46,6 @@
     "spinal-model-bmsnetwork": "spinal-model-bmsnetwork",
     "spinal-model-graph": "spinal-model-graph",
     "spinal-model-timeseries": "spinal-model-timeseries",
-    "spinal-service-ticket": "spinal-service-ticket",
-    "spinal-models-documentation": "spinal-models-documentation"
+    "spinal-service-ticket": "spinal-service-ticket"
   }
 }
