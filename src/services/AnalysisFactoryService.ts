@@ -29,6 +29,8 @@ import { WORK_NODE_RESERVED_ID, foreachItemVirtualId } from './WorkflowExecution
 import { logMessage } from './utils';
 import { ALGORITHM_REGISTRY } from '../algorithms/algorithms';
 import { AlgorithmDefinition, AlgorithmRegistry } from '../algorithms/definitions/core';
+import { compileRegex, checkRegexFlags } from '../algorithms/definitions/regex';
+import { parseNodePath } from '../algorithms/definitions/nodePath';
 import {
     attributeService,
 } from 'spinal-env-viewer-plugin-documentation-service';
@@ -36,6 +38,8 @@ import {
 /** A parameter left empty: absent, null, or blank text. */
 const isBlankParameter = (value: unknown): boolean =>
     value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** Edit distance between two names (case-insensitive), to suggest the one a typo meant. */
 function editDistance(a: string, b: string): number {
@@ -1327,6 +1331,40 @@ export default class AnalysisFactoryService {
             // A parameter a block gives is there at run time: the block checks it then.
             if (parameter.required && isBlankParameter(given[parameter.name]) && !(parameter.name in bound && parameter.dynamic !== false)) {
                 errors.push(`${path}: missing required parameter "${parameter.name}" of ${definition.name}`);
+            }
+        }
+        errors.push(...this.validateParameterFormats(definition, given, path));
+        return errors;
+    }
+
+    /**
+     * Checks the static values of the parameters declared with a `format` (IAlgorithmParameter):
+     * a regex that does not compile, bad regex flags, a GET_NODES_BY_PATH path that cannot be
+     * read — refused at save, with the message the block would fail with at every run. A value
+     * given by a block (parameterInputs) is checked when the block runs.
+     */
+    private validateParameterFormats(definition: AlgorithmDefinition, given: Record<string, unknown>, path: string): string[] {
+        const errors: string[] = [];
+        // The block's regex is compiled with its static flags, when they are valid.
+        let flags = '';
+        for (const parameter of definition.parameters.filter((candidate) => candidate.format === 'regexFlags')) {
+            const value = given[parameter.name];
+            if (isBlankParameter(value)) continue;
+            try {
+                checkRegexFlags(String(value), `${path}: invalid "${parameter.name}"`);
+                flags = String(value);
+            } catch (error) {
+                errors.push(messageOf(error));
+            }
+        }
+        for (const parameter of definition.parameters) {
+            const value = given[parameter.name];
+            if (isBlankParameter(value)) continue;
+            try {
+                if (parameter.format === 'regex') compileRegex(String(value), flags, `${path}: invalid "${parameter.name}"`);
+                if (parameter.format === 'nodePath') parseNodePath(String(value));
+            } catch (error) {
+                errors.push(parameter.format === 'nodePath' ? `${path}: invalid "${parameter.name}": ${messageOf(error)}` : messageOf(error));
             }
         }
         return errors;

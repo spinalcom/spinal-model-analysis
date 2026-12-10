@@ -37,8 +37,16 @@ const signature = (block) => `(${block.inputs.map(inputSignature).join(', ')}) â
 const parameterNames = (block) =>
   block.parameters.map((parameter) => `${parameter.name}${parameter.required ? '*' : ''}`).join(', ');
 
+/** What a parameter's text must be (IAlgorithmParameter.format): a wrong static value is refused on save. */
+const FORMATS = {
+  regex: 'a regular expression',
+  regexFlags: 'regex flags',
+  nodePath: 'a path, one step per line',
+};
+
 const parameterDetail = (parameter) => {
   const facts = [parameter.type, parameter.required ? 'required' : 'optional'];
+  if (FORMATS[parameter.format]) facts.push(FORMATS[parameter.format]);
   if (parameter.options) facts.push(`one of ${parameter.options.map((option) => JSON.stringify(option)).join(', ')}`);
   if (parameter.default !== undefined) facts.push(`default ${JSON.stringify(parameter.default)}`);
   return `- \`${parameter.name}\` (${facts.join(', ')}) â€” ${parameter.description}`;

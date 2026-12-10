@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { SpinalNode, SpinalContext } from 'spinal-env-viewer-graph-service';
 import { loadForEachNode } from '../../services/concurrency';
+import { compileRegex } from './regex';
 
 /**
  * A path through the graph for GET_NODES_BY_PATH: one step per line, each step one relation to
@@ -36,13 +37,7 @@ export interface PathFilter {
   regex?: RegExp;
 }
 
-const parseRegex = (source: string, flags: string, where: string): RegExp => {
-  try {
-    return new RegExp(source, flags);
-  } catch (error) {
-    throw new Error(`${where}: invalid regex /${source}/${flags}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-};
+const parseRegex = (source: string, flags: string, where: string): RegExp => compileRegex(source, flags, `${where}: invalid regex`);
 
 /** Splits `rest` into its bracketed filters, balancing nested brackets (a regex's `[0-9]`) and skipping `\]`. */
 function splitFilters(rest: string, where: string): string[] {
