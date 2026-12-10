@@ -941,7 +941,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
   createAlgorithm({
     name: 'FILTER_NODE',
     description:
-      'Keeps the nodes whose info property ("filterProperty", e.g. "name") matches the regex "regexFilter". ' +
+      'Keeps the nodes whose info property "filterProperty" (such as "name") matches the regex "regexFilter". ' +
       'A number or a boolean is matched by its text. Returns a list, empty when none matches.',
     inputs: [
       { name: 'nodes', types: ['SpinalNode', 'SpinalNode[]'], description: 'A node or list of nodes to filter.', required: true },

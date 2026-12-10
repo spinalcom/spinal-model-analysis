@@ -1,453 +1,418 @@
 # spinal-model-analysis — Architecture Guide
 
-> This document is written as a self-contained briefing for an AI agent (or any developer)
-> continuing work on this module. It covers the full architecture, file map, data flow,
-> and design decisions so you can be productive immediately without needing to re-read
-> every source file.
+> A self-contained briefing for a developer (or an AI agent) continuing work on this module: what
+> it does, where each part lives, how an analysis is saved and run, and the design decisions
+> behind them. The user-facing behaviour is in `README.md`; how to write an analytic is in the
+> skill, `.claude/skills/spinal-analysis-workflow/SKILL.md`.
 
 ---
 
-## 1. What This Module Does
+## 1. What the module does
 
-`spinal-model-analysis` is a **DAG-based analysis execution engine** built on top of the
-[SpinalCom](https://www.spinalcom.com/) graph framework. It lets users define analyses as
-JSON configurations. Each analysis:
+`spinal-model-analysis` is the engine of the SpinalCom BOS analytics: an analysis ("analytic") is
+a JSON config, stored in the SpinalCom graph as nodes, and run as DAGs of blocks.
 
-1. **Anchors** to a starting node in the SpinalCom graph.
-2. **Resolves work nodes** from the anchor (e.g., all rooms under a building).
-3. **Runs an input workflow** per work node to extract data (endpoints, attributes) into
-   named registers (`I0`, `I1`, …).
-4. **Runs an execution workflow** per work node that consumes those registers and produces
-   named outputs.
+1. An analysis **anchors** to one node of the building graph (a building, a floor, a context…).
+2. Its **worknode resolver** runs once from the anchor and gives the **work nodes** (every room of
+   the floor…). Without a resolver, the anchor is the only work node.
+3. For each work node, the **input workflow** runs (it stores values in named registers, `I0`…),
+   then the **execution workflow** (it reads, computes, decides and writes).
+4. **Triggers** say when it runs: an interval, a CRON schedule, or a change of value (COV) of a
+   register. They are run by the analysis organ (`spinal-organ-analysis`), a separate process.
 
-Every workflow is a **Directed Acyclic Graph (DAG)** of blocks. Each block wraps an
-algorithm from a registry and declares ordered input dependencies on other blocks.
+Every workflow is a DAG of **blocks**; a block runs an **algorithm** of the registry (139 today, see
+§11) on the outputs of the blocks wired to its inputs. FOREACH, FILTER and IF are **containers**:
+they run a sub-workflow per element, or one branch.
 
----
-
-## 2. High-Level Data Flow
-
-```
-                        ┌──────────────────────────────────────────────────┐
-                        │                 Analysis Node                    │
-                        │  (SpinalNode, type: analysisNode)                │
-                        └────┬───┬────┬────┬────┬────┬─────────────────────┘
-                             │   │    │    │    │    │
-              ┌──────────────┘   │    │    │    │    └──────────────┐
-              ▼                  ▼    ▼    ▼    ▼                   ▼
-          Anchor            Resolver Input  Exec  Output         Trigger
-        (target node)       Workflow Wkfl   Wkfl  (future)      (future)
-              │                  │    │      │
-              │                  │    │      │
-              ▼                  ▼    ▼      ▼
-         target node       ┌────────────────────┐
-         in the graph      │  DAG of Blocks      │  ← each workflow has one
-                           │  (IWorkflowBlock[]) │
-                           └────────────────────┘
-```
-
-### Execution Pipeline (AnalysisExecutionService)
-
-```
-1. resolveAnchorTarget(analysisNode)
-   → follows Anchor → linked target node
-
-2. resolveWorkNodes(analysisNode, targetNode)
-   → executes worknodeResolver DAG on targetNode
-   → returns SpinalNode[] (or [targetNode] if no resolver blocks)
-
-3. For each workNode:
-   a. executeInputWorkflow(analysisNode, workNode)
-      → runs input DAG → populates inputRegisters Map<string, unknown>
-      → e.g. { "I0": <some SpinalNode>, "I1": 42 }
-
-   b. executeExecutionWorkflow(analysisNode, workNode, inputRegisters)
-      → runs execution DAG with access to those registers
-      → returns Record<string, unknown> keyed by block name (ref)
-```
+Who uses it:
+- **spinal-organ-analysis** runs the Active analyses on their triggers (`executeAnalysis`,
+  `executeAnalysisForWorkNode` for COV, `resolveCOVBindings`), and keeps a report of each run.
+- **spinal-organ-api-server** serves the builder: the catalog, create / update / patch, execute,
+  dry run, simulate, replay, reports, organ assignments.
+- **The builder** (`spinal-app-bos-module-analysis`, the « analysis » app of the BOS portal) draws
+  the workflows and sends the JSON config to the api-server.
 
 ---
 
-## 3. File Map
+## 2. How a run goes
 
-### Interfaces (`src/interfaces/`)
+```
+executeAnalysis(analysisNode, options)                       AnalysisExecutionService
+ ├─ overlap guard: a run of the same analysis in progress → skipped (§7.3)
+ ├─ report: kept when options.report asks for it (§10)
+ └─ runAnalysis
+     ├─ metadata: referenceTime, trigger, errorPolicy, trace, dryRun journal, runCache
+     ├─ anchor target  (Anchor ─ANCHOR_NODE_TO_LINKED_NODE_RELATION→ target)
+     ├─ work nodes     = output of the resolver's output block (§7.2), toWorkNodes()
+     ├─ input + execution DAGs, read once for the whole run
+     └─ runWithConcurrency(work nodes, analysis concurrency)   (BOUNDED 10 by default)
+          └─ per work node:
+               input workflow     → registers (I0, I1, …)
+               execution workflow → outputs, keyed by block name
+               failures (errorPolicy "continue"): blockFailures, each with its place (`within`)
+```
 
-| File | Purpose |
-|------|---------|
-| `IWorkflowBlock.ts` | In-memory block representation: `{ id, name, algorithmName, parameters, inputBlockIds, registerAs?, subWorkflow? }`. Also `ISubWorkflow`, `IWorkflowDAG`. |
-| `IAnalysisConfigJSON.ts` | JSON-serializable descriptor for creating an entire analysis. Contains `IAnalysisConfigJSON`, `IWorkflowConfigJSON`, `IBlockConfigJSON`. |
-| `IAlgorithmParameter.ts` | `{ name, type, description, required? }` — describes an algorithm parameter. |
-| `IAlgorithm.ts` | Legacy interface, not actively used by the DAG engine. |
-
-### Constants (`src/constants/`)
-
-Each file defines node type names and relation names used to structure the SpinalGraph.
-
-| File | Key Exports |
-|------|-------------|
-| `analysisContext.ts` | `ANALYSIS_CONTEXT_NODE_TYPE` |
-| `analysisNode.ts` | `ANALYSIS_NODE_TYPE`, `ANALYSIS_CONTEXT_TO_ANALYSIS_NODE_RELATION` |
-| `analysisAnchor.ts` | `ANCHOR_NODE_TYPE`, `ANCHOR_NODE_TO_LINKED_NODE_RELATION` |
-| `analysisWorknodeResolver.ts` | `WORKNODE_RESOLVER_NODE_TYPE`, relation to analysis node |
-| `analysisInput.ts` | `INPUT_NODE_TYPE`, relation to analysis node |
-| `analysisExecutionWorkflow.ts` | `EXECUTION_WORKFLOW_NODE_TYPE`, relation to analysis node |
-| `analysisOutput.ts` | `OUTPUT_NODE_TYPE` (future — no execution logic yet) |
-| `analysisTrigger.ts` | `TRIGGER_NODE_TYPE` (future — no execution logic yet) |
-| `analysisWorkflowBlock.ts` | `WORKFLOW_BLOCK_NODE_TYPE`, `PARENT_TO_WORKFLOW_BLOCK_RELATION`, `FOREACH_TO_SUB_BLOCK_RELATION` |
-| `analysisAlgorithm.ts` | `ALGORITHM_NODE_TYPE` (legacy) |
-
-### Algorithms (`src/algorithms/`)
-
-#### Core (`definitions/core.ts`)
-
-- `AlgorithmDefinition`: `{ name, description, inputTypes, outputType, parameters, run() }`
-- `AlgorithmRegistry`: Map-based registry with `register()`, `get()`, `execute()`, `list()`, `toObject()`
-- `createAlgorithm()`: Freezes a definition for immutability.
-- Key types: `AlgorithmInputValue`, `AlgorithmParams`, `AlgorithmRunContext`, `AlgorithmRunResult`
-
-#### Algorithm Categories
-
-| File | Algorithms |
-|------|-----------|
-| `number.algorithms.ts` | `COPY_FIRST_NUMBER`, `SUM_NUMBERS` |
-| `node.algorithms.ts` | `FIRST_NODE`, `GET_NODE_SERVER_ID`, `GET_NODE_CHILDREN`, `GET_NODE_PARENTS`, `FILTER_NODE` |
-| `flow-control.algorithms.ts` | `IF` (routes to then/else child branches) |
-| `register.algorithms.ts` | `CURRENT_NODE`, `SET_INPUT_REGISTER`, `FETCH_INPUT_REGISTER`, `ELEMENT`, `FOREACH` |
-
-#### Register Algorithms — Special Handling
-
-These are **not** regular algorithms. The DAG executor intercepts them:
-
-| Algorithm | Behavior |
-|-----------|----------|
-| `CURRENT_NODE` | Returns `context.selfNode`. Mostly obsolete — use `$node` ref instead. |
-| `SET_INPUT_REGISTER` | Passes through input; executor writes output to `inputRegisters[block.registerAs]`. |
-| `FETCH_INPUT_REGISTER` | Executor reads `inputRegisters[params.registerName]` and sets as block output. `run()` is never called. |
-| `ELEMENT` | Executor pre-injects the current iteration element. `run()` is never called. |
-| `FOREACH` | Executor iterates over array input, runs sub-workflow per element. `run()` is never called. |
-
-#### Aggregation (`algorithms.ts`)
-
-Combines all categories into `ALGORITHM_DEFINITIONS[]`, creates a shared `ALGORITHM_REGISTRY` instance, and exports `ALGORITHMS` (name-keyed object).
-
-#### Catalog (`catalog.ts`)
-
-What a builder shows when the user looks for a block. `getAlgorithmCatalog(locale)` returns the algorithms grouped by **user-facing category** (`ALGORITHM_CATEGORIES`: ordered, with a localized label and description), ready to serve — the api-server's `/algorithms` route is this, serialized.
-
-- **Category**: the one of the block's family (the `*_ALGORITHMS` array it is declared in, see `FAMILY_CATEGORIES`), unless its definition names another (`category: 'ENDPOINT'`). A block added to a family file needs nothing more.
-- **Keywords** (`definitions/keywords.ts`, or inline `keywords`): words a user may type that are in neither the label nor the description — synonyms, symbols, the usual French / English term. Never shown, never a filter; a block needs an entry only when such a word exists.
-- **Parameter metadata** (`IAlgorithmParameter`): `options` (the allowed values), `default` (what `run()` uses when the parameter is empty — documentation, keep it in sync) and `multiline`. A builder renders the right control from them.
-
-`AnalysisFactoryService.validateConfig` checks every block against this declaration when an analytic is saved: unknown algorithm or parameter name (with a "did you mean"), required parameter left empty, value outside `options`, text where a number or boolean is expected.
-
-### Services (`src/services/`)
-
-| File | Class | Purpose |
-|------|-------|---------|
-| `AnalyticNodeManagerService.ts` | `AnalyticNodeManagerService` | Graph CRUD: create contexts, analysis nodes (with 6 mandatory sub-nodes), get sub-nodes, link anchors, safe deletion. |
-| `WorkflowBlockManagerService.ts` | `WorkflowBlockManagerService` | Block CRUD: `createBlock()` (parented), `createOrphanBlock()` (unparented), `createForeachSubBlock()`, `addDependency()`, `updateBlock()`, `loadWorkflowDAG()` (recursive graph → in-memory). |
-| `WorkflowExecutionService.ts` | `WorkflowExecutionService` | **DAG execution engine**: topological sort, block execution, input resolution, special block handling (FOREACH, ELEMENT, FETCH_INPUT_REGISTER). Exports `WORK_NODE_RESERVED_ID`. |
-| `AnalysisExecutionService.ts` | `AnalysisExecutionService` | **Pipeline orchestrator**: anchor resolution → worknode resolution → per-node input workflow → per-node execution workflow. Returns `AnalysisExecutionResult`. |
-| `AnalysisFactoryService.ts` | `AnalysisFactoryService` | **JSON → Graph**: `createFromJSON(config)` builds context, analysis node, anchor link, all 3 workflow DAGs from `IAnalysisConfigJSON`. |
-| `utils.ts` | — | `logMessage()` (conditional on `ADVANCED_LOGGING` env), `parseValue()` |
-| `SingletonTimeSeries.ts` | `SingletonServiceTimeseries` | Singleton wrapper for `SpinalServiceTimeseries`. |
-
-### Entry Point (`src/index.ts`)
-
-Creates singleton instances of all services and exports them, along with classes, types, and constants. Default export is `spinalAnalysisExecutionService`.
+`executeAnalysisForWorkNode(analysisNode, workNode, options)` is the same on one work node, without
+the resolver: what a COV trigger runs when the model it watches changes.
 
 ---
 
-## 4. Graph Structure
+## 3. File map
 
-When an analysis is created, the following SpinalNode tree is built:
+### `src/algorithms/`
 
-```
-Context (type: analysisContext)
-  └─ Analysis Node (type: analysisNode)
-       ├─ Anchor (type: analysisAnchorNode)
-       │    └─ [linked target node] (any existing SpinalNode)
-       ├─ WorknodeResolver (type: analysisWorknodeResolverNode)
-       │    ├─ Block A [root] (type: workflowBlockNode)
-       │    │    └─ Block B [dependent] (type: workflowBlockNode)
-       │    └─ Block C [root]
-       ├─ Input (type: analysisInputWorkflowNode)
-       │    └─ ... blocks ...
-       ├─ ExecutionWorkflow (type: analysisExecutionWorkflowNode)
-       │    └─ ... blocks ...
-       ├─ Output (type: analysisOutputNode)        ← future
-       └─ Trigger (type: analysisTriggerNode)      ← future
-```
+| File | What it holds |
+|------|---------------|
+| `definitions/core.ts` | `AlgorithmDefinition` (name, description, `inputs`, `outputType`, `parameters`, `category`, `keywords`, `replay`, `dryRun`, `run`), `AlgorithmRegistry`, `createAlgorithm`, `ExecutionMetadata` and `AlgorithmRunContext` (what `run()` is given), `RunCache` / `createRunCache`, the replay and dry-run behaviours, `toNumber`. |
+| `definitions/*.algorithms.ts` | The blocks, one array per family: node, node.attributes, timeseries, number, boolean, string, conversion, list, object, flow-control, register, ticket, excel, mail, http, network. |
+| `definitions/nodePath.ts` | The path language of GET_NODES_BY_PATH (`parseNodePath`, `followNodePath`). |
+| `definitions/regex.ts` | Regexes written in parameters: `compileRegex`, `parameterRegex`, and the property match shared by FILTER_NODE / FIND_NODE / GET_NODE_CHILD / GET_NODE_PARENT / FIND_IN_CONTEXT (`infoMatches`). |
+| `definitions/history.ts` | Reading and writing an endpoint's timeseries, for replays (`valueAt`, points written at past times). |
+| `definitions/keywords.ts` | Search keywords per block (synonyms a user may type; never shown). |
+| `algorithms.ts` | `ALGORITHM_DEFINITIONS` (all families) and the shared `ALGORITHM_REGISTRY`. |
+| `catalog.ts` | `getAlgorithmCatalog(locale)`: the blocks grouped by user-facing category, localized — what the api-server's `/algorithms` serves. |
 
-### Block Parenting Rules
+### `src/services/`
 
-- **Root blocks** (no real dependencies, or only `$node`): children of the workflow node.
-- **Dependent blocks**: children of their **source** (dependency) block, NOT the workflow node.
-  This was a deliberate fix to avoid the "double-parenting" bug.
-- **FOREACH sub-blocks**: children of the FOREACH block via `FOREACH_TO_SUB_BLOCK_RELATION`.
+| File | Class / exports | Purpose |
+|------|-----------------|---------|
+| `AnalyticNodeManagerService.ts` | `AnalyticNodeManagerService` | Graph CRUD: contexts, analysis nodes and their mandatory sub-nodes, settings stored as attributes (concurrency, status, errorPolicy, reports, revision `lastUpdate`), `getAnalyticDetails` (graph → JSON config), deletion. |
+| `WorkflowBlockManagerService.ts` | `WorkflowBlockManagerService` | Block nodes: create, wire (`addDependency`, `addEdge`), update, `loadWorkflowDAG` (graph → in-memory DAG). |
+| `AnalysisFactoryService.ts` | `AnalysisFactoryService` | JSON → graph: `validateConfig`, `createFromJSON`, `updateFromJSON` (full replace, restored on failure), `patchAnalysis`. |
+| `WorkflowExecutionService.ts` | `WorkflowExecutionService` | The DAG executor: topological order, error policy, containers, registers, `parameterInputs`, replay / dry-run hold-backs, traces. |
+| `AnalysisExecutionService.ts` | `AnalysisExecutionService`, `tryStartRun`, `AnalysisRunSkippedError` | A run of an analysis: metadata, overlap guard, report, anchor, resolver, work nodes. |
+| `AnalysisTriggerService.ts` | `AnalysisTriggerService` | Trigger configs, and COV binding: the work nodes (`resolveCOVWorkNodes`) and the models to bind (`resolveCOVBindings`). |
+| `AnalysisReplayService.ts` | `AnalysisReplayService` | Running an analysis again at past times (§9). |
+| `AnalysisSimulationService.ts` | `AnalysisSimulationService`, `AnalysisConfigError` | Running a config that is not created, writing nothing (§8). |
+| `AnalysisReportService.ts` | `AnalysisReportService` | The reports each analysis keeps (§10). |
+| `AnalysisAssignmentService.ts` | assignment functions | Which analyses each organ runs: a file per organ in the hub, `/etc/Organs/Analysis/<ORGAN_NAME>` (opt-in load splitting). |
+| `concurrency.ts` | `runWithConcurrency`, `withKeyLock`, `loadForEachNode`, `NODE_LOAD_CONCURRENCY` | Ordered dispatch (SEQUENTIAL / BOUNDED / FULL), per-key locks for check-then-write blocks, bounded hub loads. |
+| `flowTypes.ts` | `areFlowTypesCompatible`, `flowTypeKey` | The builder's rule for which output may feed which input (§6). |
+| `parameterValues.ts` | `coerceParameterValue` | A block's output converted to the type of the parameter it gives. |
+| `workNodes.ts` | `toWorkNodes`, `resolverOutputBlock` | The resolver's output block, and its output as work nodes. |
+| `cronSchedule.ts` | `cronScheduledTime`, `cronTimesBetween` | CRON read like the organ's `cron` jobs: the time a live run stands for, every run of a replayed period. |
+| `serialization.ts` | `serializeExecutionResult`, `compactValue` | Results made JSON-safe (nodes, models, Excel handles, cycles) and shortened. |
+| `mailer.ts` | | SEND_MAIL's account: the organ's SMTP environment, never the analytic. |
+| `SingletonTimeSeries.ts`, `utils.ts` | | Timeseries service singleton; logging, value parsing, attribute text. |
 
-### Block SpinalNode Info Properties
+### Other folders
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `name` | string | Human-readable name (from `ref` in JSON config) |
-| `type` | string | Always `'workflowBlockNode'` |
-| `algorithmName` | string | Registry key of the algorithm |
-| `parameters` | JSON string | `'{"regex":"hasEndpoint"}'` |
-| `inputBlockIds` | JSON string | `'["block-id-1","block-id-2"]'` — ordered dependency IDs |
-| `registerAs` | string? | e.g., `"I0"` — only on SET_INPUT_REGISTER blocks |
-| `foreachOutputBlockId` | string? | Only on FOREACH blocks — designates the output sub-block |
+| Folder | What it holds |
+|--------|---------------|
+| `src/constants/` | Node types and relation names of each part of an analysis (`analysisNode`, `analysisAnchor`, `analysisWorknodeResolver`, `analysisInput`, `analysisExecutionWorkflow`, `analysisTrigger` with `TRIGGER_TYPE` and the trigger forms, `analysisReports`, `analysisWorkflowBlock` with the container slots), the settings' attribute names and defaults. |
+| `src/interfaces/` | `IAnalysisConfigJSON` (the JSON config), `IWorkflowBlock` (in-memory DAG), `IAlgorithmInput`, `IAlgorithmParameter`, `IExecutionReport`. |
+| `src/i18n/` | Block labels and descriptions in English and French (`localizeAlgorithm`). |
+| `scripts/` | `build-skill-reference.cjs` (the skill's block reference, and the block list of §11), `pack-skill.cjs` (the skill zip to share). |
+| `.claude/skills/spinal-analysis-workflow/` | The skill: `SKILL.md`, the generated block reference, tested example analytics, `scripts/validate.cjs`. |
+| `test/` | `node --test` suites, run against `dist/`. |
 
----
+### Entry point (`src/index.ts`)
 
-## 5. DAG Execution Engine (WorkflowExecutionService)
-
-### WorkflowExecutionContext
-
-```typescript
-{
-  workNode: SpinalNode,           // current work node
-  inputRegisters: Map<string, unknown>,  // named variables (I0, I1, ...)
-  blockOutputs: Map<string, unknown>,    // block ID → computed output
-}
-```
-
-### Execution Steps
-
-1. **Pre-seed** `blockOutputs.set('__WORK_NODE__', context.workNode)` — makes the work node
-   available to any block referencing `$node`.
-2. **Topological sort** — iterative DFS with cycle detection on `inputBlockIds`.
-3. **Execute each block** in sorted order:
-
-   - **Input resolution**: For each ID in `block.inputBlockIds`, look up `blockOutputs[id]`.
-     Multiple inputs → passed as array to the algorithm.
-   - **Special block routing**:
-     - `FETCH_INPUT_REGISTER` → read from `inputRegisters[params.registerName]`
-     - `ELEMENT` → value already injected by FOREACH parent, skip
-     - `FOREACH` → iterate input array, run sub-DAG per element, collect results
-   - **Normal blocks** → call `algorithm.run(input, params, context)`
-   - **Output storage**: `blockOutputs.set(block.id, output)`
-   - **Register storage** (if `registerAs`): `inputRegisters.set(block.registerAs, output)`
-
-### FOREACH Sub-Execution
-
-For each element in the input array:
-1. Create isolated `subContext` with fresh `blockOutputs` (inherits `inputRegisters` copy)
-2. Inject element as `subContext.blockOutputs.set(elementBlock.id, element)`
-3. Execute sub-DAG via `executeDAG(subWorkflow, subContext)`
-4. Read result from `subContext.blockOutputs.get(subWorkflow.outputBlockId)`
-5. Collect all results into output array
+Singletons built on the shared registry: `spinalAnalyticNodeManagerService`,
+`spinalWorkflowBlockManagerService`, `spinalWorkflowExecutionService`, `spinalAnalysisExecutionService`,
+`spinalAnalysisFactoryService`, `spinalAnalysisTriggerService`, `spinalAnalysisReplayService`,
+`spinalAnalysisReportService`, `spinalAnalysisSimulationService`; the classes, types, constants,
+catalog and `VERSION`.
 
 ---
 
-## 6. JSON Config Format (IAnalysisConfigJSON)
+## 4. Graph structure
 
-This is the format consumed by `AnalysisFactoryService.createFromJSON()`:
+```
+Context (analysisContext)
+  └─ Analysis (analysisNode)          settings as attributes: concurrency, status, errorPolicy, reports, lastUpdate
+       ├─ Anchor ──→ target node      (any node of the building, linked, never owned)
+       ├─ WorknodeResolver            info.outputBlockId: the resolver's output block, when the config names it
+       │    └─ blocks…
+       ├─ Input                       └─ blocks…
+       ├─ ExecutionWorkflow           └─ blocks…
+       ├─ Trigger                     attribute triggerConfig / triggers: the trigger configs, as JSON
+       ├─ Output                      placeholder, unused
+       └─ ExecutionReports            (outside the context) the report slots, §10
+```
+
+An update (`updateFromJSON`) removes and rebuilds the mandatory sub-nodes (all but the reports),
+and bumps `lastUpdate`: the organ sets the analysis up again on its next sync.
+
+### Blocks
+
+A block is a node of type `workflowBlockNode`. Its info:
+
+| Field | Content |
+|-------|---------|
+| `name` | The config's `ref`. |
+| `algorithmName` | The registry key. |
+| `parameters` | JSON string: the static parameters. |
+| `inputBlockIds` | JSON array: the block ids wired to its inputs, by slot. `__WORK_NODE__` for `$node`, `__ITEM_<itemRef>__` for an iteration element. A container also lists, after its slot 0, the outer blocks its sub-workflow reads (ordering only). |
+| `orderBlockIds` | JSON array: `after` — blocks to wait for, no data. |
+| `parameterBlockIds` | JSON object: parameter name → the block whose output gives it (`parameterInputs`). |
+| `registerAs` | The register the block's output is stored under. |
+| `foreachItemRef`, `foreachConcurrency`, `foreachOutputBlockId` | FOREACH / FILTER. |
+| `ifThenOutputBlockId`, `ifElseOutputBlockId` | IF. |
+
+Relations: a root block (no input, or only `$node`) hangs off its workflow node, a dependent block
+off its source blocks (`hasworkflowBlockNode`); a container's sub-blocks hang off it through one
+relation per slot (`foreachHas…`, `ifThenHas…`, `ifElseHas…`). Edges never cross scopes:
+`loadWorkflowDAG` pulls every edge target into the DAG it loads.
+
+---
+
+## 5. The JSON config
+
+`IAnalysisConfigJSON` (`src/interfaces/IAnalysisConfigJSON.ts`); the skill shows it in use.
 
 ```json
 {
-  "contextName": "MyContext",
-  "analysisName": "Temperature Monitor",
-  "description": "optional",
-  "anchorNodeId": "server-id-of-anchor-target",
-  "worknodeResolver": {
-    "blocks": [
-      {
-        "ref": "rooms",
-        "algorithmName": "GET_NODE_CHILDREN",
-        "inputs": ["$node"],
-        "parameters": { "regex": "groupHasRoom" }
-      }
-    ]
-  },
-  "inputWorkflow": {
-    "blocks": [
-      {
-        "ref": "endpoints",
-        "algorithmName": "GET_NODE_CHILDREN",
-        "inputs": ["$node"],
-        "parameters": { "regex": "hasEndpoint" }
-      },
-      {
-        "ref": "tempEndpoint",
-        "algorithmName": "FILTER_NODE",
-        "inputs": ["endpoints"],
-        "parameters": { "filterProperty": "name", "regexFilter": "COMMAND_TEMPERATURE" }
-      },
-      {
-        "ref": "singleTemp",
-        "algorithmName": "FIRST_NODE",
-        "inputs": ["tempEndpoint"]
-      },
-      {
-        "ref": "setI0",
-        "algorithmName": "SET_INPUT_REGISTER",
-        "inputs": ["singleTemp"],
-        "registerAs": "I0"
-      }
-    ]
-  },
-  "executionWorkflow": {
-    "blocks": [
-      {
-        "ref": "fetchI0",
-        "algorithmName": "FETCH_INPUT_REGISTER",
-        "parameters": { "registerName": "I0" }
-      },
-      {
-        "ref": "serverId",
-        "algorithmName": "GET_NODE_SERVER_ID",
-        "inputs": ["fetchI0"]
-      }
-    ]
-  }
+  "contextName": "Confort", "analysisName": "Température moyenne par étage", "description": "…",
+  "anchorNodeId": "…", "status": "Inactive", "errorPolicy": "continue",
+  "concurrency": { "mode": "BOUNDED", "limit": 10 },
+  "reports": { "keep": 5, "keepFailed": 5, "detailed": false },
+  "triggers": [{ "id": "hourly", "type": "CRON", "cronExpression": "0 * * * *" }],
+  "worknodeResolver": { "outputRef": "Floors", "blocks": [ … ] },
+  "inputWorkflow": { "blocks": [ … ] },
+  "executionWorkflow": { "blocks": [ … ] }
 }
 ```
 
-### Key Concepts in Block Definitions
+A block:
 
-- **`ref`**: Local ID within the config. Used in `inputs` arrays to reference other blocks.
-  Becomes the block's `name` in the graph (human-readable label).
-- **`inputs`**: Ordered array of refs. Position = input slot index. The algorithm receives
-  inputs in this order.
-- **`$node`**: Special ref that maps to `WORK_NODE_RESERVED_ID` (`'__WORK_NODE__'`).
-  No graph edge is created — the work node is pre-seeded in blockOutputs.
-  - In worknodeResolver: `$node` = anchor target node
-  - In input/execution workflows: `$node` = current work node
-- **`registerAs`**: Stores the block's output as a named variable in `inputRegisters`.
-  Only meaningful in the input workflow.
-- **`parameters`**: Static key-value pairs passed to the algorithm's `run()` function.
+| Field | |
+|-------|-|
+| `ref` | Its name, unique in its workflow; what other blocks wire to. |
+| `algorithmName` | A block of the catalog. |
+| `inputs` | Refs, by input slot: a block, `$node` (the work node — the anchor in the resolver), or the `itemRef` of an enclosing FOREACH / FILTER. Sub-blocks may read any block of an enclosing scope. |
+| `parameters` | Static values, by exact name. |
+| `parameterInputs` | Parameter name → ref whose output gives it at each run; the static value is the fallback when it gives nothing. Not for a parameter declared `dynamic: false`. |
+| `after` | Refs to wait for, without data. |
+| `registerAs` | Store the output in a register (input workflow; any block, containers included). |
+| `itemRef`, `subWorkflow { outputRef, blocks }`, `concurrency` | FOREACH / FILTER (FILTER's output block gives a boolean). A FOREACH runs SEQUENTIAL unless its `concurrency` says otherwise. |
+| `thenWorkflow`, `elseWorkflow` `{ outputRef, blocks }` | IF, on the boolean of its first input. |
 
-### Factory Build Strategy (AnalysisFactoryService.buildWorkflow)
-
-**Phase 1 — Create nodes**:
-- If a block has no inputs (or only `$node`), it's a **root block** → `createBlock()` (parented to workflow node).
-- Otherwise → `createOrphanBlock()` (not parented yet — will be wired in phase 2).
-
-**Phase 2 — Wire dependencies**:
-- For each non-`$node` input ref, call `addDependency(sourceNode, dependentNode, context, slot)`.
-  This creates a graph edge AND updates `inputBlockIds`.
-- For `$node` refs, manually inject `WORK_NODE_RESERVED_ID` into `inputBlockIds` at the right slot.
+`worknodeResolver.outputRef` names the top-level block whose output is the list of work nodes (§7.2).
 
 ---
 
-## 7. Result Types
+## 6. Saving: `AnalysisFactoryService`
 
-### AnalysisExecutionResult
+`validateConfig(config)` returns every error, without touching the graph; `createFromJSON` and
+`updateFromJSON` refuse a config it rejects (the simulation runs it too, so a simulation refuses
+what a creation refuses). It checks:
 
-```typescript
-{
-  analysisName: string;
-  totalWorkNodes: number;
-  results: WorkNodeExecutionResult[];
-}
-```
+- **Names and refs**: context and analysis names; duplicate refs; every input, `after` and
+  `parameterInputs` ref resolves (block, `$node`, itemRef); an `itemRef` is not a block ref; a
+  container has its sub-workflow(s) and their `outputRef`.
+- **Parameters**, against the algorithm's declaration: unknown name (with « did you mean »),
+  required left empty, a value outside `options`, text where a number or a boolean is expected.
+- **Parameter formats** (`IAlgorithmParameter.format`): a static `regex` must compile (with the
+  block's static `regexFlags`), a `nodePath` must be readable. The message is the one the block
+  would fail with at every run: `executionWorkflow.Rooms: invalid "regex" /(/: …`.
+- **Inputs**: every required input wired; no more inputs than declared unless the last one is
+  variadic; each wired output of a type the input takes — the builder's rule, in `flowTypes.ts`:
+  the same type, `any` on either side, or a list into `any[]`. `$node` gives `SpinalNode`, an
+  iteration element and a container give `any`; a type no block of the module uses is accepted. A
+  node given to a parameter (`parameterInputs`) is refused. Errors name the block, the input's
+  position and both types.
+- **The resolver's output**: `outputRef` names a top-level block of the resolver; without it, the
+  resolver may have one last block only (one no other block waits for — a block read from inside a
+  container counts as waited for, since the build orders the container after it).
+- **Triggers, concurrency, status, errorPolicy, reports.**
 
-### WorkNodeExecutionResult
+The build (`populateAnalysis` → `buildWorkflow` per workflow):
+1. Create the block nodes: root blocks under the workflow node, the others as orphans.
+2. Build the containers' sub-workflows (after every block of the scope exists, so a sub-block may
+   read a block declared later), recording the outer refs each subtree reads.
+3. Wire inputs (`addDependency`, by slot; `$node` and itemRefs only in `inputBlockIds`).
+4. Order each container after the outer blocks its sub-workflow reads (`applyContainerDeps`).
+5. Store `after`, `parameterInputs` and, for the resolver, `outputBlockId`.
 
-```typescript
-{
-  workNodeId: string;      // SpinalNode ID
-  workNodeName: string;    // human-readable
-  success: boolean;
-  inputRegisters?: Record<string, unknown>;  // from Object.fromEntries(Map)
-  executionOutputs?: Record<string, unknown>; // keyed by block name (ref), not ID
-  error?: string;          // only on failure
-}
-```
+A failed create removes what it built (and a context it created); a failed update restores the
+analysis from a snapshot taken before (`snapshotAnalysis` / `restoreSnapshot`).
 
-The `executionOutputs` record is keyed by block **name** (which comes from the `ref`
-in the JSON config). The internal `__WORK_NODE__` entry is filtered out.
-
----
-
-## 8. Design Decisions & Gotchas
-
-### Why `createOrphanBlock()` exists
-Initially, all blocks were created as children of the workflow node. Then `addDependency()`
-added them as children of source blocks too, causing **double-parenting**. Now only root
-blocks are parented to the workflow node; dependent blocks start as orphans and get parented
-only to their source block.
-
-### Why `$node` / `WORK_NODE_RESERVED_ID`
-Before this, every workflow needed an explicit `CURRENT_NODE` block as the entry point for
-the work node. This was boilerplate. Now the work node is pre-seeded under `__WORK_NODE__`
-in `blockOutputs` before execution. The JSON config uses `$node` as a virtual ref that maps
-to this reserved ID without creating any graph edge.
-
-### Why `executionOutputs` uses names, not IDs
-SpinalNode IDs are opaque strings like `"SpinalNode-abc-123"`. Consumers of analysis results
-want to read `result.executionOutputs["serverId"]` not `result.executionOutputs["SpinalNode-abc-123"]`.
-The `mapBlockOutputsByName()` helper converts ID-keyed `blockOutputs` to name-keyed records.
-
-### Block parameters are stored as JSON strings
-SpinalNode `info` attributes are `Model` objects that serialize to/from the SpinalCom hub.
-Complex objects like `{ regex: "hasEndpoint" }` are stored as `JSON.stringify()`-ed strings
-and parsed back on load.
-
-### `inputBlockIds` is a JSON string array
-Same reason — stored as `'["id1","id2"]'` in the SpinalNode info, parsed on load.
-Order matters: position = input slot index.
-
-### FOREACH sub-blocks use a separate relation
-`FOREACH_TO_SUB_BLOCK_RELATION` distinguishes sub-workflow blocks from normal dependency
-blocks. The FOREACH node's `foreachOutputBlockId` info property designates which sub-block
-produces the iteration result.
-
-### Output and Trigger nodes exist but have no logic yet
-`addAnalysisNode()` creates Output and Trigger sub-nodes as placeholders. No services read
-or write to them currently. They're reserved for future features (e.g., writing results to
-endpoints, scheduling analysis runs).
-
-### `CURRENT_NODE` algorithm still exists
-It's still in the registry for backward compatibility but is no longer needed in typical
-workflows since `$node` handles the same use case implicitly.
+`getAnalyticDetails` is the way back: graph → config, round-trippable (container ordering deps
+are not emitted as inputs; the resolver's `outputRef` is).
 
 ---
 
-## 9. Dependencies
+## 7. Running
 
-| Package | Usage |
-|---------|-------|
-| `spinal-env-viewer-graph-service` | `SpinalNode`, `SpinalGraphService`, `SpinalContext`, relation types |
-| `spinal-model-timeseries` | `SpinalServiceTimeseries`, `SpinalDateValue` (type only in core.ts) |
-| `spinal-env-viewer-plugin-documentation-service` | `attributeService` for metadata on context nodes |
-| `spinal-models-documentation` | `SpinalAttribute` type (imported but light usage) |
+### 7.1 The DAG executor (`WorkflowExecutionService.executeDAG`)
+
+- `$node` is pre-seeded; blocks run in topological order (inputs, `after`, parameter sources).
+- **Error policy** — `continue` (default): a failed block and what depends on it are skipped,
+  recorded in `failures`; independent branches go on. `stop`: the first error aborts the work node.
+  The resolver always runs `stop`.
+- **Containers**: FOREACH / FILTER run their sub-workflow per element (`runWithConcurrency`, in the
+  block's concurrency, results in input order), IF one branch. A run gets a copy of the outputs
+  and registers so far; a register set in an IF branch is kept after it, one set in an iteration is
+  not. Failures inside are passed up with their place (`within`: element index and label, branch).
+- **Registers**: `registerAs` stores an output; FETCH_INPUT_REGISTER reads one.
+- **parameterInputs**: `resolveParameters` converts the source block's output to the parameter's
+  type (`coerceParameterValue`); no value keeps the static one.
+- **Replay and dry run hold-backs**: a block whose behaviour is `state` / `external` does not run
+  in a replay; one that writes does not run in a dry run (§8, §9).
+- **Traces** (`metadata.trace`): what the blocks inside the containers gave, per run, bounded.
+
+`AlgorithmRunContext` gives `run()` the work node, the execution metadata (and through it the run
+cache), the number of wired inputs, the block's name and its place.
+
+### 7.2 The worknode resolver's output
+
+`resolverOutputBlock(dag)` (`workNodes.ts`), shared by the run and by COV binding: the block the
+config names (`outputRef`, stored as `outputBlockId`), else the block no other block depends on.
+An analysis saved before 3.5.0 with several such blocks keeps running on the last of them in the
+order `getAnalyticDetails` lists the blocks (the order the graph holds them, the same at every run);
+saving it again needs an `outputRef`. `toWorkNodes` flattens lists, keeps a node once, and refuses
+anything but nodes.
+
+### 7.3 One run at a time per analysis
+
+The organ fires a trigger without waiting for the run it started before. `executeAnalysis` /
+`executeAnalysisForWorkNode` take an in-process lock (`tryStartRun`, keyed by the analysis node id):
+
+- a run on all the work nodes overlaps any run of the same analysis;
+- a COV run on one work node overlaps a full run, or a run on the same work node; runs on two
+  different work nodes go on side by side.
+
+A run that would overlap does not happen: its report (when asked for) has the status `skipped` and
+the error `skipped: the previous run is still in progress`, and `AnalysisRunSkippedError` is thrown
+with that message. Dry runs and replays do not take the lock. The lock is per process: the organ
+and the api-server do not see each other's runs.
+
+### 7.4 Per-run cache
+
+Each run gets a `RunCache` (`metadata.runCache`): values computed once and shared by every block of
+the run, every work node and iteration — the first call computes, the calls meanwhile wait for it,
+a failure is forgotten. CREATE_TICKET finds its ticket context and process through it, once per run
+instead of once per FOREACH element.
+
+### 7.5 Loads from the hub
+
+A block given a list of nodes (GET_NODE_CHILDREN, GET_NODE_PARENTS, FIND_IN_CONTEXT, each level of
+GET_NODES_BY_PATH) loads `NODE_LOAD_CONCURRENCY` (20) nodes at a time (`loadForEachNode`), output
+in input order. GET_NODES_BY_PATH loads only the named relations of the nodes kept at each step.
 
 ---
 
-## 10. Build & Package
+## 8. Triggers
 
-- **TypeScript**: `tsconfig.json` targets `es2015`, `commonjs`, strict mode.
-- **Build**: `npm run build` → runs version stamp prebuild, then `rm -fr dist declarations && tsc`.
-- **Output**: `dist/` (JS) + `declarations/` (`.d.ts`).
-- **Version**: `3.3.0` (in `src/version.ts`, auto-stamped).
+`TRIGGER_TYPE`: `INTERVAL_TIME` (`intervalTimeMs`), `CRON` (`cronExpression`), `COV` (`inputRegister`,
+optional `threshold`); `id` is a label. They are stored as JSON on the Trigger node;
+`TRIGGER_TYPE_DEFINITIONS` describes their fields for a builder form.
+
+The organ (spinal-organ-analysis, not in this repository) syncs every `UPDATE_ANALYTIC_QUEUE_TIMER`:
+it sets up the Active analyses assigned to it (all of them when its assignment is off), again when
+their `lastUpdate` changes, and stops the others. Per trigger:
+- INTERVAL_TIME: `setInterval` → `executeAnalysis`;
+- CRON: a `cron` job → `executeAnalysis`, its reference time the slot it fired for
+  (`cronScheduledTime`), so a replay of the slot lands on the same point;
+- COV: `resolveCOVWorkNodes` (anchor → resolver), then `resolveCOVBindings` runs the input workflow
+  of each work node to get the model in the register, and the organ binds it; a change beyond the
+  threshold runs `executeAnalysisForWorkNode` on that work node. Each sync binds new work nodes
+  and unbinds the ones gone.
+
+## 9. Runs that write nothing, and replays
+
+- **Dry run** — `executeAnalysis(node, { dryRun: true })`: blocks whose dry-run behaviour is `held`
+  (derived from `replay`: `state` / `external`) do not run and report what they would have been
+  given; `listed` blocks (timeseries writes) only list their points (`result.dryRun.writes`).
+- **Simulation** — `spinalAnalysisSimulationService.simulate(config, { anchorTarget })`: the config is
+  built by the same factory in a private graph never sent to the hub, run as a dry run, then
+  removed from `SpinalGraphService`'s index.
+- **Replay** — `spinalAnalysisReplayService`: every time the CRON / INTERVAL_TIME triggers would have
+  fired between two dates, the analysis runs with that reference time. `preview` writes nothing and
+  lists the points; `write` writes them, overwriting the same points when run again. Blocks
+  declare their `replay` behaviour: `history` (dated points), `state` and `external` (never run),
+  `present` (today's value, a warning), `rewind` (ENDPOINT_NODE_CURRENT_VALUE reads the history).
+  At most 2 000 runs; COV triggers cannot be replayed; the graph is today's.
+
+## 10. Reports
+
+`AnalysisReportService` keeps, per analysis, its last `keep` runs and its last `keepFailed` runs in
+error or partial (5 and 5; 0 to 50), in a fixed set of slots under the analysis (relation
+`analysisNodeHasanalysisExecutionReports`, outside its context; kept by an update). Each slot holds a
+small summary and, behind a pointer loaded on demand, the report, shrunk to about 100 kB
+(`REPORT_LIMITS`). Statuses: `success`, `partial`, `error`, and `skipped` (a run that did not happen,
+§7.3 — `keepFailed` does not count it). `executeAnalysis(node, { report: { kind, name } })` keeps the
+report of the run, whether it runs, throws or is skipped; saving never fails the run. `detailed`
+also traces the organ's runs. A dry run and a replay keep nothing.
 
 ---
 
-## 11. Quick Reference: Adding a New Algorithm
+## 11. The algorithm catalog
 
-1. Create or edit a file in `src/algorithms/definitions/`.
-2. Use `createAlgorithm({ name, description, inputTypes, outputType, parameters, run })`.
-3. Export the array (e.g., `MY_ALGORITHMS`).
-4. Import and spread into `ALGORITHM_DEFINITIONS` in `src/algorithms/algorithms.ts`.
-5. If it needs special executor handling (like FOREACH), add a case in
-   `WorkflowExecutionService.executeBlock()`.
+- **Definition** (`createAlgorithm`): `inputs` (`IAlgorithmInput`: `name`, `types`, `required`,
+  `variadic` on the last one), `outputType`, `parameters` (`IAlgorithmParameter`: `type`,
+  `required`, `options`, `default` — documentation, `run()` applies it —, `multiline`,
+  `dynamic: false` for a parameter that must stay static, `format` for one checked on save:
+  `regex`, `regexFlags`, `nodePath`), `replay` / `dryRun` behaviours, `category` when not its
+  family's, `keywords`.
+- **Catalog** (`catalog.ts`): the families map to user-facing categories (`ALGORITHM_CATEGORIES`),
+  localized by `src/i18n` (a missing French text falls back to English).
+- **Skill reference**: `npm run build` generates `.claude/skills/…/reference/blocks.md` and one file
+  per category from the built catalog, and the list below.
+
+<!-- catalog:start — generated by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
+139 blocks in 13 categories, spinal-model-analysis 3.4.0:
+
+| Category | Blocks |
+|---|---|
+| Nodes & graph (`NODE`) | `FIRST_NODE`, `MERGE_NODES`, `GET_CONTEXT`, `GET_NODE_SERVER_ID`, `GET_NODE_BY_SERVER_ID`, `SET_NODE_INFO`, `SET_NODE_INFO_PARAM`, `GET_NODE_CHILDREN`, `GET_NODE_PARENTS`, `FIND_IN_CONTEXT`, `GET_NODE_INFO`, `GET_NODE_CHILD`, `GET_NODES_BY_PATH`, `GET_NODE_PARENT`, `FILTER_NODE`, `FIND_NODE`, `CREATE_NODE`, `LINK_NODES`, `UNLINK_NODES`, `SHARE_VALUE`, `CURRENT_NODE` |
+| Attributes (`NODE_ATTRIBUTES`) | `GET_ATTRIBUTE`, `SET_ATTRIBUTE`, `SET_ATTRIBUTE_PARAM`, `GET_ALL_ATTRIBUTES`, `GET_ATTRIBUTE_MODEL`, `GET_ALL_ATTRIBUTE_MODELS` |
+| Endpoints (`ENDPOINT`) | `ENDPOINT_NODE_CURRENT_VALUE`, `ENDPOINT_NODE_CURRENT_VALUE_MODEL`, `SET_ENDPOINT_VALUE`, `SET_ENDPOINT_VALUE_PARAM`, `PUSH_ENDPOINT_VALUE` |
+| Timeseries (`TIMESERIES`) | `GENERATE_TIMESTAMPS`, `GET_ENDPOINT_TIMESERIES`, `TIMESERIES_FIRST`, `TIMESERIES_LAST`, `TIMESERIES_DELTA`, `TIMESERIES_DESPIKE`, `TIMESERIES_TIME_WEIGHTED_AVERAGE`, `TIMESERIES_MIN`, `TIMESERIES_MAX`, `TIMESERIES_AVERAGE`, `TIMESERIES_SUM`, `TIMESERIES_COUNT`, `INSERT_TIMESERIES` |
+| Numbers (`NUMBER`) | `COPY_FIRST_NUMBER`, `SUM_NUMBERS`, `COMPACT_NUMBERS`, `SUBTRACT`, `RANDOM_NUMBER`, `CONSTANT_NUMBER`, `ADD_PARAM`, `SUBTRACT_PARAM`, `MULTIPLY_PARAM`, `DIVIDE_PARAM`, `POLYNOMIAL`, `AVERAGE_NUMBERS`, `MIN_NUMBERS`, `MAX_NUMBERS`, `ROUND`, `ABS`, `CLAMP` |
+| Logic & comparison (`BOOLEAN`) | `GREATER_THAN`, `LESS_THAN`, `BETWEEN`, `NOT_BETWEEN`, `DIFFERENCE_THRESHOLD`, `AND`, `OR`, `NOT`, `EXISTS`, `EQUALS`, `EQUALS_PARAM`, `MATCHES_REGEX` |
+| Text & conversion (`TEXT`) | `PARSE_NUMBER`, `BOOLEAN_TO_NUMBER`, `NUMBER_TO_BOOLEAN`, `FORMAT_STRING` |
+| Lists (`LIST`) | `CREATE_LIST`, `LIST_PUSH`, `LIST_PUSH_PARAM`, `LIST_POP`, `LIST_SHIFT`, `LIST_UNSHIFT`, `LIST_CONCAT`, `LIST_GET`, `LIST_LENGTH`, `LIST_INCLUDES`, `LIST_INDEX_OF`, `LIST_SLICE`, `LIST_REVERSE`, `LIST_FLATTEN`, `LIST_UNIQUE`, `COUNT` |
+| Objects (JSON) (`OBJECT`) | `CREATE_OBJECT`, `GET_PROPERTY`, `SET_PROPERTY`, `SET_PROPERTY_DYNAMIC`, `DELETE_PROPERTY`, `MERGE_OBJECTS`, `HAS_PROPERTY`, `GET_KEYS` |
+| Flow & execution (`FLOW`) | `DELAY`, `IF`, `LOG`, `GET_EXECUTION_REFERENCE_TIME`, `GET_CURRENT_DATE`, `GET_EXECUTION_TRIGGER_TYPE`, `GET_EXECUTION_TRIGGER_ID`, `GET_EXECUTION_TRIGGER_INPUT_REGISTER`, `GET_EXECUTION_TRIGGER_THRESHOLD`, `SET_INPUT_REGISTER`, `FETCH_INPUT_REGISTER`, `ELEMENT`, `FOREACH`, `FILTER` |
+| Tickets (`TICKET`) | `CREATE_TICKET`, `GET_TICKETS_FROM_NODE`, `MOVE_TICKET_TO_NEXT_STEP` |
+| Excel (`EXCEL`) | `LOAD_EXCEL`, `GET_EXCEL_VARIABLES`, `GET_EXCEL_SHEETS`, `GET_EXCEL_CELL`, `GET_EXCEL_COLUMN`, `GET_EXCEL_RANGE`, `GET_EXCEL_ROWS`, `COLUMNS_TO_TIMESERIES`, `SET_EXCEL_VARIABLES`, `SET_EXCEL_CELLS`, `SET_EXCEL_RANGE`, `SET_EXCEL_COMMENTS`, `ADD_EXCEL_SHEET`, `RENAME_EXCEL_SHEET`, `DELETE_EXCEL_SHEET`, `SAVE_EXCEL_TO_NODE`, `EXCEL_TO_BASE64` |
+| Mail & network (`COMMUNICATION`) | `CURL_REQUEST`, `SEND_MAIL`, `PING` |
+<!-- catalog:end -->
+
+Blocks the executor runs itself: FETCH_INPUT_REGISTER (reads a register), FOREACH, FILTER and IF
+(containers). SET_INPUT_REGISTER passes its input on (`registerAs` stores it); CURRENT_NODE and
+ELEMENT remain for old configs (`$node` and the `itemRef` replace them).
+
+### Adding a block
+
+1. Add its `createAlgorithm({...})` to the array of its family in `src/algorithms/definitions/`
+   (a new family: export the array, add it to `ALGORITHM_DEFINITIONS` and to `FAMILY_CATEGORIES`).
+2. Declare its inputs and output with the types the other blocks use, so saves check its wiring;
+   mark regex or path parameters with `format`; set `replay` when it writes or reads the present.
+3. Use `parameterRegex` for a regex from a parameter, `loadForEachNode` for loads over a list,
+   `withKeyLock` for a check-then-write, `context.execution.runCache` for a lookup the same in every
+   iteration.
+4. Add its French label and texts to `src/i18n/fr.ts`, keywords if users would search other words.
+5. `npm test` (it rebuilds `dist/`, the declarations and the skill reference); bump `package.json`
+   when blocks change.
 
 ---
 
-## 12. Quick Reference: Service Singletons
+## 12. Design decisions and gotchas
 
-In `src/index.ts`, these singletons are created and exported:
+- **Orphan blocks.** Dependent blocks are created unattached and parented to their source block by
+  `addDependency`; parenting them to the workflow node too caused double parenting.
+- **`$node` and itemRefs are virtual ids** (`__WORK_NODE__`, `__ITEM_<ref>__`): no edge, pre-seeded
+  in the outputs.
+- **Container ordering.** A container that reads outer blocks from inside lists them after its slot
+  0; `getAnalyticDetails` does not emit them, or a re-import would wire them twice.
+- **Outputs by name.** `executionOutputs` is keyed by block name, not id; only top-level blocks.
+- **Info fields are JSON strings** (`parameters`, `inputBlockIds`…): spinal models of plain values.
+- **The resolver fails fast** and its output is never "the anchor" by accident: nothing gives no
+  work node.
+- **Check-then-write under parallel iterations**: get-or-create blocks (CREATE_NODE, CREATE_TICKET
+  with `ifExists`, LINK_NODES…) serialize per key with `withKeyLock`.
+- **Mail credentials** come from the organ's environment, never from an analytic.
+- **The connector keeps every model it loads**: reports reuse fixed slots rather than creating a
+  model per run.
 
-```typescript
-spinalAnalyticNodeManagerService   // graph CRUD
-spinalWorkflowBlockManagerService  // block CRUD
-spinalWorkflowExecutionService     // DAG execution
-spinalAnalysisExecutionService     // full pipeline
-spinalAnalysisFactoryService       // JSON → graph
-```
+## 13. Build, test, package
 
-Consumers typically use:
-- `spinalAnalysisFactoryService.createFromJSON(config)` to create an analysis.
-- `spinalAnalysisExecutionService.executeAnalysis(analysisNode)` to run it.
+- Dependencies: `spinalcom-utils i` (the `spinal*` packages come from `spinalDependencies`).
+- `npm run build`: stamps `src/version.ts` from `package.json`, `tsc` to `dist/` and `declarations/`
+  (ES2015, CommonJS, strict), generates the skill reference and this guide's block list, packs
+  `dist/skill/spinal-analysis-workflow.zip`. The generated files are committed.
+- `npm test`: builds, then `node --test test/*.test.js` against `dist/`. Tests run the real factory,
+  executor and graph in memory; `test/helpers.js` swaps blocks for stand-ins where a test needs it.

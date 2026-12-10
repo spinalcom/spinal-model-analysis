@@ -261,7 +261,7 @@ export const FR: LocaleTranslations = {
   },
   FILTER_NODE: {
     label: 'Filtrer des nœuds',
-    description: 'Garde les nœuds dont la propriété d\'info (« filterProperty », par ex. « name ») correspond à la regex « regexFilter ». Un nombre ou un booléen est comparé par son texte. Renvoie une liste, vide si aucun ne correspond.',
+    description: 'Garde les nœuds dont la propriété d\'info « filterProperty » (comme « name ») correspond à la regex « regexFilter ». Un nombre ou un booléen est comparé par son texte. Renvoie une liste, vide si aucun ne correspond.',
     inputs: { nodes: 'Un nœud ou une liste de nœuds à filtrer.' },
     parameters: {
       filterProperty: 'Nom de la propriété d\'info (doit exister dans l\'info du nœud).',
