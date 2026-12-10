@@ -211,6 +211,32 @@ in progress » did not happen: its trigger fired while the run before was still 
 shorter than a run takes. Suggest a longer interval, or a lighter analytic. (A builder that predates
 this status shows it without a label, with that text.)
 
+### Reading the canvas
+
+- **What the save would refuse shows first.** « Simuler » checks the canvas as the save does: when it
+  would be refused, « Simulation impossible » lists why, and each block concerned is marked « Refusé »
+  in red — hover it, or open its parameters, for the reason. The mark leaves a block once it is edited.
+- **An IF's branches are not boxes.** A block is in an IF's « then » because a link reaches it from
+  the IF's TRUE output (FALSE for the « else »), and so is what follows it. With an IF inside another
+  IF's branch, a builder that predates a fix of December 2026 can move a block of the inner branch
+  into the outer one when that block also reads a block of the outer branch: on save the inner IF
+  loses its « then », and its TRUE link is gone when the analytic is opened again. After saving such an
+  analytic, check the inner IF's `thenWorkflow` in « Modifier JSON »; if the block moved, tell the user
+  the builder needs updating. The module is not at fault: it runs nested branches as written.
+- **A parameter given by a block** (`parameterInputs`): « Brancher », beside the parameter in the
+  block's panel, puts a ◆ handle for it on the block, and the block that gives the value is wired
+  there. A second click unplugs it. A node or a list of nodes cannot feed a parameter.
+- **The resolver's output** (`worknodeResolver.outputRef`): on the resolver's canvas, right-click the
+  block → « Sortie du resolver ». Saving asks for it when two blocks of the resolver are used by no
+  other.
+- **GET_NODES_BY_PATH is « Suivre un chemin ».** « Explorer » on its `path` writes the path a level at
+  a time from the graph explorer. A chain of graph blocks (GET_NODE_CHILDREN, GET_NODE_CHILD,
+  GET_NODE_PARENTS, FILTER_NODE), selected, becomes one « Suivre un chemin » by right-click →
+  « Fusionner en chemin » (Ctrl+Z gives the chain back). After a run the block shows how many nodes
+  each step kept: the first step at 0 is the line to fix.
+- **The order of a block's inputs** is the order of its `inputs`. A right-click on a link shows
+  « Entrée n° … », its place among the inputs of the block it enters, and moves it.
+
 ## Replaying the past (« Rejouer »)
 
 « Rejouer », next to « Exécuter », runs the saved analytic at every time its CRON or interval triggers
@@ -251,6 +277,13 @@ builder — the method is the same, with these differences:
 - **Groups on the canvas**: a card « Groupe · N blocs » stands for blocks folded together, for
   readability only — the analytic and its JSON are the same with or without it. « Déplier » (or a
   double-click on the card) shows its blocks; « Dissocier » removes the group and keeps the blocks.
+- **Mouse and keys on the canvas** — « ? » lists them all (« Raccourcis du canevas »); they act only
+  with the pointer or the focus on the canvas. A click on a block opens its parameters; Ctrl / Shift +
+  click adds it to the selection, or takes it out. A right-drag selects the blocks of a rectangle. A
+  right-click without dragging opens the builder's menu on a block, a link or the background. A
+  double-click on the background adds a block there; on a block, renames it. While a link is drawn,
+  the handles that cannot take it are greyed, and a refused link says why. Paste the JSON rather than
+  drawing an analytic: use these to read it, and to fix a detail the user points at.
 - **The save is the check**: `scripts/validate.cjs` needs the module, so it cannot run here. When the
   user has seen the analytic and asks to save, a refusal lists its reasons, by block, in a dialog.
 - **The builder's messages** appear at the top right of the page. An older builder uses the browser's
