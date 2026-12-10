@@ -874,7 +874,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
         required: false,
       },
     ],
-    run: async (input, params): AlgorithmRunResult => {
+    run: async (input, params, context): AlgorithmRunResult => {
       const starts = mergeUnique([asNodeList(input, 'GET_NODES_BY_PATH')]);
       let steps;
       try {
@@ -891,10 +891,12 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
         throw new Error(`GET_NODES_BY_PATH: "ifNotFound" must be "error" or "null", got ${JSON.stringify(params?.ifNotFound)}`);
       }
       const contextName = typeof params?.contextName === 'string' ? params.contextName.trim() : '';
-      const context = contextName ? SpinalGraphService.getContext(contextName) : undefined;
-      if (contextName && !context) throw new Error(`GET_NODES_BY_PATH: no context named "${contextName}" is loaded`);
+      const pathContext = contextName ? SpinalGraphService.getContext(contextName) : undefined;
+      if (contextName && !pathContext) throw new Error(`GET_NODES_BY_PATH: no context named "${contextName}" is loaded`);
 
-      const { nodes, counts } = await followNodePath(starts, steps, context);
+      const { nodes, counts } = await followNodePath(starts, steps, pathContext);
+      // How many nodes each step kept: what a path that finds too much, or nothing, is read by.
+      context?.note?.({ pathSteps: steps.map((step, index) => ({ step: step.text, count: counts[index] ?? 0 })) });
       if (nodes.length > 0) return output === 'first' ? nodes[0] : nodes;
 
       const failOn = output === 'first' ? rawNotFound !== 'null' : rawNotFound === 'error';

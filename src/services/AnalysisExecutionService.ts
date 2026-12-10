@@ -15,6 +15,7 @@ import WorkflowExecutionService, {
     WorkflowExecutionContext,
     BlockFailure,
     SubWorkflowTrace,
+    BlockNoteRecord,
     describeFailurePlace,
 } from './WorkflowExecutionService';
 import { logMessage } from './utils';
@@ -423,6 +424,8 @@ export default class AnalysisExecutionService {
         // Traced: what the FOREACH / FILTER / IF of each workflow ran, with their blocks' outputs.
         const inputTraces: SubWorkflowTrace[] | undefined = execution.trace ? [] : undefined;
         const executionTraces: SubWorkflowTrace[] | undefined = execution.trace ? [] : undefined;
+        // Traced: the notes the blocks keep (e.g. GET_NODES_BY_PATH's count per step).
+        const notes: BlockNoteRecord[] | undefined = execution.trace ? [] : undefined;
 
         try {
             const inputRegisters = await this.executeInputWorkflow(
@@ -430,7 +433,8 @@ export default class AnalysisExecutionService {
                 workNode,
                 execution,
                 failures,
-                inputTraces
+                inputTraces,
+                notes
             );
 
             logMessage(
@@ -445,7 +449,8 @@ export default class AnalysisExecutionService {
                 inputRegisters,
                 execution,
                 failures,
-                executionTraces
+                executionTraces,
+                notes
             );
 
             const errored = failures.filter((f) => f.reason === 'error');
@@ -480,6 +485,7 @@ export default class AnalysisExecutionService {
                         ],
                     }
                     : {}),
+                ...(notes?.length ? { blockNotes: notes } : {}),
             };
         } catch (error: any) {
             const errorMessage =
@@ -582,7 +588,8 @@ export default class AnalysisExecutionService {
         workNode: SpinalNode<any>,
         execution: ExecutionMetadata,
         failures?: BlockFailure[],
-        subWorkflows?: SubWorkflowTrace[]
+        subWorkflows?: SubWorkflowTrace[],
+        notes?: BlockNoteRecord[]
     ): Promise<Map<string, unknown>> {
         if (dag.blocks.length === 0) {
             return new Map();
@@ -595,6 +602,7 @@ export default class AnalysisExecutionService {
             execution,
             failures,
             subWorkflows,
+            notes,
         };
 
         await this.executor.executeDAG(dag, context);
@@ -618,7 +626,8 @@ export default class AnalysisExecutionService {
         inputRegisters: Map<string, unknown>,
         execution: ExecutionMetadata,
         failures?: BlockFailure[],
-        subWorkflows?: SubWorkflowTrace[]
+        subWorkflows?: SubWorkflowTrace[],
+        notes?: BlockNoteRecord[]
     ): Promise<Record<string, unknown>> {
         if (dag.blocks.length === 0) {
             return {};
@@ -631,6 +640,7 @@ export default class AnalysisExecutionService {
             execution,
             failures,
             subWorkflows,
+            notes,
         };
 
         await this.executor.executeDAG(dag, context);
@@ -722,4 +732,9 @@ export interface WorkNodeExecutionResult {
      * a sub-workflow are not in executionOutputs, which holds the top-level blocks only.
      */
     subWorkflows?: SubWorkflowTrace[];
+    /**
+     * Traced executions only: what the blocks noted about their runs (BlockNote) — e.g.
+     * GET_NODES_BY_PATH, how many nodes each step of its path kept. Absent when none did.
+     */
+    blockNotes?: BlockNoteRecord[];
 }

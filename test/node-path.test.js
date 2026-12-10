@@ -123,3 +123,60 @@ describe('GET_NODES_BY_PATH', () => {
     assert.deepEqual(names(run.results[0].executionOutputs.Bureaux), ['Bureau 1 (Étage 1)', 'Bureau 1 (Étage 2)']);
   });
 });
+
+describe('GET_NODES_BY_PATH: how many nodes each step kept, in a traced run', () => {
+  const AnalysisSimulationService = require('../dist/services/AnalysisSimulationService').default;
+  const executions = new H.AnalysisExecutionService(H.manager, H.makeRegistry({}));
+  let count = 0;
+  const config = (blocks) => ({
+    contextName: 'Ctx path counts', analysisName: `counts ${++count}`, anchorNodeId: building.getId().get(),
+    executionWorkflow: { blocks },
+  });
+  const bureaux = { ref: 'Bureaux', algorithmName: 'GET_NODES_BY_PATH', inputs: ['$node'], parameters: { path: 'hasGeographicFloor\nhasGeographicRoom [name ~ ^Bureau]\n\nhasBimObject' } };
+
+  it('a traced run notes each step of the path, as written, with its count', async () => {
+    const node = await H.factory.createFromJSON(config([bureaux]), graph);
+    const run = await executions.executeAnalysis(node, { trace: true });
+    assert.deepEqual(run.results[0].blockNotes, [{
+      blockName: 'Bureaux',
+      algorithmName: 'GET_NODES_BY_PATH',
+      pathSteps: [
+        { step: 'hasGeographicFloor', count: 2 },
+        { step: 'hasGeographicRoom [name ~ ^Bureau]', count: 4 },
+        { step: 'hasBimObject', count: 4 },
+      ],
+    }]);
+  });
+
+  it('a path that reaches nothing notes the step where it stopped; an untraced run keeps no note', async () => {
+    const lost = { ...bureaux, parameters: { path: 'hasGeographicFloor [name = Étage 9]\nhasGeographicRoom' } };
+    const node = await H.factory.createFromJSON(config([lost]), graph);
+    const traced = await executions.executeAnalysis(node, { trace: true });
+    assert.deepEqual(traced.results[0].blockNotes[0].pathSteps, [
+      { step: 'hasGeographicFloor [name = Étage 9]', count: 0 },
+      { step: 'hasGeographicRoom', count: 0 },
+    ]);
+    const untraced = await executions.executeAnalysis(node);
+    assert.equal(untraced.results[0].blockNotes, undefined);
+  });
+
+  it('inside a FOREACH, each run notes its place, as many runs as the trace keeps', async () => {
+    const node = await H.factory.createFromJSON(config([
+      { ref: 'Floors', algorithmName: 'GET_NODES_BY_PATH', inputs: ['$node'], parameters: { path: 'hasGeographicFloor' } },
+      { ref: 'Each', algorithmName: 'FOREACH', inputs: ['Floors'], itemRef: 'floor', subWorkflow: { outputRef: 'Rooms', blocks: [
+        { ref: 'Rooms', algorithmName: 'GET_NODES_BY_PATH', inputs: ['floor'], parameters: { path: 'hasGeographicRoom' } },
+      ] } },
+    ]), graph);
+    const run = await executions.executeAnalysis(node, { trace: { maxRuns: 1 } });
+    const notes = run.results[0].blockNotes;
+    assert.deepEqual(notes.map((note) => [note.blockName, note.within?.map((step) => `${step.blockName} #${step.index} ${step.item}`), note.pathSteps]), [
+      ['Floors', undefined, [{ step: 'hasGeographicFloor', count: 2 }]],
+      ['Rooms', ['Each #0 Étage 1'], [{ step: 'hasGeographicRoom', count: 3 }]],
+    ], 'maxRuns 1: the first run of the FOREACH only');
+  });
+
+  it('a simulation gives the counts (it is traced)', async () => {
+    const result = await new AnalysisSimulationService(H.manager, H.makeRegistry({})).simulate(config([bureaux]));
+    assert.deepEqual(result.results[0].blockNotes[0].pathSteps.map((step) => step.count), [2, 4, 4]);
+  });
+});

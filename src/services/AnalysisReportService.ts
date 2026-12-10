@@ -312,7 +312,7 @@ export default class AnalysisReportService {
         };
         // Each step returns whether it left anything out of that work node.
         const shrink: Array<[ExecutionReportTrim, (r: any) => boolean]> = [
-            ['traces', (r) => drop(r, ['subWorkflows'])],
+            ['traces', (r) => drop(r, ['subWorkflows', 'blockNotes'])],
             ['outputs', (r) => r.success && !r.blockFailures?.length && drop(r, ['inputRegisters', 'executionOutputs'])],
             ['outputs', (r) => drop(r, ['inputRegisters', 'executionOutputs'])],
             ['failures', (r) => {

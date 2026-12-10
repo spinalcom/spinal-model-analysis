@@ -137,6 +137,11 @@ In the graph, the sources are stored on the block node as `parameterBlockIds`, a
   FILTER / IF, its runs (the element, or the branch taken), with what each block inside gave. Nested
   loops are kept in the run they ran in. A FOREACH keeps its first 50 runs, plus up to 50 more where a
   block failed; set the limit with `trace: { maxRuns }`. Every failure stays in `blockFailures`.
+- **Block notes.** A traced work node also gets `blockNotes`: what blocks said about their run besides
+  their output (`AlgorithmRunContext.note`), with the block and its place (`within`). GET_NODES_BY_PATH
+  notes each step of its path and how many nodes it kept (`pathSteps`: `hasGeographicFloor` 2 →
+  `hasGeographicRoom [name ~ ^Bureau]` 4): what tells a path that finds too much from one that stops
+  early. Inside a loop, as many runs as the trace keeps.
 - **Cost.** Tracing is off by default. A scheduled run reports to no one, and a trace would hold the
   outputs in memory until the run ends. A replay never traces.
 

@@ -2,6 +2,7 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import { IWorkflowBlock, IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
 import {
+    BlockNote,
     AlgorithmRegistry,
     AlgorithmRunContext,
     AlgorithmParams,
@@ -61,6 +62,17 @@ export function describeValue(value: unknown): string {
 function traceMaxRuns(execution: ExecutionMetadata | undefined): number {
     const asked = typeof execution?.trace === 'object' ? Number(execution.trace.maxRuns) : NaN;
     return Number.isFinite(asked) && asked >= 0 ? Math.floor(asked) : DEFAULT_TRACE_MAX_RUNS;
+}
+
+/**
+ * A note a block kept about one of its runs (AlgorithmRunContext.note), in a traced execution:
+ * which block, and inside FOREACH / FILTER / IF, which run.
+ */
+export interface BlockNoteRecord extends BlockNote {
+    blockName: string;
+    algorithmName: string;
+    /** Inside FOREACH / FILTER / IF: the runs the block was in, outermost first. */
+    within?: RunStep[];
 }
 
 /** Marks an Error as already carrying block context, so it isn't wrapped again as it bubbles up. */
@@ -195,6 +207,12 @@ export interface WorkflowExecutionContext {
      * ExecutionMetadata.trace). Each run of a sub-workflow gets its own, kept in the run.
      */
     subWorkflows?: SubWorkflowTrace[];
+
+    /**
+     * Sink for the notes the blocks keep (traced executions only, see BlockNote): one for the
+     * work node, shared by its workflows and every run of their sub-workflows.
+     */
+    notes?: BlockNoteRecord[];
 
     /** Inside FOREACH / FILTER / IF: the runs this context is, outermost first. */
     place?: RunStep[];
@@ -506,6 +524,7 @@ export default class WorkflowExecutionService {
             execution: context.execution,
             failures: context.failures ? [] : undefined,
             subWorkflows: context.subWorkflows ? [] : undefined,
+            notes: context.notes,
             place: [...(context.place ?? []), step],
         };
     }
@@ -677,6 +696,7 @@ export default class WorkflowExecutionService {
             inputCount: inputs.length,
             blockName: block.name,
             ...(context.place?.length ? { within: context.place } : {}),
+            ...(context.notes ? { note: (note: BlockNote) => this.keepNote(context, block, note) } : {}),
         };
 
         let output: unknown;
@@ -695,6 +715,23 @@ export default class WorkflowExecutionService {
         context.blockOutputs.set(block.id, output);
         this.registerOutput(block, context);
         return undefined;
+    }
+
+    /**
+     * Keeps a block's note in the work node's sink — for a block inside a FOREACH / FILTER, as many
+     * of its runs as the trace keeps of a FOREACH (the first ones).
+     */
+    private keepNote(context: WorkflowExecutionContext, block: IWorkflowBlock, note: BlockNote): void {
+        const notes = context.notes;
+        if (!notes) return;
+        const kept = notes.filter((record) => record.blockName === block.name).length;
+        if (kept >= Math.max(1, traceMaxRuns(context.execution))) return;
+        notes.push({
+            blockName: block.name,
+            algorithmName: block.algorithmName,
+            ...(context.place?.length ? { within: [...context.place] } : {}),
+            ...note,
+        });
     }
 
     /**

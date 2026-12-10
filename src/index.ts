@@ -93,6 +93,7 @@ export type {
   SubWorkflowStep,
   SubWorkflowTrace,
   SubWorkflowRun,
+  BlockNoteRecord,
 } from './services/WorkflowExecutionService';
 export type {
   AnalysisExecutionResult,
@@ -221,6 +222,7 @@ export {
   AlgorithmResult,
   AlgorithmRunResult,
   AlgorithmRunContext,
+  BlockNote,
   ExecutionMetadata,
   ExecutionTriggerContext,
   PrimitiveValue,

@@ -250,10 +250,11 @@ are not emitted as inputs; the resolver's `outputRef` is).
   type (`coerceParameterValue`); no value keeps the static one.
 - **Replay and dry run hold-backs**: a block whose behaviour is `state` / `external` does not run
   in a replay; one that writes does not run in a dry run (§8, §9).
-- **Traces** (`metadata.trace`): what the blocks inside the containers gave, per run, bounded.
+- **Traces** (`metadata.trace`): what the blocks inside the containers gave, per run, bounded;
+  and the blocks' notes (`blockNotes`, e.g. GET_NODES_BY_PATH's count per step).
 
 `AlgorithmRunContext` gives `run()` the work node, the execution metadata (and through it the run
-cache), the number of wired inputs, the block's name and its place.
+cache), the number of wired inputs, the block's name and its place — and, traced, `note()`.
 
 ### 7.2 The worknode resolver's output
 

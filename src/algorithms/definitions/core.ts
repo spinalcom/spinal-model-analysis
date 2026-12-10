@@ -221,6 +221,15 @@ export interface ReplayExecution {
   snapToleranceMs?: number;
 }
 
+/**
+ * What a block says about its run besides its output, kept in a traced execution
+ * (ExecutionMetadata.trace) — a simulation, a detailed report — for the one who reads the run.
+ */
+export interface BlockNote {
+  /** GET_NODES_BY_PATH: each step of the path, as written, and how many nodes it kept. */
+  pathSteps?: { step: string; count: number }[];
+}
+
 export interface AlgorithmRunContext {
   selfNode?: SpinalNode<any>;
   execution?: ExecutionMetadata;
@@ -235,6 +244,11 @@ export interface AlgorithmRunContext {
   blockName?: string;
   /** Inside FOREACH / FILTER / IF: the runs the block is in, outermost first. Set by the DAG executor. */
   within?: RunStep[];
+  /**
+   * Keeps a note about this run of the block (see BlockNote). Set by the DAG executor in a traced
+   * execution only: a block calls it as `context?.note?.(…)`.
+   */
+  note?: (note: BlockNote) => void;
 }
 
 export type AlgorithmInputs = IAlgorithmInput[];
