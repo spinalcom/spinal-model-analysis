@@ -13,7 +13,8 @@ by clicking blocks and dragging wires in the browser: it is slow, and the builde
 
 1. The **anchor** is one node of the building graph (a building, a floor, a context…), chosen by the user.
 2. The **worknodeResolver** runs once, from the anchor, and returns the **work nodes**: the nodes the
-   analytic works on (e.g. every room of the floor). Without a resolver the anchor is the only work node.
+   analytic works on (e.g. every room of the floor) — the output of its last block, the one no other
+   block uses. Without a resolver the anchor is the only work node.
 3. For **each work node**, the **inputWorkflow** runs first (it stores values in named registers), then
    the **executionWorkflow** (it reads, computes, decides and acts).
 4. **Triggers** say when all this happens: on a schedule, or when a watched value changes.
@@ -54,6 +55,10 @@ in the other two.
   the last runs, and the last runs in error or partial. `detailed` also keeps, for the organ's runs, what
   the blocks inside loops gave. Leave it out unless the user asks.
 - The three workflows are optional; an analytic that does something has an `executionWorkflow`.
+- `worknodeResolver.outputRef` — the ref of the resolver block whose output is the work nodes, as a
+  sub-workflow names its output. Needed only when several blocks of the resolver are used by no other
+  block: such a resolver is refused on save without it. Prefer a resolver that ends on one block — a
+  builder that does not know `outputRef` drops it when the config is pasted.
 
 ### A block
 
@@ -125,7 +130,9 @@ iteration does not leave that iteration: put `registerAs` on the FOREACH to keep
 5. **Validate**: `node scripts/validate.cjs <file.json>` (path relative to this skill). It runs the
    module's own checks — the ones the builder runs on save — and adds warnings for mistakes that only
    show at run time. Fix every error; read every warning. If the module is not on this machine, skip
-   this: the builder lists the same errors when saving.
+   this: the builder lists the same errors when saving. The module checks each block's inputs: every
+   required input wired, no more than the block takes, and each of a type it takes (`SpinalNode[]`
+   into a `SpinalNode` input is refused; `any` passes); and every regex parameter must compile.
 6. **Load it into the builder**, let the user look at it, then save (below).
 7. **Report**: what it does in one or two sentences, what you assumed, and what it will write.
 
@@ -199,7 +206,10 @@ in error or partial, by default. Each run is shown with its date, who ran it (th
 or « Exécuter ») and its status; a simulation writes nothing and is not kept. « Ouvrir » shows a report in the same recap, with the same bubbles. « Version
 précédente » marks a run of the analytic before its last modification: its blocks may have changed.
 Each analytic's card shows how it last ran. When the user asks why an analytic did nothing, or failed
-overnight, read its history before running anything.
+overnight, read its history before running anything. A run reading « skipped: the previous run is still
+in progress » did not happen: its trigger fired while the run before was still going — the interval is
+shorter than a run takes. Suggest a longer interval, or a lighter analytic. (A builder that predates
+this status shows it without a label, with that text.)
 
 ## Replaying the past (« Rejouer »)
 
@@ -271,7 +281,9 @@ analytic runs again at every trigger, on every work node, so:
 
 - **A block that expects one node, given a list.** Check the input types in the reference:
   `SpinalNode` is one node, `SpinalNode[]` a list. Use FIRST_NODE / FIND_NODE to take one, FOREACH to
-  work on each.
+  work on each. Saving refuses the wire, naming the input and both types.
+- **An input left out.** A block's required inputs must all be wired, in their order: SET_ATTRIBUTE
+  takes `[node, value]`, not the value alone. Saving refuses a block with a required input missing.
 - **A lookup that finds nothing.** FIND_NODE, GET_NODE_CHILD and GET_NODE_PARENT fail when nothing
   matches. To skip what is missing, set `"ifNotFound": "null"` and test the result with EXISTS inside a
   FILTER — see `reference/examples/floor-average-temperature.json`.
@@ -282,8 +294,11 @@ analytic runs again at every trigger, on every work node, so:
   its start.
 - **Loose regexes.** `regex` on GET_NODE_CHILDREN matches the relation name and `regexFilter` matches a
   property: `"hasGeographicRoom"` also matches `groupHasGeographicRoom`. Anchor them: `"^hasGeographicRoom$"`.
+  A regex that does not compile is refused on save, naming the parameter (`invalid "regexFilter" /(/: …`).
+  A property holding a number or a boolean is matched by its text: `"^2$"` matches a `level` of 2.
 - **Resolver with two ends.** The work nodes are the output of the resolver's last block — the one no
-  other block uses. It must be single and return a node or a list of nodes.
+  other block uses. It must be single and return a node or a list of nodes: a resolver with two such
+  blocks is refused on save, unless `worknodeResolver.outputRef` names the one to use.
 - **Attributes are text.** GET_ATTRIBUTE returns `"21.5"`, not 21.5. The number and comparison blocks
   accept numeric text, so no conversion is needed before them.
 - **Averaging a list.** The number blocks (SUM_NUMBERS, AVERAGE_NUMBERS, MIN_NUMBERS, …) take a list
