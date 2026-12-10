@@ -47,6 +47,59 @@ export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dr
 /** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
 export const MAX_DRY_RUN_WRITES = 500;
 
+/** Why a run did not happen: a run of the same analysis had not finished, in this process. */
+export const RUN_IN_PROGRESS_REASON = 'the previous run is still in progress';
+
+/**
+ * Thrown by executeAnalysis / executeAnalysisForWorkNode when the run is skipped because a run of
+ * the same analysis is still in progress in this process (see tryStartRun). Its message is the
+ * one its report keeps: "skipped: the previous run is still in progress".
+ */
+export class AnalysisRunSkippedError extends Error {
+    readonly skipped = true;
+    constructor(readonly analysisName: string, readonly reason: string = RUN_IN_PROGRESS_REASON) {
+        super(`skipped: ${reason}`);
+        this.name = 'AnalysisRunSkippedError';
+    }
+}
+
+/**
+ * The runs in progress in this process, per analysis (its node id): a run on all its work nodes
+ * (`full`), and the work nodes of the runs on one work node (a COV trigger).
+ */
+const runsInProgress = new Map<string, { full: boolean; workNodes: Set<string> }>();
+
+/**
+ * Marks a run of an analysis as started, unless it would overlap one in progress — then returns
+ * undefined and the run must not happen. A run on all the work nodes overlaps any run of the same
+ * analysis; a run on one work node overlaps a run on all of them, or one on the same work node.
+ * Runs on different work nodes (two COV changes on two rooms) go on side by side. Returns the
+ * function that marks the run as finished.
+ */
+export function tryStartRun(analysisId: string, workNodeId?: string): (() => void) | undefined {
+    let entry = runsInProgress.get(analysisId);
+    if (entry && (entry.full || (workNodeId === undefined ? entry.workNodes.size > 0 : entry.workNodes.has(workNodeId)))) {
+        return undefined;
+    }
+    if (!entry) {
+        entry = { full: false, workNodes: new Set() };
+        runsInProgress.set(analysisId, entry);
+    }
+    const marked = entry;
+    if (workNodeId === undefined) marked.full = true;
+    else marked.workNodes.add(workNodeId);
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        if (workNodeId === undefined) marked.full = false;
+        else marked.workNodes.delete(workNodeId);
+        if (!marked.full && marked.workNodes.size === 0 && runsInProgress.get(analysisId) === marked) {
+            runsInProgress.delete(analysisId);
+        }
+    };
+}
+
 /** The metadata of a run from its options: a dry run gets a journal for what it would have written. */
 function executionFrom(
     options: AnalysisRunOptions | undefined,
@@ -137,7 +190,9 @@ export default class AnalysisExecutionService {
         analysisNode: SpinalNode<any>,
         metadata?: AnalysisRunOptions
     ): Promise<AnalysisExecutionResult> {
-        return this.withReport(analysisNode, metadata, undefined, (options) => this.runAnalysis(analysisNode, options));
+        return this.withoutOverlap(analysisNode, metadata, undefined, () =>
+            this.withReport(analysisNode, metadata, undefined, (options) => this.runAnalysis(analysisNode, options))
+        );
     }
 
     private async runAnalysis(
@@ -214,8 +269,62 @@ export default class AnalysisExecutionService {
         workNode: SpinalNode<any>,
         metadata?: AnalysisRunOptions
     ): Promise<AnalysisExecutionResult> {
-        return this.withReport(analysisNode, metadata, workNode, (options) =>
-            this.runAnalysisForWorkNode(analysisNode, workNode, options)
+        return this.withoutOverlap(analysisNode, metadata, workNode, () =>
+            this.withReport(analysisNode, metadata, workNode, (options) =>
+                this.runAnalysisForWorkNode(analysisNode, workNode, options)
+            )
+        );
+    }
+
+    /**
+     * Runs `run` unless a run of the same analysis is still in progress in this process (see
+     * tryStartRun): an organ's trigger can fire again before the run it started has finished — an
+     * interval shorter than the run, a CRON slot while the night's run goes on. The run that would
+     * overlap is skipped: its report (when `options.report` asks for one) says so, with the status
+     * `skipped`, and AnalysisRunSkippedError is thrown. A dry run and a replay's runs write
+     * nothing live and do not take part.
+     */
+    private async withoutOverlap(
+        analysisNode: SpinalNode<any>,
+        options: AnalysisRunOptions | undefined,
+        workNode: SpinalNode<any> | undefined,
+        run: () => Promise<AnalysisExecutionResult>
+    ): Promise<AnalysisExecutionResult> {
+        if (options?.dryRun || options?.replay) return run();
+        const finished = tryStartRun(analysisNode.getId().get(), workNode?.getId().get());
+        if (!finished) {
+            await this.recordSkip(analysisNode, options, workNode, RUN_IN_PROGRESS_REASON);
+            throw new AnalysisRunSkippedError(analysisNode.getName().get(), RUN_IN_PROGRESS_REASON);
+        }
+        try {
+            return await run();
+        } finally {
+            finished();
+        }
+    }
+
+    /** Keeps the report of a run that did not happen, when the caller asks for reports. Never throws. */
+    private async recordSkip(
+        analysisNode: SpinalNode<any>,
+        options: AnalysisRunOptions | undefined,
+        workNode: SpinalNode<any> | undefined,
+        reason: string
+    ): Promise<void> {
+        const source = options?.report;
+        if (!source) return;
+        let settings: Required<IReportSettings>;
+        try {
+            settings = await this.nodeManager.getReportSettings(analysisNode);
+        } catch (error: any) {
+            console.warn(`[AnalysisExecution] Report settings unreadable, no report kept: ${error?.message ?? error}`);
+            return;
+        }
+        if (settings.keep + settings.keepFailed === 0) return;
+        const now = Date.now();
+        await this.reports.record(
+            analysisNode,
+            { source, startedAt: now, finishedAt: now, execution: options, workNode, skipped: reason },
+            settings
         );
     }
 
