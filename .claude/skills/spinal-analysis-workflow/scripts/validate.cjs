@@ -77,13 +77,7 @@ function warningsOf(config) {
       warnings.push(`triggers[${index}]: COV watches register "${trigger.inputRegister}", which no inputWorkflow block sets ("registerAs")`);
     }
   }
-  // The work nodes are the output of the resolver's last block: the one nothing depends on.
-  const resolver = config.worknodeResolver?.blocks ?? [];
-  const used = new Set(resolver.flatMap((block) => [...(block.inputs ?? []), ...(block.after ?? [])]));
-  const leaves = resolver.filter((block) => !used.has(block.ref));
-  if (leaves.length > 1) {
-    warnings.push(`worknodeResolver: ${leaves.length} blocks are used by no other (${leaves.map((block) => block.ref).join(', ')}) — exactly one must be last: its output is the list of work nodes`);
-  }
+  // A resolver with several last blocks and no "outputRef" is refused by the module itself.
   if (!config.triggers?.length) warnings.push('no trigger: the analytic only runs when it is executed by hand');
   if (!config.anchorNodeId) warnings.push('no "anchorNodeId": the entity the analytic starts from must be chosen in the builder before saving');
   return warnings;

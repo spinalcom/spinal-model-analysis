@@ -341,7 +341,23 @@ export default class WorkflowBlockManagerService {
     ): Promise<IWorkflowDAG> {
         const visited = new Map<string, IWorkflowBlock>();
         await this.collectBlocks(workflowNode, visited);
-        return { blocks: [...visited.values()] };
+        const dag: IWorkflowDAG = { blocks: [...visited.values()] };
+        // The worknode resolver's explicit output (IWorkflowConfigJSON.outputRef).
+        const outputBlockId = workflowNode.info.outputBlockId?.get?.();
+        if (typeof outputBlockId === 'string' && outputBlockId) dag.outputBlockId = outputBlockId;
+        return dag;
+    }
+
+    /**
+     * Sets, on a workflow node (the worknode resolver), the block whose output is the workflow's
+     * output — IWorkflowConfigJSON.outputRef, stored as `outputBlockId`.
+     */
+    public setWorkflowOutputBlockId(workflowNode: SpinalNode<any>, blockId: string): void {
+        if (!workflowNode.info.outputBlockId) {
+            workflowNode.info.add_attr('outputBlockId', blockId);
+        } else {
+            workflowNode.info.outputBlockId.set(blockId);
+        }
     }
 
     /**

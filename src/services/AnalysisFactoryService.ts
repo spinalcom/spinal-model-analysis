@@ -60,6 +60,48 @@ function knownFlowTypes(): Set<string> {
     return KNOWN_FLOW_TYPES;
 }
 
+/** What a block waits for, in a config: its inputs, its `after` and the blocks giving its parameters. */
+function configDependencies(block: IBlockConfigJSON): string[] {
+    const refs: unknown[] = [
+        ...(Array.isArray(block.inputs) ? block.inputs : []),
+        ...(Array.isArray(block.after) ? block.after : []),
+        ...(block.parameterInputs && typeof block.parameterInputs === 'object' ? Object.values(block.parameterInputs) : []),
+    ];
+    return refs.filter((ref): ref is string => typeof ref === 'string');
+}
+
+/**
+ * The refs the sub-workflows of a container read from outside them (blocks of an enclosing
+ * scope): the build makes the container wait for them, like for an input.
+ */
+function containerOuterRefs(block: IBlockConfigJSON, itemRefs: Set<string>): string[] {
+    const inner = isIterationBlock(block.algorithmName) && block.itemRef ? new Set([...itemRefs, block.itemRef]) : itemRefs;
+    return [block.subWorkflow, block.thenWorkflow, block.elseWorkflow]
+        .filter((sub) => sub && Array.isArray(sub.blocks))
+        .flatMap((sub) => [...outerRefsOf(sub!.blocks, inner)]);
+}
+
+/** The refs a list of blocks (and the containers among them) reads that none of them is — '$node' and the item refs aside. */
+function outerRefsOf(blocks: IBlockConfigJSON[], itemRefs: Set<string>): Set<string> {
+    const local = new Set(blocks.map((block) => block.ref));
+    const outer = new Set<string>();
+    for (const block of blocks) {
+        for (const ref of [...configDependencies(block), ...containerOuterRefs(block, itemRefs)]) {
+            if (ref !== '$node' && !itemRefs.has(ref) && !local.has(ref)) outer.add(ref);
+        }
+    }
+    return outer;
+}
+
+/** The refs of a workflow's blocks that no other block waits for — its last blocks. */
+function resolverLeaves(blocks: IBlockConfigJSON[]): string[] {
+    const used = new Set<string>();
+    for (const block of blocks) {
+        for (const ref of [...configDependencies(block), ...containerOuterRefs(block, new Set())]) used.add(ref);
+    }
+    return blocks.map((block) => block.ref).filter((ref) => typeof ref === 'string' && !used.has(ref));
+}
+
 /** Edit distance between two names (case-insensitive), to suggest the one a typo meant. */
 function editDistance(a: string, b: string): number {
     const s = a.toLowerCase();
@@ -143,12 +185,15 @@ export default class AnalysisFactoryService {
 
         if (config.worknodeResolver) {
             errors.push(...this.validateWorkflow(config.worknodeResolver, 'worknodeResolver', new Set()));
+            errors.push(...this.validateResolverOutput(config.worknodeResolver));
         }
-        if (config.inputWorkflow) {
-            errors.push(...this.validateWorkflow(config.inputWorkflow, 'inputWorkflow', new Set()));
-        }
-        if (config.executionWorkflow) {
-            errors.push(...this.validateWorkflow(config.executionWorkflow, 'executionWorkflow', new Set()));
+        for (const name of ['inputWorkflow', 'executionWorkflow'] as const) {
+            const workflow = config[name];
+            if (!workflow) continue;
+            errors.push(...this.validateWorkflow(workflow, name, new Set()));
+            if (workflow.outputRef !== undefined) {
+                errors.push(`${name}: "outputRef" only applies to the worknodeResolver, whose output is the list of work nodes`);
+            }
         }
         if (config.triggers) {
             errors.push(...this.validateTriggers(config.triggers));
@@ -525,7 +570,16 @@ export default class AnalysisFactoryService {
         if (config.worknodeResolver && config.worknodeResolver.blocks.length > 0) {
             const resolverNode =
                 await this.nodeManager.getAnalysisWorknodeResolverNode(analysisNode);
-            await this.buildWorkflow(resolverNode, contextNode, config.worknodeResolver);
+            const refToNode = await this.buildWorkflow(resolverNode, contextNode, config.worknodeResolver);
+            // The block whose output is the list of work nodes, when the config names it.
+            const outputRef = config.worknodeResolver.outputRef;
+            if (outputRef) {
+                const outputNode = refToNode.get(outputRef);
+                if (!outputNode) {
+                    throw new Error(`[AnalysisFactory] worknodeResolver outputRef "${outputRef}" does not match any block ref`);
+                }
+                this.blockManager.setWorkflowOutputBlockId(resolverNode, outputNode.getId().get());
+            }
             logMessage(`[AnalysisFactory] Worknode resolver workflow created (${config.worknodeResolver.blocks.length} blocks)`);
         }
 
@@ -607,7 +661,7 @@ export default class AnalysisFactoryService {
         workflowNode: SpinalNode<any>,
         contextNode: SpinalNode<any>,
         workflowConfig: IWorkflowConfigJSON
-    ): Promise<void> {
+    ): Promise<Map<string, SpinalNode<any>>> {
         // Map of ref → created SpinalNode
         const refToNode = new Map<string, SpinalNode<any>>();
 
@@ -742,6 +796,7 @@ export default class AnalysisFactoryService {
         // ── Phase 3: Wire order-only dependencies (`after`) and the blocks giving parameters ──
         this.wireAfter(workflowConfig.blocks, 'workflow', refToNode);
         this.wireParameterInputs(workflowConfig.blocks, 'workflow', refToNode);
+        return refToNode;
     }
 
     /**
@@ -1282,6 +1337,31 @@ export default class AnalysisFactoryService {
             );
         });
         return errors;
+    }
+
+    /**
+     * The worknode resolver's output: the block its `outputRef` names — a block of the resolver,
+     * not one inside a container — or else the one block no other block uses. Several such
+     * blocks without an `outputRef` are refused: which one gives the work nodes would be a guess.
+     */
+    private validateResolverOutput(workflow: IWorkflowConfigJSON): string[] {
+        if (!Array.isArray(workflow.blocks)) return [];
+        const refs = workflow.blocks.map((block) => block.ref).filter((ref): ref is string => typeof ref === 'string');
+        if (workflow.outputRef !== undefined) {
+            if (typeof workflow.outputRef !== 'string' || !refs.includes(workflow.outputRef)) {
+                return [
+                    `worknodeResolver: outputRef ${JSON.stringify(workflow.outputRef)} does not match any block ref of the resolver` +
+                    (typeof workflow.outputRef === 'string' ? didYouMean(workflow.outputRef, refs) : ''),
+                ];
+            }
+            return [];
+        }
+        const leaves = resolverLeaves(workflow.blocks);
+        if (leaves.length <= 1) return [];
+        return [
+            `worknodeResolver: ${leaves.length} blocks are used by no other block (${leaves.map((ref) => `"${ref}"`).join(', ')}) — ` +
+            'set "outputRef" to the one whose output is the list of work nodes',
+        ];
     }
 
     /**

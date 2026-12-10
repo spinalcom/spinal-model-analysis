@@ -6,7 +6,7 @@ import {
     DryRunWrite,
     ExecutionMetadata,
 } from '../algorithms/definitions/core';
-import { IWorkflowBlock, IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
+import { IWorkflowBlock, IWorkflowDAG } from '../interfaces/IWorkflowBlock';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
@@ -18,7 +18,7 @@ import WorkflowExecutionService, {
 } from './WorkflowExecutionService';
 import { logMessage } from './utils';
 import { runWithConcurrency } from './concurrency';
-import { toWorkNodes } from './workNodes';
+import { toWorkNodes, resolverOutputBlock } from './workNodes';
 import AnalysisReportService, { DETAILED_REPORT_MAX_RUNS } from './AnalysisReportService';
 import { ExecutionReportSource } from '../interfaces/IExecutionReport';
 import { IReportSettings } from '../interfaces/IAnalysisConfigJSON';
@@ -559,9 +559,8 @@ export default class AnalysisExecutionService {
 
         await this.executor.executeDAG(dag, context);
 
-        // Get the output of the leaf block(s) — the final result
-        const leafBlock = this.findLeafBlock(dag.blocks);
-        return toWorkNodes(context.blockOutputs.get(leafBlock.id));
+        // The output of the resolver's output block: its outputRef, else its last block.
+        return toWorkNodes(context.blockOutputs.get(resolverOutputBlock(dag).id));
     }
 
     // ─────────────────────────────────────────────────────
@@ -652,31 +651,6 @@ export default class AnalysisExecutionService {
             this.blockManager.loadWorkflowDAG(executionNode),
         ]);
         return { input, execution };
-    }
-
-    /**
-     * Finds the leaf block in a DAG — the block that no other block depends on.
-     * If multiple leaves exist, returns the last one in the blocks array.
-     */
-    private findLeafBlock(blocks: IWorkflowBlock[]): IWorkflowBlock {
-        // Collect all block IDs some other block depends on (as a data input or an `after`)
-        const dependedOnIds = new Set<string>();
-        for (const block of blocks) {
-            for (const depId of blockDependencyIds(block)) {
-                dependedOnIds.add(depId);
-            }
-        }
-
-        // A leaf block is one that nothing depends on
-        const leaves = blocks.filter((b) => !dependedOnIds.has(b.id));
-
-        if (leaves.length === 0) {
-            throw new Error(
-                'No leaf block found in workflow DAG — all blocks are depended on (possible cycle?)'
-            );
-        }
-
-        return leaves[leaves.length - 1];
     }
 
     /**

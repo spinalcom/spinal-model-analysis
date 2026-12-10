@@ -8,13 +8,13 @@ import { ITriggerConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
 import WorkflowExecutionService, { WorkflowExecutionContext } from './WorkflowExecutionService';
-import { IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
+import { IWorkflowDAG } from '../interfaces/IWorkflowBlock';
 import {
     AlgorithmRegistry,
     ExecutionMetadata,
 } from '../algorithms/definitions/core';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
-import { toWorkNodes } from './workNodes';
+import { toWorkNodes, resolverOutputBlock } from './workNodes';
 
 /**
  * Represents a resolved trigger configuration ready for use by the orchestrator program.
@@ -269,9 +269,8 @@ export default class AnalysisTriggerService {
 
         await this.executor.executeDAG(dag, context);
 
-        // Find leaf block output
-        const leafBlock = this.findLeafBlock(dag.blocks);
-        return toWorkNodes(context.blockOutputs.get(leafBlock.id));
+        // The output of the resolver's output block: its outputRef, else its last block.
+        return toWorkNodes(context.blockOutputs.get(resolverOutputBlock(dag).id));
     }
 
     private async executeInputWorkflow(
@@ -291,18 +290,6 @@ export default class AnalysisTriggerService {
 
         await this.executor.executeDAG(dag, context);
         return context.inputRegisters;
-    }
-
-    private findLeafBlock(blocks: any[]): any {
-        const dependedOnIds = new Set<string>();
-        for (const block of blocks) {
-            for (const depId of blockDependencyIds(block)) {
-                dependedOnIds.add(depId);
-            }
-        }
-        const leaves = blocks.filter((b) => !dependedOnIds.has(b.id));
-        if (leaves.length === 0) throw new Error('No leaf block found in workflow DAG');
-        return leaves[leaves.length - 1];
     }
 
     private normalizeTriggerConfig(trigger: ITriggerConfigJSON): IResolvedTrigger {

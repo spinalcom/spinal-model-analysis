@@ -123,7 +123,8 @@ describe('overlapping runs of an analysis', () => {
   });
 
   it('a COV run on one work node: skipped beside a full run or a run on the same work node, not beside another work node', async () => {
-    const { node, rooms: [roomA, roomB] } = await create();
+    // Six runs: keep them all.
+    const { node, rooms: [roomA, roomB] } = await create({ reports: { keep: 10 } });
     const cov = { type: 'COV', inputRegister: 'I0' };
 
     const gate = openGate();
