@@ -222,6 +222,8 @@ export {
   AlgorithmResult,
   AlgorithmRunResult,
   AlgorithmRunContext,
+  AlgorithmCost,
+  AlgorithmCostLevel,
   BlockNote,
   ExecutionMetadata,
   ExecutionTriggerContext,

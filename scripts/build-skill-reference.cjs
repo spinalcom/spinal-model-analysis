@@ -62,6 +62,10 @@ const REPLAY = {
   depends: 'a GET or HEAD runs (today\'s answer, unless the URL holds the run\'s time); any other method is not run.',
 };
 
+/** A block that costs far more than its neighbours (AlgorithmCost): why, and what to use instead. */
+const costDetail = (cost) =>
+  `Costly: it ${cost.reason}.${cost.alternative ? ` Prefer ${cost.alternative.name} ${cost.alternative.when}.` : ''}`;
+
 const blockDetail = (block) => [
   `## ${block.name}`,
   '',
@@ -71,6 +75,7 @@ const blockDetail = (block) => [
   '',
   block.description,
   '',
+  ...(block.cost ? [costDetail(block.cost), ''] : []),
   ...(block.inputs.length > 0
     ? [
       'Inputs, in this order:',
@@ -102,7 +107,10 @@ for (const category of english.categories) {
   index.push(`## ${category.label} — \`blocks/${category.id}.md\``, '', category.description, '');
   for (const block of blocks) {
     const parameters = parameterNames(block);
-    index.push(`- \`${block.name}${signature(block)}\`${parameters ? ` · ${parameters}` : ''} — ${summary(block.description)}`);
+    const costly = block.cost
+      ? ` **Costly**${block.cost.alternative ? `: prefer ${block.cost.alternative.name} when it fits` : ''}.`
+      : '';
+    index.push(`- \`${block.name}${signature(block)}\`${parameters ? ` · ${parameters}` : ''} — ${summary(block.description)}${costly}`);
   }
   index.push('');
   fs.writeFileSync(

@@ -100,6 +100,24 @@ far are loaded, and filters apply before the next step: never more than the equi
 GET_NODE_CHILDREN, and far less than FIND_IN_CONTEXT, which loads everything under its start.
 `contextName` follows only the relations of a context; `output: "first"` gives one node.
 
+### Costly blocks
+
+A block that costs far more than its neighbours when it runs says so in its definition, and the
+catalog serves it (`cost`, translated like the rest):
+
+```json
+"cost": {
+  "level": "high",
+  "reason": "walks the whole context under its start node, at any depth, and loads every node before filtering",
+  "alternative": { "name": "GET_NODES_BY_PATH", "when": "to go down a few known levels (floors, rooms, equipment…): …" }
+}
+```
+
+`level` is `high` for a block that walks a whole part of the graph and loads each node before keeping
+any: today FIND_IN_CONTEXT only. `alternative` names a block of the catalog that does the same for less
+when it fits. Blocks without `cost` are ordinary. The builder marks costly blocks in its palette and
+parameters panel, and the skill's block reference says it on their line.
+
 ## Parameters given by blocks
 
 Any parameter of any block can take its value from another block at each run, instead of a fixed

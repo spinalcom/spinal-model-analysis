@@ -291,7 +291,8 @@ analytic runs again at every trigger, on every work node, so:
   endpoint), use one GET_NODES_BY_PATH, one step per line with its filters, rather than a chain of
   GET_NODE_CHILDREN / GET_NODE_CHILD / FILTER_NODE. It loads no more than the chain, and filters at each
   level before going down. Avoid FIND_IN_CONTEXT when the path is known: it loads everything under
-  its start.
+  its start. The reference marks such blocks **Costly** (the catalog's `cost`), with the block to use
+  instead.
 - **Loose regexes.** `regex` on GET_NODE_CHILDREN matches the relation name and `regexFilter` matches a
   property: `"hasGeographicRoom"` also matches `groupHasGeographicRoom`. Anchor them: `"^hasGeographicRoom$"`.
   A regex that does not compile is refused on save, naming the parameter (`invalid "regexFilter" /(/: …`).

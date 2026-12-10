@@ -225,6 +225,10 @@ export const FR: LocaleTranslations = {
       regexFilter: 'Regex que la propriété doit satisfaire, par ex. « ^(?!Terminées$) » pour tous les noms sauf « Terminées ». Un nombre ou un booléen est comparé par son texte (par ex. « ^2$ » correspond à 2).',
       contextName: 'Contexte dans lequel chercher. Laissez vide lorsque le nœud de départ est le contexte lui-même.',
     },
+    cost: {
+      reason: 'parcourt tout le contexte sous le nœud de départ, à toute profondeur, et charge chaque nœud avant de filtrer',
+      alternativeWhen: 'pour descendre de quelques niveaux connus (étages, pièces, équipements…) : il ne charge que les relations nommées, niveau par niveau, et filtre en chemin',
+    },
   },
   GET_NODES_BY_PATH: {
     label: 'Suivre un chemin',

@@ -253,6 +253,28 @@ export interface AlgorithmRunContext {
 
 export type AlgorithmInputs = IAlgorithmInput[];
 
+/**
+ * What a block costs when the analysis runs, when that is far more than its neighbours — so a
+ * builder says so where the block is chosen, and an assistant avoids it when another block fits.
+ *
+ * - `high`  it walks a whole part of the graph (every node under its start, at any depth) and
+ *           loads each node before keeping any: on a large context, many times what it returns.
+ *
+ * Absent: an ordinary block, whose cost follows what it is given and what it returns.
+ */
+export type AlgorithmCostLevel = 'high';
+
+export interface AlgorithmCost {
+  readonly level: AlgorithmCostLevel;
+  /** Why it costs, one sentence ("walks …"): the English text, translated in the locale bundles. */
+  readonly reason: string;
+  /**
+   * The block that does the same for less, when it fits: its name in the catalog, and when to
+   * prefer it ("to go down a few known levels …"). A client names it only if its catalog has it.
+   */
+  readonly alternative?: { readonly name: string; readonly when: string };
+}
+
 export interface AlgorithmDefinition {
   readonly name: string;
   readonly description: string;
@@ -282,6 +304,8 @@ export interface AlgorithmDefinition {
    * nothing — PING only checks a machine answers.
    */
   readonly dryRun?: DryRunBehaviour | 'run';
+  /** Set on a block that costs far more than its neighbours when it runs (see AlgorithmCost). */
+  readonly cost?: AlgorithmCost;
   run: (
     input: AlgorithmInputValue | AlgorithmInputValue[],
     params?: AlgorithmParams,

@@ -54,6 +54,50 @@ describe('block catalog', () => {
   });
 });
 
+describe('costly blocks', () => {
+  const served = (locale) => Object.values(mod.getAlgorithmCatalog(locale).algorithms).flat();
+  const byName = (locale, name) => served(locale).find((algorithm) => algorithm.name === name);
+
+  it('FIND_IN_CONTEXT is served as costly, with why and what to use instead, in English and French', () => {
+    assert.deepEqual(byName('en', 'FIND_IN_CONTEXT').cost, {
+      level: 'high',
+      reason: 'walks the whole context under its start node, at any depth, and loads every node before filtering',
+      alternative: {
+        name: 'GET_NODES_BY_PATH',
+        when: 'to go down a few known levels (floors, rooms, equipment…): it loads only the named relations, one level at a time, and filters on the way',
+      },
+    });
+    const french = byName('fr', 'FIND_IN_CONTEXT').cost;
+    assert.equal(french.level, 'high');
+    assert.match(french.reason, /^parcourt tout le contexte/);
+    assert.equal(french.alternative.name, 'GET_NODES_BY_PATH');
+    assert.match(french.alternative.when, /^pour descendre de quelques niveaux connus/);
+  });
+
+  it('an ordinary block has no cost field', () => {
+    assert.equal('cost' in byName('en', 'GET_NODES_BY_PATH'), false);
+    assert.equal('cost' in byName('fr', 'GET_NODE_CHILDREN'), false);
+  });
+
+  it('every cost is complete: a known level, a reason, an alternative that exists and is not costly, a French text', () => {
+    const costly = mod.ALGORITHM_DEFINITIONS.filter((algorithm) => algorithm.cost);
+    assert.ok(costly.length >= 1);
+    const known = new Map(mod.ALGORITHM_DEFINITIONS.map((algorithm) => [algorithm.name, algorithm]));
+    const { FR } = require('../dist/i18n/fr');
+    for (const { name, cost } of costly) {
+      assert.equal(cost.level, 'high', name);
+      assert.ok(cost.reason.trim(), `${name}: reason`);
+      if (cost.alternative) {
+        assert.ok(known.has(cost.alternative.name), `${name}: alternative ${cost.alternative.name} exists`);
+        assert.equal(known.get(cost.alternative.name).cost, undefined, `${name}: its alternative is not costly`);
+        assert.ok(cost.alternative.when.trim(), `${name}: when to prefer the alternative`);
+        assert.ok(FR[name]?.cost?.alternativeWhen, `${name}: French text of the alternative`);
+      }
+      assert.ok(FR[name]?.cost?.reason, `${name}: French reason`);
+    }
+  });
+});
+
 describe('parameter metadata', () => {
   const parameters = mod.ALGORITHM_DEFINITIONS.flatMap((algorithm) =>
     algorithm.parameters.map((parameter) => ({ ...parameter, where: `${algorithm.name}.${parameter.name}` })));
