@@ -1,0 +1,76 @@
+{
+  "contextName": "Maintenance prédictive",
+  "analysisName": "Comportement normal — apprentissage",
+  "description": "Anchor: a group of equipment. Work nodes: the « Température de soufflage » endpoint of each equipment. Every night at 02:30, learns the normal value of the measure for each hour of the week from the points of the last 2 days, and keeps the model in the attribute Maintenance prédictive / Comportement normal of the endpoint. Only the 15-minute intervals not learned yet are taken: the overlapping window learns nothing twice. An hour of the week is known after about 10 intervals, so the model scores after 2 to 3 weeks. Pattern: training — LOAD_PREDICTIVE_MODEL → LEARN_BASELINE → SAVE_PREDICTIVE_MODEL; the detection is another analytic (endpoint-anomaly-detect).",
+  "status": "Inactive",
+  "triggers": [
+    {
+      "id": "Chaque nuit",
+      "type": "CRON",
+      "cronExpression": "30 2 * * *"
+    }
+  ],
+  "worknodeResolver": {
+    "blocks": [
+      {
+        "ref": "Sondes de soufflage",
+        "algorithmName": "GET_NODES_BY_PATH",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "path": "groupHasBIMObject\nhasBmsEndpoint [name ~ ^Température de soufflage$]"
+        }
+      }
+    ]
+  },
+  "executionWorkflow": {
+    "blocks": [
+      {
+        "ref": "Deux derniers jours",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "lastDays": 2
+        }
+      },
+      {
+        "ref": "Modèle actuel",
+        "algorithmName": "LOAD_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "label": "Comportement normal"
+        }
+      },
+      {
+        "ref": "Modèle appris",
+        "algorithmName": "LEARN_BASELINE",
+        "inputs": [
+          "Modèle actuel",
+          "Deux derniers jours"
+        ],
+        "parameters": {
+          "seasonality": "hourOfWeek",
+          "interval": "15m",
+          "halfLifeDays": 30,
+          "clampZ": 4
+        }
+      },
+      {
+        "ref": "Garder le modèle",
+        "algorithmName": "SAVE_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node",
+          "Modèle appris"
+        ],
+        "parameters": {
+          "label": "Comportement normal"
+        }
+      }
+    ]
+  }
+}

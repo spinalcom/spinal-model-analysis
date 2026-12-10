@@ -1,0 +1,140 @@
+{
+  "contextName": "Maintenance prédictive",
+  "analysisName": "Encrassement des filtres — jours restants",
+  "description": "Anchor: a group of air handling units. Work nodes: the « Perte de charge filtre » endpoint of each unit (in Pa). Every morning at 06:00, fits the trend of the daily mean pressure drop over the last 30 days and writes on the endpoint the attribute Maintenance prédictive / Jours avant colmatage: the days before the trend reaches 250 Pa (0 once reached, 365 when it does not rise, or rises too irregularly to trust: R² below 0.5), and État filtre: « À remplacer sous 14 jours » below 14 days, else « OK ». The endpoint must keep 30 days of history: its attribute default / timeSeries maxDay (2 days unless set). Pattern: remaining useful life — GET_ENDPOINT_TIMESERIES → TIMESERIES_RESAMPLE per day → TIMESERIES_TIME_TO_THRESHOLD → LESS_THAN → IF.",
+  "status": "Inactive",
+  "triggers": [
+    {
+      "id": "Chaque matin",
+      "type": "CRON",
+      "cronExpression": "0 6 * * *"
+    }
+  ],
+  "worknodeResolver": {
+    "blocks": [
+      {
+        "ref": "Pertes de charge",
+        "algorithmName": "GET_NODES_BY_PATH",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "path": "groupHasBIMObject\nhasBmsEndpoint [name ~ ^Perte de charge filtre$]"
+        }
+      }
+    ]
+  },
+  "executionWorkflow": {
+    "blocks": [
+      {
+        "ref": "Trente jours",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "lastDays": 30
+        }
+      },
+      {
+        "ref": "Moyenne par jour",
+        "algorithmName": "TIMESERIES_RESAMPLE",
+        "inputs": [
+          "Trente jours"
+        ],
+        "parameters": {
+          "interval": "1d",
+          "aggregate": "mean"
+        }
+      },
+      {
+        "ref": "Jours restants",
+        "algorithmName": "TIMESERIES_TIME_TO_THRESHOLD",
+        "inputs": [
+          "Moyenne par jour"
+        ],
+        "parameters": {
+          "threshold": 250,
+          "direction": "rising",
+          "unit": "day",
+          "maxHorizon": 365,
+          "minR2": 0.5,
+          "method": "theil-sen"
+        }
+      },
+      {
+        "ref": "Jours arrondis",
+        "algorithmName": "ROUND",
+        "inputs": [
+          "Jours restants"
+        ],
+        "parameters": {
+          "decimals": 0
+        }
+      },
+      {
+        "ref": "Écrire les jours",
+        "algorithmName": "SET_ATTRIBUTE",
+        "inputs": [
+          "$node",
+          "Jours arrondis"
+        ],
+        "parameters": {
+          "categoryName": "Maintenance prédictive",
+          "label": "Jours avant colmatage"
+        }
+      },
+      {
+        "ref": "Bientôt colmaté",
+        "algorithmName": "LESS_THAN",
+        "inputs": [
+          "Jours restants"
+        ],
+        "parameters": {
+          "threshold": 14
+        }
+      },
+      {
+        "ref": "Écrire l'état",
+        "algorithmName": "IF",
+        "inputs": [
+          "Bientôt colmaté"
+        ],
+        "thenWorkflow": {
+          "outputRef": "À remplacer",
+          "blocks": [
+            {
+              "ref": "À remplacer",
+              "algorithmName": "SET_ATTRIBUTE_PARAM",
+              "inputs": [
+                "$node"
+              ],
+              "parameters": {
+                "categoryName": "Maintenance prédictive",
+                "label": "État filtre",
+                "value": "À remplacer sous 14 jours"
+              }
+            }
+          ]
+        },
+        "elseWorkflow": {
+          "outputRef": "OK",
+          "blocks": [
+            {
+              "ref": "OK",
+              "algorithmName": "SET_ATTRIBUTE_PARAM",
+              "inputs": [
+                "$node"
+              ],
+              "parameters": {
+                "categoryName": "Maintenance prédictive",
+                "label": "État filtre",
+                "value": "OK"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

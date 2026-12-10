@@ -31,6 +31,7 @@ import { TICKET_ALGORITHMS } from './definitions/ticket.algorithms';
 import { EXCEL_ALGORITHMS } from './definitions/excel.algorithms';
 import { MAIL_ALGORITHMS } from './definitions/mail.algorithms';
 import { NETWORK_ALGORITHMS } from './definitions/network.algorithms';
+import { PREDICTIVE_ALGORITHMS } from './definitions/predictive.algorithms';
 
 export {
   NUMBER_ALGORITHMS,
@@ -49,6 +50,7 @@ export {
   EXCEL_ALGORITHMS,
   MAIL_ALGORITHMS,
   NETWORK_ALGORITHMS,
+  PREDICTIVE_ALGORITHMS,
 };
 
 export const ALGORITHM_DEFINITIONS: AlgorithmDefinition[] = [
@@ -62,6 +64,7 @@ export const ALGORITHM_DEFINITIONS: AlgorithmDefinition[] = [
   ...OBJECT_ALGORITHMS,
   ...LIST_ALGORITHMS,
   ...TIMESERIES_ALGORITHMS,
+  ...PREDICTIVE_ALGORITHMS,
   ...HTTP_ALGORITHMS,
   ...STRING_ALGORITHMS,
   ...TICKET_ALGORITHMS,

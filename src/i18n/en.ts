@@ -142,6 +142,19 @@ export const EN: LocaleTranslations = {
   TIMESERIES_COUNT: { label: 'Timeseries Count' },
   PUSH_ENDPOINT_VALUE: { label: 'Push Endpoint Value' },
   INSERT_TIMESERIES: { label: 'Insert Timeseries' },
+  TIMESERIES_RESAMPLE: { label: 'Resample Timeseries' },
+
+  // ── predictive maintenance ──
+  TIMESERIES_TREND: { label: 'Trend' },
+  TIMESERIES_FORECAST: { label: 'Forecast' },
+  TIMESERIES_TIME_TO_THRESHOLD: { label: 'Time Before Limit' },
+  TIMESERIES_ANOMALY_SCORE: { label: 'Anomaly Score (window)' },
+  LOAD_PREDICTIVE_MODEL: { label: 'Load Model' },
+  SAVE_PREDICTIVE_MODEL: { label: 'Save Model' },
+  LEARN_BASELINE: { label: 'Learn Normal Behaviour' },
+  LEARN_REGRESSION: { label: 'Learn Expected Behaviour' },
+  MODEL_ANOMALY_SCORE: { label: 'Anomaly Score (model)' },
+  MODEL_EXPECTED_VALUE: { label: 'Expected Value (model)' },
   GENERATE_TIMESTAMPS: { label: 'Generate Timestamps' },
   TIMESERIES_DESPIKE: { label: 'Despike Timeseries' },
 

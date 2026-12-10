@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-139 blocks, from spinal-model-analysis 3.5.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+150 blocks, from spinal-model-analysis 3.6.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -69,6 +69,22 @@ Fetch, clean, aggregate and inject timeseries.
 - `TIMESERIES_SUM(series: SpinalDateValue[]) → number` · defaultOnEmpty — Returns the sum of a timeseries' values ({ date, value }[]).
 - `TIMESERIES_COUNT(series: SpinalDateValue[]) → number` — Returns the number of points in a timeseries ({ date, value }[]).
 - `INSERT_TIMESERIES(endpoint: SpinalNode, series: SpinalDateValue[]) → number` · updateCurrentValue, updateDirectModificationDate — Bulk-inserts a timeseries ({ date, value }[]) into an endpoint's timeseries, each point at its own timestamp (creating the timeseries if missing) — e.g.
+- `TIMESERIES_RESAMPLE(series: SpinalDateValue[]) → SpinalDateValue[]` · interval*, aggregate, fill, timezone — Puts a timeseries on regular intervals — one point per interval, dated at its start: the mean (default), min, max, sum, first, last value or the count of the points in it.
+
+## Predictive maintenance — `blocks/PREDICTIVE.md`
+
+Trends, time left before a limit, anomalies, and models that learn the normal behaviour of an equipment.
+
+- `TIMESERIES_TREND(series: SpinalDateValue[]) → number` · unit, method, defaultOnEmpty — The slope of a timeseries: how much its value changes per hour, day (default) or week, from the line fitted through its points.
+- `TIMESERIES_FORECAST(series: SpinalDateValue[]) → number` · horizon*, unit, method, defaultOnEmpty — The value the trend of a timeseries reaches "horizon" hours, days (default) or weeks after the run's time — the line fitted through its points, extended.
+- `TIMESERIES_TIME_TO_THRESHOLD(series: SpinalDateValue[]) → number` · threshold*, direction, unit, maxHorizon, minR2, method, defaultOnEmpty — Remaining useful life: how long, from the run's time, until the trend of a timeseries reaches a limit — e.g.
+- `TIMESERIES_ANOMALY_SCORE(series: SpinalDateValue[]) → number` · recent, method, minStd, defaultOnEmpty — How unusual the last readings of a timeseries are next to the rest of its window, with no model to learn: (recent − usual) / spread, in standard deviations — 0 is usual, beyond ±3 rare.
+- `LOAD_PREDICTIVE_MODEL(node: SpinalNode) → object` · categoryName, label* — Reads a model kept in an attribute of a node (by SAVE_PREDICTIVE_MODEL) — or nothing (null) when the node has none yet, which the learning blocks take as « start from scratch ».
+- `SAVE_PREDICTIVE_MODEL(node: SpinalNode, model: object | string) → object` · categoryName, label* — Keeps a model in an attribute of a node, as JSON (created when missing) — written only when it changed.
+- `LEARN_BASELINE(model: object | string, series: SpinalDateValue[]) → object` · seasonality, interval, halfLifeDays, clampZ, timezone — Learns the normal behaviour of a measure: its usual value and spread for each hour of the week (default), of the day, or overall.
+- `LEARN_REGRESSION(model: object | string, target: SpinalDateValue[], ...measures: SpinalDateValue[]) → object` · interval, halfLifeDays, timezone — Learns how a measure depends on others — an expected-behaviour model: e.g.
+- `MODEL_ANOMALY_SCORE(model: object | string, actual: SpinalDateValue[] | number | string, ...measures?: SpinalDateValue[] | number | string) → number` · reduce, minSamples, minStd — How far a measure is from what a learned model expects, in standard deviations: 0 is normal, beyond ±3 rare, signed (positive: higher than expected; ABS for both ways).
+- `MODEL_EXPECTED_VALUE(model: object | string, ...measures?: SpinalDateValue[] | number | string) → number` · minSamples, defaultOnEmpty — The value a learned model expects: with a baseline, the normal value of the run's hour; with a regression, the value expected from the measures wired after the model (values, or series whose last p…
 
 ## Numbers — `blocks/NUMBER.md`
 

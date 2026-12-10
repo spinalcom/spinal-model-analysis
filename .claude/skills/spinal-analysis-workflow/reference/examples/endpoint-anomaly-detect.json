@@ -1,0 +1,144 @@
+{
+  "contextName": "Maintenance prédictive",
+  "analysisName": "Comportement normal — détection d'anomalie",
+  "description": "Anchor: a group of equipment. Work nodes: the « Température de soufflage » endpoint of each equipment. Every 15 minutes, compares the last hour of the measure with its normal for the same hours of the week, learned by endpoint-normal-behaviour-learn, and writes on the endpoint the attributes Maintenance prédictive / Score d'anomalie (in standard deviations, signed) and État: « Anomalie » beyond 4, else « Normal ». The score stays 0 while the model does not know the hour yet. Pattern: inference — LOAD_PREDICTIVE_MODEL → MODEL_ANOMALY_SCORE, then a threshold on ABS.",
+  "status": "Inactive",
+  "triggers": [
+    {
+      "id": "Toutes les 15 min",
+      "type": "CRON",
+      "cronExpression": "*/15 * * * *"
+    }
+  ],
+  "worknodeResolver": {
+    "blocks": [
+      {
+        "ref": "Sondes de soufflage",
+        "algorithmName": "GET_NODES_BY_PATH",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "path": "groupHasBIMObject\nhasBmsEndpoint [name ~ ^Température de soufflage$]"
+        }
+      }
+    ]
+  },
+  "executionWorkflow": {
+    "blocks": [
+      {
+        "ref": "Modèle",
+        "algorithmName": "LOAD_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "label": "Comportement normal"
+        }
+      },
+      {
+        "ref": "Dernière heure",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "lastHours": 1
+        }
+      },
+      {
+        "ref": "Score",
+        "algorithmName": "MODEL_ANOMALY_SCORE",
+        "inputs": [
+          "Modèle",
+          "Dernière heure"
+        ],
+        "parameters": {
+          "reduce": "mean",
+          "minSamples": 10,
+          "minStd": 0.2
+        }
+      },
+      {
+        "ref": "Score arrondi",
+        "algorithmName": "ROUND",
+        "inputs": [
+          "Score"
+        ],
+        "parameters": {
+          "decimals": 1
+        }
+      },
+      {
+        "ref": "Écrire le score",
+        "algorithmName": "SET_ATTRIBUTE",
+        "inputs": [
+          "$node",
+          "Score arrondi"
+        ],
+        "parameters": {
+          "categoryName": "Maintenance prédictive",
+          "label": "Score d'anomalie"
+        }
+      },
+      {
+        "ref": "Écart",
+        "algorithmName": "ABS",
+        "inputs": [
+          "Score"
+        ]
+      },
+      {
+        "ref": "Anormal",
+        "algorithmName": "GREATER_THAN",
+        "inputs": [
+          "Écart"
+        ],
+        "parameters": {
+          "threshold": 4
+        }
+      },
+      {
+        "ref": "Écrire l'état",
+        "algorithmName": "IF",
+        "inputs": [
+          "Anormal"
+        ],
+        "thenWorkflow": {
+          "outputRef": "Anomalie",
+          "blocks": [
+            {
+              "ref": "Anomalie",
+              "algorithmName": "SET_ATTRIBUTE_PARAM",
+              "inputs": [
+                "$node"
+              ],
+              "parameters": {
+                "categoryName": "Maintenance prédictive",
+                "label": "État",
+                "value": "Anomalie"
+              }
+            }
+          ]
+        },
+        "elseWorkflow": {
+          "outputRef": "Normal",
+          "blocks": [
+            {
+              "ref": "Normal",
+              "algorithmName": "SET_ATTRIBUTE_PARAM",
+              "inputs": [
+                "$node"
+              ],
+              "parameters": {
+                "categoryName": "Maintenance prédictive",
+                "label": "État",
+                "value": "Normal"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

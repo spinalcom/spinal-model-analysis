@@ -272,3 +272,61 @@ replayed over the last 3 days, writes the 72 points it would have written.
 
 The api-server serves it at `/api/v1/analysis/analytics/:id/replay` (`plan`, start, poll, cancel), and
 the builder's « Rejouer » button, next to « Exécuter », drives it.
+
+## Predictive maintenance
+
+The « Maintenance prédictive » category (`PREDICTIVE`) holds blocks that tell, from the history of a
+measure, what comes next. They are plain TypeScript, with no machine-learning library: a run costs what
+it reads, and a model is a few kB of JSON.
+
+**On a window, nothing to learn.** They read a series (`GET_ENDPOINT_TIMESERIES`) and give a number.
+
+| Block | Gives |
+|---|---|
+| `TIMESERIES_RESAMPLE` (listed with the timeseries) | One point per regular interval: mean, min, max, sum, first, last or count. Days start at midnight, weeks on a Monday. |
+| `TIMESERIES_TREND` | The slope per hour, day or week. `theil-sen` (default) ignores a few aberrant readings; `least-squares` is the usual line. |
+| `TIMESERIES_FORECAST` | The value of the trend `horizon` after the run's time. |
+| `TIMESERIES_TIME_TO_THRESHOLD` | Remaining useful life: the time before the trend reaches a limit (`rising` or `falling`). 0 once reached; `maxHorizon` (365) when it is not reached in that time, or the fit is poorer than `minR2`, so that `LESS_THAN` always answers. |
+| `TIMESERIES_ANOMALY_SCORE` | How unusual the last readings (`recent`, e.g. `1h`) are next to the rest of the window, in standard deviations: median and MAD by default. |
+
+**Learned models.** A model learns an equipment's normal behaviour run after run, and is kept in an
+attribute of a node (category « Maintenance prédictive » by default).
+
+| Block | Does |
+|---|---|
+| `LEARN_BASELINE` | The usual value and spread of a measure for each hour of the week (default), of the day, or overall. |
+| `LEARN_REGRESSION` | An expected-behaviour model: target ≈ a + b₁·measure₁ + … (e.g. a fan's power from its speed), and the usual spread of the residual. |
+| `MODEL_ANOMALY_SCORE` | The actual value (a number, or a series) against what the model expects, in standard deviations, signed. 0 while the model does not know yet. |
+| `MODEL_EXPECTED_VALUE` | What the model expects now (baseline), or for these measures (regression). |
+| `LOAD_PREDICTIVE_MODEL` / `SAVE_PREDICTIVE_MODEL` | Read the model kept in an attribute (null before the first save) / keep it there, written only when it changed. |
+
+- **Learning is incremental.** The points are averaged per `interval` (15 min by default). Only the
+  intervals over at the run's time and after the last one learned (`lastDate`) are taken, so a run
+  that reads an overlapping window learns nothing twice. Learning night after night gives the same
+  model as learning the whole history at once.
+- **The models forget slowly.** An interval weighs half as much after `halfLifeDays` (30), so the
+  normal follows the seasons. In a baseline, a value more than `clampZ` (4) standard deviations from
+  its hour's normal is learned as if it were at that distance, so a fault does not become the norm.
+- **Warm-up.** An hour of the week is known after about 10 intervals: 2 to 3 weeks of history at
+  15 minutes. Until then the score is 0. The first run learns from whatever its window reads.
+- **Training and inference.** Learn in one analytic (every night: `LOAD_PREDICTIVE_MODEL` →
+  `LEARN_BASELINE` → `SAVE_PREDICTIVE_MODEL`) and detect in another (every 15 minutes:
+  `LOAD_PREDICTIVE_MODEL` → `MODEL_ANOMALY_SCORE`). A model is written at most once per learning run,
+  and only when it changed. Both can also live in one analytic: score with the loaded model, then
+  learn.
+- **History.** An endpoint keeps the days of history its `timeSeries maxDay` attribute (category
+  `default`) says, 2 by default. A trend over weeks needs more: set it on the endpoints it reads. A
+  learned model does not need it: it keeps what it learned.
+- **Simulations and replays.** `SAVE_PREDICTIVE_MODEL` is held in a simulation and never runs in a
+  replay; `LOAD_PREDICTIVE_MODEL` reads today's model.
+- **Why not TensorFlow.** `@tensorflow/tfjs` has had no release since January 2025 (4.22.0), and the
+  prebuilt binaries of `tfjs-node` stop at N-API 8. It would add hundreds of MB to every process that
+  loads this module, and training in the organ's event loop would hold back its other analytics. For
+  the slow, low-dimensional measures of a building, these statistical models do the job and stay
+  explainable. A deep model, if one is ever needed, belongs in a separate service, called with
+  `CURL_REQUEST`.
+
+The skill's examples show the four patterns: `endpoint-normal-behaviour-learn` and
+`endpoint-anomaly-detect` (a baseline, learned every night and scored every 15 minutes),
+`filter-clogging-forecast` (the days before a filter clogs), `fan-expected-power` (a regression, scored
+then learned every hour).
