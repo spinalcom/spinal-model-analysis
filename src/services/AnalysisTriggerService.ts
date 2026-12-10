@@ -12,6 +12,8 @@ import { IWorkflowDAG } from '../interfaces/IWorkflowBlock';
 import {
     AlgorithmRegistry,
     ExecutionMetadata,
+    RunCache,
+    createRunCache,
 } from '../algorithms/definitions/core';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
 import { toWorkNodes, resolverOutputBlock } from './workNodes';
@@ -206,10 +208,12 @@ export default class AnalysisTriggerService {
         const inputDAG = await this.blockManager.loadWorkflowDAG(
             await this.nodeManager.getAnalysisInputNode(analysisNode)
         );
+        // One pass over the work nodes is one run, as far as what the blocks compute once goes.
+        const runCache = createRunCache();
         for (const workNode of nodes) {
             let inputRegisters: Map<string, unknown>;
             try {
-                inputRegisters = await this.executeInputWorkflow(inputDAG, workNode);
+                inputRegisters = await this.executeInputWorkflow(inputDAG, workNode, runCache);
             } catch (error: any) {
                 const message = error instanceof Error ? error.message : String(error);
                 skipped.push({ workNode, reason: `input workflow failed: ${message}` });
@@ -275,7 +279,8 @@ export default class AnalysisTriggerService {
 
     private async executeInputWorkflow(
         dag: IWorkflowDAG,
-        workNode: SpinalNode<any>
+        workNode: SpinalNode<any>,
+        runCache: RunCache
     ): Promise<Map<string, unknown>> {
         if (dag.blocks.length === 0) {
             return new Map();
@@ -285,7 +290,7 @@ export default class AnalysisTriggerService {
             workNode,
             inputRegisters: new Map(),
             blockOutputs: new Map(),
-            execution: this.getDefaultExecutionMetadata(),
+            execution: { ...this.getDefaultExecutionMetadata(), runCache },
         };
 
         await this.executor.executeDAG(dag, context);

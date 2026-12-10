@@ -5,6 +5,7 @@ import {
     DryRunExecution,
     DryRunWrite,
     ExecutionMetadata,
+    createRunCache,
 } from '../algorithms/definitions/core';
 import { IWorkflowBlock, IWorkflowDAG } from '../interfaces/IWorkflowBlock';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
@@ -24,7 +25,7 @@ import { ExecutionReportSource } from '../interfaces/IExecutionReport';
 import { IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 
 /** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
-export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun'> {
+export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun' | 'runCache'> {
     /**
      * Keep the report of this run (AnalysisReportService), as run by this source — per the
      * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
@@ -117,6 +118,8 @@ function executionFrom(
         replay: options?.replay,
         // Keep what the blocks inside FOREACH / FILTER / IF gave (a report asked for it).
         trace: options?.trace,
+        // What the blocks compute once for the whole run (e.g. CREATE_TICKET's process).
+        runCache: createRunCache(),
         ...(options?.dryRun
             ? {
                 dryRun: {

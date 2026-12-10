@@ -234,6 +234,8 @@ export {
   DryRunJournal,
   DryRunExecution,
   RunStep,
+  RunCache,
+  createRunCache,
   createAlgorithm,
   replayBehaviourOf,
   isHeldBackInReplay,
