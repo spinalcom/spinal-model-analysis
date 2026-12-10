@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { SpinalNode, SpinalContext } from 'spinal-env-viewer-graph-service';
-import { runWithConcurrency } from '../../services/concurrency';
+import { loadForEachNode } from '../../services/concurrency';
 
 /**
  * A path through the graph for GET_NODES_BY_PATH: one step per line, each step one relation to
@@ -171,9 +171,6 @@ function follow(node: SpinalNode<any>, step: PathStep, context?: SpinalContext<a
   return step.up ? node.getParents(names) : node.getChildren(names);
 }
 
-/** How many nodes of a level load their relations at once. */
-export const PATH_LOAD_CONCURRENCY = 20;
-
 /**
  * Follows the path from the start nodes, level by level: at each step only the relations it names
  * are loaded, only from the nodes kept at the step before, and the step's filters apply before the
@@ -213,9 +210,7 @@ export async function followNodePath(
       }
       next.splice(1);
     } else {
-      const reached = await runWithConcurrency(current, { mode: 'BOUNDED', limit: PATH_LOAD_CONCURRENCY }, (node) =>
-        follow(node, step, context)
-      );
+      const reached = await loadForEachNode(current, (node) => follow(node, step, context));
       for (const nodes of reached) keep(nodes, next);
     }
     counts.push(next.length);

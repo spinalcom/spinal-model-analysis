@@ -16,7 +16,7 @@ import {
   createAlgorithm,
 } from './core';
 import { parseValue, resolveBooleanFlag, touchDirectModificationDate } from '../../services/utils';
-import { withKeyLock } from '../../services/concurrency';
+import { withKeyLock, loadForEachNode } from '../../services/concurrency';
 import { valueAt } from './history';
 import { parseNodePath, followNodePath } from './nodePath';
 
@@ -669,7 +669,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
     run: async (input, params): AlgorithmRunResult => {
       const nodes = asNodeList(input, 'GET_NODE_CHILDREN');
       const regex = params?.regex ? new RegExp(String(params.regex)) : undefined;
-      return mergeUnique(await Promise.all(nodes.map((node) => node.getChildren(regex))));
+      return mergeUnique(await loadForEachNode(nodes, (node) => node.getChildren(regex)));
     },
   }),
   createAlgorithm({
@@ -687,7 +687,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
     run: async (input, params): AlgorithmRunResult => {
       const nodes = asNodeList(input, 'GET_NODE_PARENTS');
       const regex = params?.regex ? new RegExp(String(params.regex)) : undefined;
-      return mergeUnique(await Promise.all(nodes.map((node) => node.getParents(regex))));
+      return mergeUnique(await loadForEachNode(nodes, (node) => node.getParents(regex)));
     },
   }),
   createAlgorithm({
@@ -735,7 +735,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
         return typeof value === 'string' && regex.test(value);
       };
 
-      const found = await Promise.all(starts.map(async (start) => {
+      const found = await loadForEachNode(starts, async (start) => {
         let context: SpinalContext<any>;
         if (namedContext) {
           const contextId = namedContext.getId().get();
@@ -750,7 +750,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
         }
         const startId = start.getId().get();
         return start.findInContext(context, (node: SpinalNode<any>) => node.getId().get() !== startId && matches(node));
-      }));
+      });
       return mergeUnique(found);
     },
   }),
