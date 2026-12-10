@@ -804,8 +804,8 @@ exports.NODE_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _h, _j, _k;
+        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
+            var _h, _j, _k, _l;
             const starts = mergeUnique([asNodeList(input, 'GET_NODES_BY_PATH')]);
             let steps;
             try {
@@ -823,10 +823,12 @@ exports.NODE_ALGORITHMS = [
                 throw new Error(`GET_NODES_BY_PATH: "ifNotFound" must be "error" or "null", got ${JSON.stringify(params === null || params === void 0 ? void 0 : params.ifNotFound)}`);
             }
             const contextName = typeof (params === null || params === void 0 ? void 0 : params.contextName) === 'string' ? params.contextName.trim() : '';
-            const context = contextName ? spinal_env_viewer_graph_service_1.SpinalGraphService.getContext(contextName) : undefined;
-            if (contextName && !context)
+            const pathContext = contextName ? spinal_env_viewer_graph_service_1.SpinalGraphService.getContext(contextName) : undefined;
+            if (contextName && !pathContext)
                 throw new Error(`GET_NODES_BY_PATH: no context named "${contextName}" is loaded`);
-            const { nodes, counts } = yield (0, nodePath_1.followNodePath)(starts, steps, context);
+            const { nodes, counts } = yield (0, nodePath_1.followNodePath)(starts, steps, pathContext);
+            // How many nodes each step kept: what a path that finds too much, or nothing, is read by.
+            (_l = context === null || context === void 0 ? void 0 : context.note) === null || _l === void 0 ? void 0 : _l.call(context, { pathSteps: steps.map((step, index) => { var _a; return ({ step: step.text, count: (_a = counts[index]) !== null && _a !== void 0 ? _a : 0 }); }) });
             if (nodes.length > 0)
                 return output === 'first' ? nodes[0] : nodes;
             const failOn = output === 'first' ? rawNotFound !== 'null' : rawNotFound === 'error';
@@ -923,10 +925,10 @@ exports.NODE_ALGORITHMS = [
         outputType: 'any',
         parameters: [],
         run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _l, _m, _o, _p;
+            var _m, _o, _p, _q;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
-            const nodeElement = yield ((_l = input.element) === null || _l === void 0 ? void 0 : _l.load());
+            const nodeElement = yield ((_m = input.element) === null || _m === void 0 ? void 0 : _m.load());
             if (!nodeElement)
                 throw new Error('Node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -935,7 +937,7 @@ exports.NODE_ALGORITHMS = [
             const current = currentValue.get();
             // A replayed run reads the value in force at its time — the last point of the history at or
             // before it. Without history that far back, the current value is the only one there is.
-            const replay = (_m = context === null || context === void 0 ? void 0 : context.execution) === null || _m === void 0 ? void 0 : _m.replay;
+            const replay = (_o = context === null || context === void 0 ? void 0 : context.execution) === null || _o === void 0 ? void 0 : _o.replay;
             if (replay) {
                 const name = input.getName().get();
                 if (typeof current === 'string') {
@@ -943,7 +945,7 @@ exports.NODE_ALGORITHMS = [
                         'replayed runs read its current value.');
                     return current;
                 }
-                const past = yield (0, history_1.valueAt)(input, (_p = (_o = context === null || context === void 0 ? void 0 : context.execution) === null || _o === void 0 ? void 0 : _o.referenceTime) !== null && _p !== void 0 ? _p : Date.now());
+                const past = yield (0, history_1.valueAt)(input, (_q = (_p = context === null || context === void 0 ? void 0 : context.execution) === null || _p === void 0 ? void 0 : _p.referenceTime) !== null && _q !== void 0 ? _q : Date.now());
                 // A timeseries keeps a boolean as 1 / 0: give back the endpoint's own type.
                 if (past !== undefined)
                     return typeof current === 'boolean' ? past !== 0 : past;
@@ -966,10 +968,10 @@ exports.NODE_ALGORITHMS = [
         outputType: 'any',
         parameters: [],
         run: (input) => __awaiter(void 0, void 0, void 0, function* () {
-            var _q;
+            var _r;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
-            const nodeElement = yield ((_q = input.element) === null || _q === void 0 ? void 0 : _q.load());
+            const nodeElement = yield ((_r = input.element) === null || _r === void 0 ? void 0 : _r.load());
             if (!nodeElement)
                 throw new Error('Node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -993,7 +995,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _r;
+            var _s;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('SET_ENDPOINT_VALUE expects 2 inputs: [endpointNode, value]');
             }
@@ -1002,7 +1004,7 @@ exports.NODE_ALGORITHMS = [
             if (!isSpinalNode(node)) {
                 throw new Error('SET_ENDPOINT_VALUE: first input must be a SpinalNode');
             }
-            const nodeElement = yield ((_r = node.element) === null || _r === void 0 ? void 0 : _r.load());
+            const nodeElement = yield ((_s = node.element) === null || _s === void 0 ? void 0 : _s.load());
             if (!nodeElement)
                 throw new Error('SET_ENDPOINT_VALUE: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -1031,7 +1033,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _s;
+            var _t;
             if (!isSpinalNode(input)) {
                 throw new Error('SET_ENDPOINT_VALUE_PARAM expects a SpinalNode input');
             }
@@ -1039,7 +1041,7 @@ exports.NODE_ALGORITHMS = [
             if (value === undefined) {
                 throw new Error('SET_ENDPOINT_VALUE_PARAM requires a "value" parameter');
             }
-            const nodeElement = yield ((_s = input.element) === null || _s === void 0 ? void 0 : _s.load());
+            const nodeElement = yield ((_t = input.element) === null || _t === void 0 ? void 0 : _t.load());
             if (!nodeElement)
                 throw new Error('SET_ENDPOINT_VALUE_PARAM: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -1219,10 +1221,10 @@ exports.NODE_ALGORITHMS = [
         outputType: 'any',
         parameters: [RELATION_NAME_PARAM, UNLINK_RELATION_TYPE_PARAM],
         run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _t;
+            var _u;
             // Positional inputs; the executor's wired-input count tells [parent, child] from a lone list
             // of two nodes, and from [parent, child, keep].
-            const wired = (_t = context === null || context === void 0 ? void 0 : context.inputCount) !== null && _t !== void 0 ? _t : (Array.isArray(input) ? input.length : 1);
+            const wired = (_u = context === null || context === void 0 ? void 0 : context.inputCount) !== null && _u !== void 0 ? _u : (Array.isArray(input) ? input.length : 1);
             if ((wired !== 2 && wired !== 3) || !Array.isArray(input) || input.length !== wired) {
                 throw new Error('UNLINK_NODES expects 2 or 3 inputs: [parent(s), child(ren), keep] — wire at least the parent and the child');
             }

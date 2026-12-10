@@ -282,7 +282,7 @@ class AnalysisReportService {
         };
         // Each step returns whether it left anything out of that work node.
         const shrink = [
-            ['traces', (r) => drop(r, ['subWorkflows'])],
+            ['traces', (r) => drop(r, ['subWorkflows', 'blockNotes'])],
             ['outputs', (r) => { var _a; return r.success && !((_a = r.blockFailures) === null || _a === void 0 ? void 0 : _a.length) && drop(r, ['inputRegisters', 'executionOutputs']); }],
             ['outputs', (r) => drop(r, ['inputRegisters', 'executionOutputs'])],
             ['failures', (r) => {

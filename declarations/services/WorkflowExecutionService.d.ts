@@ -1,6 +1,6 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import { IWorkflowDAG } from '../interfaces/IWorkflowBlock';
-import { AlgorithmRegistry, ExecutionMetadata, ReplayBehaviour, DryRunBehaviour, RunStep } from '../algorithms/definitions/core';
+import { BlockNote, AlgorithmRegistry, ExecutionMetadata, ReplayBehaviour, DryRunBehaviour, RunStep } from '../algorithms/definitions/core';
 /**
  * Reserved block ID that is always pre-seeded in blockOutputs with the context work node.
  * Blocks that need the work node can reference this in their inputBlockIds.
@@ -24,6 +24,16 @@ export declare function foreachItemVirtualId(itemRef: string): string;
  * a node) without dumping large objects.
  */
 export declare function describeValue(value: unknown): string;
+/**
+ * A note a block kept about one of its runs (AlgorithmRunContext.note), in a traced execution:
+ * which block, and inside FOREACH / FILTER / IF, which run.
+ */
+export interface BlockNoteRecord extends BlockNote {
+    blockName: string;
+    algorithmName: string;
+    /** Inside FOREACH / FILTER / IF: the runs the block was in, outermost first. */
+    within?: RunStep[];
+}
 /**
  * Runtime context for workflow DAG execution.
  * Carries the current work node, named input registers, and cached block outputs.
@@ -127,6 +137,11 @@ export interface WorkflowExecutionContext {
      * ExecutionMetadata.trace). Each run of a sub-workflow gets its own, kept in the run.
      */
     subWorkflows?: SubWorkflowTrace[];
+    /**
+     * Sink for the notes the blocks keep (traced executions only, see BlockNote): one for the
+     * work node, shared by its workflows and every run of their sub-workflows.
+     */
+    notes?: BlockNoteRecord[];
     /** Inside FOREACH / FILTER / IF: the runs this context is, outermost first. */
     place?: RunStep[];
     /**
@@ -232,6 +247,11 @@ export default class WorkflowExecutionService {
      * Executes a normal (non-special) block by calling its algorithm from the registry.
      */
     private executeNormalBlock;
+    /**
+     * Keeps a block's note in the work node's sink — for a block inside a FOREACH / FILTER, as many
+     * of its runs as the trace keeps of a FOREACH (the first ones).
+     */
+    private keepNote;
     /**
      * A block with `registerAs` stores its output under that name, for the blocks after it and
      * the execution workflow (FETCH_INPUT_REGISTER) — whatever the block, FOREACH / FILTER / IF

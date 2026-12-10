@@ -1,7 +1,7 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import { AlgorithmRegistry, DryRunExecution, DryRunWrite, ExecutionMetadata } from '../algorithms/definitions/core';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
-import { BlockFailure, SubWorkflowTrace } from './WorkflowExecutionService';
+import { BlockFailure, SubWorkflowTrace, BlockNoteRecord } from './WorkflowExecutionService';
 import AnalysisReportService from './AnalysisReportService';
 import { ExecutionReportSource } from '../interfaces/IExecutionReport';
 /** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
@@ -171,4 +171,9 @@ export interface WorkNodeExecutionResult {
      * a sub-workflow are not in executionOutputs, which holds the top-level blocks only.
      */
     subWorkflows?: SubWorkflowTrace[];
+    /**
+     * Traced executions only: what the blocks noted about their runs (BlockNote) — e.g.
+     * GET_NODES_BY_PATH, how many nodes each step of its path kept. Absent when none did.
+     */
+    blockNotes?: BlockNoteRecord[];
 }

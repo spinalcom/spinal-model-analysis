@@ -294,12 +294,14 @@ class AnalysisExecutionService {
             // Traced: what the FOREACH / FILTER / IF of each workflow ran, with their blocks' outputs.
             const inputTraces = execution.trace ? [] : undefined;
             const executionTraces = execution.trace ? [] : undefined;
+            // Traced: the notes the blocks keep (e.g. GET_NODES_BY_PATH's count per step).
+            const notes = execution.trace ? [] : undefined;
             try {
-                const inputRegisters = yield this.executeInputWorkflow(workflows.input, workNode, execution, failures, inputTraces);
+                const inputRegisters = yield this.executeInputWorkflow(workflows.input, workNode, execution, failures, inputTraces, notes);
                 (0, utils_1.logMessage)(`[AnalysisExecution] Input workflow complete. Registers: [${[
                     ...inputRegisters.keys(),
                 ].join(', ')}]`);
-                const executionOutputs = yield this.executeExecutionWorkflow(workflows.execution, workNode, inputRegisters, execution, failures, executionTraces);
+                const executionOutputs = yield this.executeExecutionWorkflow(workflows.execution, workNode, inputRegisters, execution, failures, executionTraces, notes);
                 const errored = failures.filter((f) => f.reason === 'error');
                 if (failures.length > 0) {
                     // A replay reports failures in its own result: a line per run and work node
@@ -313,7 +315,7 @@ class AnalysisExecutionService {
                 else {
                     (0, utils_1.logMessage)(`[AnalysisExecution] Execution workflow complete for: ${workNodeName}`);
                 }
-                return Object.assign({ workNodeId: workNode.getId().get(), workNodeName, 
+                return Object.assign(Object.assign({ workNodeId: workNode.getId().get(), workNodeName, 
                     // The work node ran; partial block failures are reported in blockFailures rather
                     // than marking the whole node failed (that's reserved for a hard 'stop' abort).
                     success: true, inputRegisters: Object.fromEntries(inputRegisters), executionOutputs, blockFailures: failures.length > 0 ? failures : undefined }, (inputTraces && executionTraces
@@ -323,7 +325,7 @@ class AnalysisExecutionService {
                             ...executionTraces.map((trace) => (Object.assign(Object.assign({}, trace), { workflow: 'execution' }))),
                         ],
                     }
-                    : {}));
+                    : {})), ((notes === null || notes === void 0 ? void 0 : notes.length) ? { blockNotes: notes } : {}));
             }
             catch (error) {
                 const errorMessage = error instanceof Error ? error.message : String(error);
@@ -396,7 +398,7 @@ class AnalysisExecutionService {
      *
      * @returns The populated input registers map
      */
-    executeInputWorkflow(dag, workNode, execution, failures, subWorkflows) {
+    executeInputWorkflow(dag, workNode, execution, failures, subWorkflows, notes) {
         return __awaiter(this, void 0, void 0, function* () {
             if (dag.blocks.length === 0) {
                 return new Map();
@@ -408,6 +410,7 @@ class AnalysisExecutionService {
                 execution,
                 failures,
                 subWorkflows,
+                notes,
             };
             yield this.executor.executeDAG(dag, context);
             return context.inputRegisters;
@@ -422,7 +425,7 @@ class AnalysisExecutionService {
      *
      * @returns A record of block outputs keyed by block name (ref)
      */
-    executeExecutionWorkflow(dag, workNode, inputRegisters, execution, failures, subWorkflows) {
+    executeExecutionWorkflow(dag, workNode, inputRegisters, execution, failures, subWorkflows, notes) {
         return __awaiter(this, void 0, void 0, function* () {
             if (dag.blocks.length === 0) {
                 return {};
@@ -434,6 +437,7 @@ class AnalysisExecutionService {
                 execution,
                 failures,
                 subWorkflows,
+                notes,
             };
             yield this.executor.executeDAG(dag, context);
             // Convert ID-keyed blockOutputs to name-keyed results
