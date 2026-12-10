@@ -36,6 +36,7 @@ export declare function serializeExecutionResult(result: AnalysisExecutionResult
         success: boolean;
         error?: string | undefined;
         blockFailures?: import("./WorkflowExecutionService").BlockFailure[] | undefined;
+        blockNotes?: import("./WorkflowExecutionService").BlockNoteRecord[] | undefined;
     }[];
     analysisName: string;
     referenceTime: number;

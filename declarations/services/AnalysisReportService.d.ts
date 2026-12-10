@@ -51,6 +51,8 @@ export interface ExecutionReportInput {
     workNode?: SpinalNode<any> | string;
     result?: AnalysisExecutionResult;
     error?: unknown;
+    /** The run did not happen: why (e.g. RUN_IN_PROGRESS_REASON). Its status is `skipped`. */
+    skipped?: string;
 }
 export default class AnalysisReportService {
     private readonly nodeManager;
@@ -65,7 +67,7 @@ export default class AnalysisReportService {
     buildReport(analysisNode: SpinalNode<any>, input: ExecutionReportInput): ExecutionReport;
     /**
      * Keeps a report: in the slot of a report that is no longer kept, or a new slot. Kept are
-     * the last `keep` reports and the last `keepFailed` not in success; a report outside both is
+     * the last `keep` reports and the last `keepFailed` in error or partial; a report outside both is
      * not saved (returns false).
      */
     saveReport(analysisNode: SpinalNode<any>, report: ExecutionReport, settings?: Required<IReportSettings>): Promise<boolean>;

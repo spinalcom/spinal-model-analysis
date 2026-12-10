@@ -52,7 +52,28 @@ export interface ExecutionMetadata {
      * have been given — and the history blocks only list their points (see DryRunBehaviour).
      */
     dryRun?: DryRunExecution;
+    /**
+     * Values computed once per run and shared by all its blocks — every work node, every FOREACH
+     * iteration (see RunCache). Set by AnalysisExecutionService for each run; absent when a caller
+     * builds its own metadata, and a block then computes its value each time.
+     */
+    runCache?: RunCache;
 }
+/**
+ * What the blocks of one run compute once and share: e.g. CREATE_TICKET's ticket context and
+ * process, found by name — a FOREACH of 500 rows would otherwise look them up 500 times. A new
+ * cache for each run, so nothing outlives it: a run sees what the graph holds when it starts.
+ */
+export interface RunCache {
+    /**
+     * The value for `key`: computed by `compute` the first time, then shared. Calls made while it is
+     * being computed wait for that computation. A computation that fails is forgotten — the next
+     * call tries again.
+     */
+    get<T>(key: string, compute: () => Promise<T>): Promise<T>;
+}
+/** A new, empty RunCache. */
+export declare function createRunCache(): RunCache;
 /**
  * What a block does in an execution that writes nothing — a dry run, a simulation:
  * - `held`   it does not run: it changes the building's data (an attribute, a current value, a
@@ -157,6 +178,17 @@ export interface ReplayExecution {
      */
     snapToleranceMs?: number;
 }
+/**
+ * What a block says about its run besides its output, kept in a traced execution
+ * (ExecutionMetadata.trace) — a simulation, a detailed report — for the one who reads the run.
+ */
+export interface BlockNote {
+    /** GET_NODES_BY_PATH: each step of the path, as written, and how many nodes it kept. */
+    pathSteps?: {
+        step: string;
+        count: number;
+    }[];
+}
 export interface AlgorithmRunContext {
     selfNode?: SpinalNode<any>;
     execution?: ExecutionMetadata;
@@ -171,8 +203,36 @@ export interface AlgorithmRunContext {
     blockName?: string;
     /** Inside FOREACH / FILTER / IF: the runs the block is in, outermost first. Set by the DAG executor. */
     within?: RunStep[];
+    /**
+     * Keeps a note about this run of the block (see BlockNote). Set by the DAG executor in a traced
+     * execution only: a block calls it as `context?.note?.(…)`.
+     */
+    note?: (note: BlockNote) => void;
 }
 export type AlgorithmInputs = IAlgorithmInput[];
+/**
+ * What a block costs when the analysis runs, when that is far more than its neighbours — so a
+ * builder says so where the block is chosen, and an assistant avoids it when another block fits.
+ *
+ * - `high`  it walks a whole part of the graph (every node under its start, at any depth) and
+ *           loads each node before keeping any: on a large context, many times what it returns.
+ *
+ * Absent: an ordinary block, whose cost follows what it is given and what it returns.
+ */
+export type AlgorithmCostLevel = 'high';
+export interface AlgorithmCost {
+    readonly level: AlgorithmCostLevel;
+    /** Why it costs, one sentence ("walks …"): the English text, translated in the locale bundles. */
+    readonly reason: string;
+    /**
+     * The block that does the same for less, when it fits: its name in the catalog, and when to
+     * prefer it ("to go down a few known levels …"). A client names it only if its catalog has it.
+     */
+    readonly alternative?: {
+        readonly name: string;
+        readonly when: string;
+    };
+}
 export interface AlgorithmDefinition {
     readonly name: string;
     readonly description: string;
@@ -202,6 +262,8 @@ export interface AlgorithmDefinition {
      * nothing — PING only checks a machine answers.
      */
     readonly dryRun?: DryRunBehaviour | 'run';
+    /** Set on a block that costs far more than its neighbours when it runs (see AlgorithmCost). */
+    readonly cost?: AlgorithmCost;
     run: (input: AlgorithmInputValue | AlgorithmInputValue[], params?: AlgorithmParams, context?: AlgorithmRunContext) => AlgorithmRunResult;
 }
 /** The block's replay behaviour for these parameters (and input, when known). */

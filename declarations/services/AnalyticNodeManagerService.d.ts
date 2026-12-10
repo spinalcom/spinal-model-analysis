@@ -157,6 +157,7 @@ export default class AnalyticNodeManagerService {
     /**
      * Converts an array of in-memory workflow blocks back to a JSON workflow config.
      * Blocks are topologically sorted so dependencies appear before dependents.
+     * `outputBlockId`: the worknode resolver's explicit output, emitted as `outputRef`.
      */
     private dagToWorkflowConfig;
     /**

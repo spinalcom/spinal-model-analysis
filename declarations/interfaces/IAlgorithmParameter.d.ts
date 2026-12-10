@@ -21,4 +21,15 @@ export interface IAlgorithmParameter {
      * before the run, such as the register a COV trigger binds on.
      */
     dynamic?: boolean;
+    /**
+     * What the text must be, checked when an analytic is saved (validateConfig) — for a static value;
+     * one given by a block is checked when the block runs:
+     * - `regex`      a regular expression (an invalid one names the parameter);
+     * - `regexFlags` the flags of the block's `regex` parameter ("i", "gi", …);
+     * - `nodePath`   a GET_NODES_BY_PATH path (an unreadable line is named).
+     * A builder may also use it to pick the field.
+     */
+    format?: ParameterFormat;
 }
+/** See IAlgorithmParameter.format. */
+export type ParameterFormat = 'regex' | 'regexFlags' | 'nodePath';

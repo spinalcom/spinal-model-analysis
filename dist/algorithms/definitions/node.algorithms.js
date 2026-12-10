@@ -19,6 +19,7 @@ const utils_1 = require("../../services/utils");
 const concurrency_1 = require("../../services/concurrency");
 const history_1 = require("./history");
 const nodePath_1 = require("./nodePath");
+const regex_1 = require("./regex");
 /** Shared description for the updateDirectModificationDate parameter of the endpoint setters. */
 const UPDATE_DIRECT_MODIFICATION_DATE_DESC = 'If true, also stamps node.info.directModificationDate with the current time after setting ' +
     'the value, so the BOS can detect the direct modification (default: false).';
@@ -51,14 +52,20 @@ const mergeUnique = (lists) => {
     }
     return merged;
 };
-/** Returns the first node whose info[propName] is a string matching the regex (like FIND_NODE). */
-const findNodeByProperty = (nodes, propName, regex) => nodes.find((node) => {
-    const infoProp = node.info[propName];
-    if (!infoProp || typeof infoProp.get !== 'function')
-        return false;
-    const value = infoProp.get();
-    return typeof value === 'string' && regex.test(value);
-});
+function readPropertyFilter(params, blockName, defaultProperty) {
+    const source = params === null || params === void 0 ? void 0 : params.regexFilter;
+    if (typeof source !== 'string' || source.length === 0) {
+        throw new Error(`${blockName} requires a non-empty "regexFilter" parameter`);
+    }
+    const rawProperty = params === null || params === void 0 ? void 0 : params.filterProperty;
+    const property = typeof rawProperty === 'string' && rawProperty.length > 0 ? rawProperty : defaultProperty;
+    if (!property)
+        throw new Error(`${blockName} requires a non-empty "filterProperty" parameter`);
+    return { property, regex: (0, regex_1.parameterRegex)(blockName, 'regexFilter', source), source };
+}
+const passesPropertyFilter = (node, filter) => (0, regex_1.infoMatches)(node, filter.property, filter.regex);
+/** The info property a regex filter tests, for the catalog: its text is matched — numbers and booleans too. */
+const REGEX_FILTER_PARAM_NOTE = 'A number or a boolean is matched by its text (e.g. "^2$" matches 2).';
 /** The "ifNotFound" parameter of the lookups: fail the block (default) or return null. */
 const NOT_FOUND_PARAM = {
     name: 'ifNotFound',
@@ -605,12 +612,12 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'SpinalNode[]',
         parameters: [
-            { name: 'regex', type: 'string', description: 'Regex pattern to relation used to get children nodes', required: false },
+            { name: 'regex', type: 'string', format: 'regex', description: 'Regex pattern to relation used to get children nodes', required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
             const nodes = asNodeList(input, 'GET_NODE_CHILDREN');
-            const regex = (params === null || params === void 0 ? void 0 : params.regex) ? new RegExp(String(params.regex)) : undefined;
-            return mergeUnique(yield Promise.all(nodes.map((node) => node.getChildren(regex))));
+            const regex = (0, regex_1.optionalParameterRegex)('GET_NODE_CHILDREN', 'regex', params === null || params === void 0 ? void 0 : params.regex);
+            return mergeUnique(yield (0, concurrency_1.loadForEachNode)(nodes, (node) => node.getChildren(regex)));
         }),
     }),
     (0, core_1.createAlgorithm)({
@@ -622,12 +629,12 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'SpinalNode[]',
         parameters: [
-            { name: 'regex', type: 'string', description: 'Regex pattern to relation used to get parent nodes', required: false }
+            { name: 'regex', type: 'string', format: 'regex', description: 'Regex pattern to relation used to get parent nodes', required: false }
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
             const nodes = asNodeList(input, 'GET_NODE_PARENTS');
-            const regex = (params === null || params === void 0 ? void 0 : params.regex) ? new RegExp(String(params.regex)) : undefined;
-            return mergeUnique(yield Promise.all(nodes.map((node) => node.getParents(regex))));
+            const regex = (0, regex_1.optionalParameterRegex)('GET_NODE_PARENTS', 'regex', params === null || params === void 0 ? void 0 : params.regex);
+            return mergeUnique(yield (0, concurrency_1.loadForEachNode)(nodes, (node) => node.getParents(regex)));
         }),
     }),
     (0, core_1.createAlgorithm)({
@@ -644,9 +651,17 @@ exports.NODE_ALGORITHMS = [
         parameters: [
             { name: 'type', type: 'string', description: 'Node type to find, matched exactly (e.g. "SpinalSystemServiceTicketTypeTicket").', required: false },
             { name: 'filterProperty', type: 'string', description: 'Info property tested by "regexFilter" (default "name").', default: 'name', required: false },
-            { name: 'regexFilter', type: 'string', description: 'Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées".', required: false },
+            { name: 'regexFilter', type: 'string', format: 'regex', description: `Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées". ${REGEX_FILTER_PARAM_NOTE}`, required: false },
             { name: 'contextName', type: 'string', description: 'Context to search in. Leave empty when the start node is the context itself.', required: false },
         ],
+        cost: {
+            level: 'high',
+            reason: 'walks the whole context under its start node, at any depth, and loads every node before filtering',
+            alternative: {
+                name: 'GET_NODES_BY_PATH',
+                when: 'to go down a few known levels (floors, rooms, equipment…): it loads only the named relations, one level at a time, and filters on the way',
+            },
+        },
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
             const starts = asNodeList(input, 'FIND_IN_CONTEXT');
             const type = typeof (params === null || params === void 0 ? void 0 : params.type) === 'string' ? params.type.trim() : '';
@@ -654,13 +669,7 @@ exports.NODE_ALGORITHMS = [
             if (!type && !rawRegex) {
                 throw new Error('FIND_IN_CONTEXT needs a "type" and/or a "regexFilter" (it would otherwise return every node under the start)');
             }
-            let regex;
-            try {
-                regex = rawRegex ? new RegExp(rawRegex) : undefined;
-            }
-            catch (error) {
-                throw new Error(`FIND_IN_CONTEXT: invalid "regexFilter" /${rawRegex}/: ${error instanceof Error ? error.message : String(error)}`);
-            }
+            const regex = rawRegex ? (0, regex_1.parameterRegex)('FIND_IN_CONTEXT', 'regexFilter', rawRegex) : undefined;
             const propName = typeof (params === null || params === void 0 ? void 0 : params.filterProperty) === 'string' && params.filterProperty.trim() !== ''
                 ? params.filterProperty.trim()
                 : 'name';
@@ -669,15 +678,11 @@ exports.NODE_ALGORITHMS = [
             if (contextName && !namedContext)
                 throw new Error(`FIND_IN_CONTEXT: no context named "${contextName}" is loaded`);
             const matches = (node) => {
-                var _a, _b;
                 if (type && node.getType().get() !== type)
                     return false;
-                if (!regex)
-                    return true;
-                const value = (_b = (_a = node.info[propName]) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a);
-                return typeof value === 'string' && regex.test(value);
+                return !regex || (0, regex_1.infoMatches)(node, propName, regex);
             };
-            const found = yield Promise.all(starts.map((start) => __awaiter(void 0, void 0, void 0, function* () {
+            const found = yield (0, concurrency_1.loadForEachNode)(starts, (start) => __awaiter(void 0, void 0, void 0, function* () {
                 let context;
                 if (namedContext) {
                     const contextId = namedContext.getId().get();
@@ -694,7 +699,7 @@ exports.NODE_ALGORITHMS = [
                 }
                 const startId = start.getId().get();
                 return start.findInContext(context, (node) => node.getId().get() !== startId && matches(node));
-            })));
+            }));
             return mergeUnique(found);
         }),
     }),
@@ -738,29 +743,22 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'SpinalNode',
         parameters: [
-            { name: 'regex', type: 'string', description: 'Optional regex on the relation name to limit which children are traversed.', required: false },
+            { name: 'regex', type: 'string', format: 'regex', description: 'Optional regex on the relation name to limit which children are traversed.', required: false },
             { name: 'filterProperty', type: 'string', description: 'Info property to match on (default "name").', default: 'name', required: false },
-            { name: 'regexFilter', type: 'string', description: 'Regex the property value must match to select the child.', required: true },
+            { name: 'regexFilter', type: 'string', format: 'regex', description: `Regex the property value must match to select the child. ${REGEX_FILTER_PARAM_NOTE}`, required: true },
             NOT_FOUND_PARAM,
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
             if (!isSpinalNode(input))
                 throw new Error('GET_NODE_CHILD expects a SpinalNode input');
-            const rawRegexFilter = params === null || params === void 0 ? void 0 : params.regexFilter;
-            if (typeof rawRegexFilter !== 'string' || rawRegexFilter.length === 0) {
-                throw new Error('GET_NODE_CHILD requires a non-empty "regexFilter" parameter');
-            }
-            const relationRegex = (params === null || params === void 0 ? void 0 : params.regex) ? new RegExp(String(params.regex)) : undefined;
-            const propName = typeof (params === null || params === void 0 ? void 0 : params.filterProperty) === 'string' && params.filterProperty.length > 0
-                ? params.filterProperty
-                : 'name';
-            const regexFilter = new RegExp(rawRegexFilter);
+            const filter = readPropertyFilter(params, 'GET_NODE_CHILD', 'name');
+            const relationRegex = (0, regex_1.optionalParameterRegex)('GET_NODE_CHILD', 'regex', params === null || params === void 0 ? void 0 : params.regex);
             const children = yield input.getChildren(relationRegex);
-            const found = findNodeByProperty(children, propName, regexFilter);
+            const found = children.find((child) => passesPropertyFilter(child, filter));
             if (!found) {
                 if (resolveNotFoundPolicy(params === null || params === void 0 ? void 0 : params.ifNotFound, 'GET_NODE_CHILD') === 'null')
                     return null;
-                throw new Error(`GET_NODE_CHILD: no child found with ${propName} =~ /${rawRegexFilter}/`);
+                throw new Error(`GET_NODE_CHILD: no child found with ${filter.property} =~ /${filter.source}/`);
             }
             return found;
         }),
@@ -784,6 +782,7 @@ exports.NODE_ALGORITHMS = [
             {
                 name: 'path',
                 type: 'string',
+                format: 'nodePath',
                 description: 'The steps, one per line: the relation (exact name, /regex/ or *, "^" in front to go up to the ' +
                     'parents), then filters in brackets — e.g. "hasGeographicRoom [name ~ ^Bureau] [first]".',
                 multiline: true,
@@ -813,8 +812,8 @@ exports.NODE_ALGORITHMS = [
                 required: false,
             },
         ],
-        run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _h, _j, _k;
+        run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
+            var _h, _j, _k, _l;
             const starts = mergeUnique([asNodeList(input, 'GET_NODES_BY_PATH')]);
             let steps;
             try {
@@ -832,10 +831,12 @@ exports.NODE_ALGORITHMS = [
                 throw new Error(`GET_NODES_BY_PATH: "ifNotFound" must be "error" or "null", got ${JSON.stringify(params === null || params === void 0 ? void 0 : params.ifNotFound)}`);
             }
             const contextName = typeof (params === null || params === void 0 ? void 0 : params.contextName) === 'string' ? params.contextName.trim() : '';
-            const context = contextName ? spinal_env_viewer_graph_service_1.SpinalGraphService.getContext(contextName) : undefined;
-            if (contextName && !context)
+            const pathContext = contextName ? spinal_env_viewer_graph_service_1.SpinalGraphService.getContext(contextName) : undefined;
+            if (contextName && !pathContext)
                 throw new Error(`GET_NODES_BY_PATH: no context named "${contextName}" is loaded`);
-            const { nodes, counts } = yield (0, nodePath_1.followNodePath)(starts, steps, context);
+            const { nodes, counts } = yield (0, nodePath_1.followNodePath)(starts, steps, pathContext);
+            // How many nodes each step kept: what a path that finds too much, or nothing, is read by.
+            (_l = context === null || context === void 0 ? void 0 : context.note) === null || _l === void 0 ? void 0 : _l.call(context, { pathSteps: steps.map((step, index) => { var _a; return ({ step: step.text, count: (_a = counts[index]) !== null && _a !== void 0 ? _a : 0 }); }) });
             if (nodes.length > 0)
                 return output === 'first' ? nodes[0] : nodes;
             const failOn = output === 'first' ? rawNotFound !== 'null' : rawNotFound === 'error';
@@ -857,70 +858,42 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'SpinalNode',
         parameters: [
-            { name: 'regex', type: 'string', description: 'Optional regex on the relation name to limit which parents are traversed.', required: false },
+            { name: 'regex', type: 'string', format: 'regex', description: 'Optional regex on the relation name to limit which parents are traversed.', required: false },
             { name: 'filterProperty', type: 'string', description: 'Info property to match on (default "name").', required: false },
-            { name: 'regexFilter', type: 'string', description: 'Regex the property value must match to select the parent.', required: true },
+            { name: 'regexFilter', type: 'string', format: 'regex', description: `Regex the property value must match to select the parent. ${REGEX_FILTER_PARAM_NOTE}`, required: true },
             NOT_FOUND_PARAM,
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
             if (!isSpinalNode(input))
                 throw new Error('GET_NODE_PARENT expects a SpinalNode input');
-            const rawRegexFilter = params === null || params === void 0 ? void 0 : params.regexFilter;
-            if (typeof rawRegexFilter !== 'string' || rawRegexFilter.length === 0) {
-                throw new Error('GET_NODE_PARENT requires a non-empty "regexFilter" parameter');
-            }
-            const relationRegex = (params === null || params === void 0 ? void 0 : params.regex) ? new RegExp(String(params.regex)) : undefined;
-            const propName = typeof (params === null || params === void 0 ? void 0 : params.filterProperty) === 'string' && params.filterProperty.length > 0
-                ? params.filterProperty
-                : 'name';
-            const regexFilter = new RegExp(rawRegexFilter);
+            const filter = readPropertyFilter(params, 'GET_NODE_PARENT', 'name');
+            const relationRegex = (0, regex_1.optionalParameterRegex)('GET_NODE_PARENT', 'regex', params === null || params === void 0 ? void 0 : params.regex);
             const parents = yield input.getParents(relationRegex);
-            const found = findNodeByProperty(parents, propName, regexFilter);
+            const found = parents.find((parent) => passesPropertyFilter(parent, filter));
             if (!found) {
                 if (resolveNotFoundPolicy(params === null || params === void 0 ? void 0 : params.ifNotFound, 'GET_NODE_PARENT') === 'null')
                     return null;
-                throw new Error(`GET_NODE_PARENT: no parent found with ${propName} =~ /${rawRegexFilter}/`);
+                throw new Error(`GET_NODE_PARENT: no parent found with ${filter.property} =~ /${filter.source}/`);
             }
             return found;
         }),
     }),
     (0, core_1.createAlgorithm)({
         name: 'FILTER_NODE',
-        description: 'Filter Nodes based on specified criteria.',
+        description: 'Keeps the nodes whose info property "filterProperty" (such as "name") matches the regex "regexFilter". ' +
+            'A number or a boolean is matched by its text. Returns a list, empty when none matches.',
         inputs: [
             { name: 'nodes', types: ['SpinalNode', 'SpinalNode[]'], description: 'A node or list of nodes to filter.', required: true },
         ],
         outputType: 'SpinalNode[]',
         parameters: [
             { name: 'filterProperty', type: 'string', description: 'Name of the info property ( must be in the info of the node)', required: true },
-            { name: 'regexFilter', type: 'string', description: 'Regex pattern to filter by', required: true }
+            { name: 'regexFilter', type: 'string', format: 'regex', description: `Regex pattern to filter by. ${REGEX_FILTER_PARAM_NOTE}`, required: true }
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            const nodes = isSpinalNode(input)
-                ? [input]
-                : isNodeArray(input)
-                    ? input
-                    : (() => {
-                        throw new Error('Expected SpinalNode or SpinalNode[] input');
-                    })();
-            const rawRegexFilter = params === null || params === void 0 ? void 0 : params.regexFilter;
-            if (typeof rawRegexFilter !== 'string' || rawRegexFilter.length === 0) {
-                throw new Error('Invalid or missing regexFilter parameter');
-            }
-            const rawPropName = params === null || params === void 0 ? void 0 : params.filterProperty;
-            if (typeof rawPropName !== 'string' || rawPropName.length === 0) {
-                throw new Error('Invalid or missing filterProperty parameter');
-            }
-            const regexFilter = new RegExp(rawRegexFilter);
-            const propName = rawPropName;
-            return nodes.filter(node => {
-                const infoProp = node.info[propName];
-                if (!infoProp || typeof infoProp.get !== 'function')
-                    return false;
-                const info = infoProp.get();
-                const matchesName = typeof info === 'string' && regexFilter.test(info);
-                return matchesName;
-            });
+            const nodes = asNodeList(input, 'FILTER_NODE');
+            const filter = readPropertyFilter(params, 'FILTER_NODE');
+            return nodes.filter((node) => passesPropertyFilter(node, filter));
         }),
     }),
     (0, core_1.createAlgorithm)({
@@ -933,38 +906,17 @@ exports.NODE_ALGORITHMS = [
         outputType: 'SpinalNode',
         parameters: [
             { name: 'filterProperty', type: 'string', description: 'Name of the info property (must be in the info of the node)', required: true },
-            { name: 'regexFilter', type: 'string', description: 'Regex pattern to filter by', required: true },
+            { name: 'regexFilter', type: 'string', format: 'regex', description: `Regex pattern to filter by. ${REGEX_FILTER_PARAM_NOTE}`, required: true },
             NOT_FOUND_PARAM,
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            const nodes = isSpinalNode(input)
-                ? [input]
-                : isNodeArray(input)
-                    ? input
-                    : (() => {
-                        throw new Error('Expected SpinalNode or SpinalNode[] input');
-                    })();
-            const rawRegexFilter = params === null || params === void 0 ? void 0 : params.regexFilter;
-            if (typeof rawRegexFilter !== 'string' || rawRegexFilter.length === 0) {
-                throw new Error('Invalid or missing regexFilter parameter');
-            }
-            const rawPropName = params === null || params === void 0 ? void 0 : params.filterProperty;
-            if (typeof rawPropName !== 'string' || rawPropName.length === 0) {
-                throw new Error('Invalid or missing filterProperty parameter');
-            }
-            const regexFilter = new RegExp(rawRegexFilter);
-            const propName = rawPropName;
-            const found = nodes.find(node => {
-                const infoProp = node.info[propName];
-                if (!infoProp || typeof infoProp.get !== 'function')
-                    return false;
-                const info = infoProp.get();
-                return typeof info === 'string' && regexFilter.test(info);
-            });
+            const nodes = asNodeList(input, 'FIND_NODE');
+            const filter = readPropertyFilter(params, 'FIND_NODE');
+            const found = nodes.find((node) => passesPropertyFilter(node, filter));
             if (!found) {
                 if (resolveNotFoundPolicy(params === null || params === void 0 ? void 0 : params.ifNotFound, 'FIND_NODE') === 'null')
                     return null;
-                throw new Error(`No node found matching ${propName} =~ /${rawRegexFilter}/`);
+                throw new Error(`No node found matching ${filter.property} =~ /${filter.source}/`);
             }
             return found;
         }),
@@ -981,10 +933,10 @@ exports.NODE_ALGORITHMS = [
         outputType: 'any',
         parameters: [],
         run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _l, _m, _o, _p;
+            var _m, _o, _p, _q;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
-            const nodeElement = yield ((_l = input.element) === null || _l === void 0 ? void 0 : _l.load());
+            const nodeElement = yield ((_m = input.element) === null || _m === void 0 ? void 0 : _m.load());
             if (!nodeElement)
                 throw new Error('Node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -993,7 +945,7 @@ exports.NODE_ALGORITHMS = [
             const current = currentValue.get();
             // A replayed run reads the value in force at its time — the last point of the history at or
             // before it. Without history that far back, the current value is the only one there is.
-            const replay = (_m = context === null || context === void 0 ? void 0 : context.execution) === null || _m === void 0 ? void 0 : _m.replay;
+            const replay = (_o = context === null || context === void 0 ? void 0 : context.execution) === null || _o === void 0 ? void 0 : _o.replay;
             if (replay) {
                 const name = input.getName().get();
                 if (typeof current === 'string') {
@@ -1001,7 +953,7 @@ exports.NODE_ALGORITHMS = [
                         'replayed runs read its current value.');
                     return current;
                 }
-                const past = yield (0, history_1.valueAt)(input, (_p = (_o = context === null || context === void 0 ? void 0 : context.execution) === null || _o === void 0 ? void 0 : _o.referenceTime) !== null && _p !== void 0 ? _p : Date.now());
+                const past = yield (0, history_1.valueAt)(input, (_q = (_p = context === null || context === void 0 ? void 0 : context.execution) === null || _p === void 0 ? void 0 : _p.referenceTime) !== null && _q !== void 0 ? _q : Date.now());
                 // A timeseries keeps a boolean as 1 / 0: give back the endpoint's own type.
                 if (past !== undefined)
                     return typeof current === 'boolean' ? past !== 0 : past;
@@ -1024,10 +976,10 @@ exports.NODE_ALGORITHMS = [
         outputType: 'any',
         parameters: [],
         run: (input) => __awaiter(void 0, void 0, void 0, function* () {
-            var _q;
+            var _r;
             if (!isSpinalNode(input))
                 throw new Error('Expected SpinalNode input');
-            const nodeElement = yield ((_q = input.element) === null || _q === void 0 ? void 0 : _q.load());
+            const nodeElement = yield ((_r = input.element) === null || _r === void 0 ? void 0 : _r.load());
             if (!nodeElement)
                 throw new Error('Node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -1051,7 +1003,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _r;
+            var _s;
             if (!Array.isArray(input) || input.length < 2) {
                 throw new Error('SET_ENDPOINT_VALUE expects 2 inputs: [endpointNode, value]');
             }
@@ -1060,7 +1012,7 @@ exports.NODE_ALGORITHMS = [
             if (!isSpinalNode(node)) {
                 throw new Error('SET_ENDPOINT_VALUE: first input must be a SpinalNode');
             }
-            const nodeElement = yield ((_r = node.element) === null || _r === void 0 ? void 0 : _r.load());
+            const nodeElement = yield ((_s = node.element) === null || _s === void 0 ? void 0 : _s.load());
             if (!nodeElement)
                 throw new Error('SET_ENDPOINT_VALUE: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -1089,7 +1041,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'updateDirectModificationDate', type: 'boolean', description: UPDATE_DIRECT_MODIFICATION_DATE_DESC, default: false, required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
-            var _s;
+            var _t;
             if (!isSpinalNode(input)) {
                 throw new Error('SET_ENDPOINT_VALUE_PARAM expects a SpinalNode input');
             }
@@ -1097,7 +1049,7 @@ exports.NODE_ALGORITHMS = [
             if (value === undefined) {
                 throw new Error('SET_ENDPOINT_VALUE_PARAM requires a "value" parameter');
             }
-            const nodeElement = yield ((_s = input.element) === null || _s === void 0 ? void 0 : _s.load());
+            const nodeElement = yield ((_t = input.element) === null || _t === void 0 ? void 0 : _t.load());
             if (!nodeElement)
                 throw new Error('SET_ENDPOINT_VALUE_PARAM: node has no element to load');
             const currentValue = nodeElement.currentValue;
@@ -1277,10 +1229,10 @@ exports.NODE_ALGORITHMS = [
         outputType: 'any',
         parameters: [RELATION_NAME_PARAM, UNLINK_RELATION_TYPE_PARAM],
         run: (input, params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _t;
+            var _u;
             // Positional inputs; the executor's wired-input count tells [parent, child] from a lone list
             // of two nodes, and from [parent, child, keep].
-            const wired = (_t = context === null || context === void 0 ? void 0 : context.inputCount) !== null && _t !== void 0 ? _t : (Array.isArray(input) ? input.length : 1);
+            const wired = (_u = context === null || context === void 0 ? void 0 : context.inputCount) !== null && _u !== void 0 ? _u : (Array.isArray(input) ? input.length : 1);
             if ((wired !== 2 && wired !== 3) || !Array.isArray(input) || input.length !== wired) {
                 throw new Error('UNLINK_NODES expects 2 or 3 inputs: [parent(s), child(ren), keep] — wire at least the parent and the child');
             }

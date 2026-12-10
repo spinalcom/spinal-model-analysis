@@ -215,8 +215,12 @@ exports.FR = {
         parameters: {
             type: 'Type de nœud à trouver, correspondance exacte (par ex. « SpinalSystemServiceTicketTypeTicket »).',
             filterProperty: 'Propriété d\'info testée par « regexFilter » (par défaut « name »).',
-            regexFilter: 'Regex que la propriété doit satisfaire, par ex. « ^(?!Terminées$) » pour tous les noms sauf « Terminées ».',
+            regexFilter: 'Regex que la propriété doit satisfaire, par ex. « ^(?!Terminées$) » pour tous les noms sauf « Terminées ». Un nombre ou un booléen est comparé par son texte (par ex. « ^2$ » correspond à 2).',
             contextName: 'Contexte dans lequel chercher. Laissez vide lorsque le nœud de départ est le contexte lui-même.',
+        },
+        cost: {
+            reason: 'parcourt tout le contexte sous le nœud de départ, à toute profondeur, et charge chaque nœud avant de filtrer',
+            alternativeWhen: 'pour descendre de quelques niveaux connus (étages, pièces, équipements…) : il ne charge que les relations nommées, niveau par niveau, et filtre en chemin',
         },
     },
     GET_NODES_BY_PATH: {
@@ -237,7 +241,7 @@ exports.FR = {
         parameters: {
             regex: 'Regex optionnelle sur le nom de la relation pour limiter les enfants parcourus.',
             filterProperty: 'Propriété du nœud sur laquelle filtrer (par défaut « name »).',
-            regexFilter: 'Regex que la valeur de la propriété doit satisfaire pour sélectionner l\'enfant.',
+            regexFilter: 'Regex que la valeur de la propriété doit satisfaire pour sélectionner l\'enfant. Un nombre ou un booléen est comparé par son texte (par ex. « ^2$ » correspond à 2).',
             ifNotFound: 'Que faire si rien ne correspond : « error » (par défaut — le bloc échoue) ou « null » (renvoie null, pour qu\'EXISTS — par ex. dans un FILTER — puisse tester si quelque chose a été trouvé).',
         },
     },
@@ -248,17 +252,17 @@ exports.FR = {
         parameters: {
             regex: 'Regex optionnelle sur le nom de la relation pour limiter les parents parcourus.',
             filterProperty: 'Propriété du nœud sur laquelle filtrer (par défaut « name »).',
-            regexFilter: 'Regex que la valeur de la propriété doit satisfaire pour sélectionner le parent.',
+            regexFilter: 'Regex que la valeur de la propriété doit satisfaire pour sélectionner le parent. Un nombre ou un booléen est comparé par son texte (par ex. « ^2$ » correspond à 2).',
             ifNotFound: 'Que faire si rien ne correspond : « error » (par défaut — le bloc échoue) ou « null » (renvoie null, pour qu\'EXISTS — par ex. dans un FILTER — puisse tester si quelque chose a été trouvé).',
         },
     },
     FILTER_NODE: {
         label: 'Filtrer des nœuds',
-        description: 'Filtre des nœuds selon des critères donnés.',
+        description: 'Garde les nœuds dont la propriété d\'info « filterProperty » (comme « name ») correspond à la regex « regexFilter ». Un nombre ou un booléen est comparé par son texte. Renvoie une liste, vide si aucun ne correspond.',
         inputs: { nodes: 'Un nœud ou une liste de nœuds à filtrer.' },
         parameters: {
             filterProperty: 'Nom de la propriété d\'info (doit exister dans l\'info du nœud).',
-            regexFilter: 'Motif regex de filtrage.',
+            regexFilter: 'Motif regex de filtrage. Un nombre ou un booléen est comparé par son texte (par ex. « ^2$ » correspond à 2).',
         },
     },
     FIND_NODE: {
@@ -267,7 +271,7 @@ exports.FR = {
         inputs: { nodes: 'Un nœud ou une liste de nœuds à parcourir.' },
         parameters: {
             filterProperty: 'Nom de la propriété d\'info (doit exister dans l\'info du nœud).',
-            regexFilter: 'Motif regex de filtrage.',
+            regexFilter: 'Motif regex de filtrage. Un nombre ou un booléen est comparé par son texte (par ex. « ^2$ » correspond à 2).',
             ifNotFound: 'Que faire si rien ne correspond : « error » (par défaut — le bloc échoue) ou « null » (renvoie null, pour qu\'EXISTS — par ex. dans un FILTER — puisse tester si quelque chose a été trouvé).',
         },
     },

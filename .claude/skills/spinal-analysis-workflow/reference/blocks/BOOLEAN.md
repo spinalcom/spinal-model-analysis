@@ -170,5 +170,5 @@ Inputs, in this order:
 1. `text` (string | number | boolean) — The text to test.
 
 Parameters:
-- `pattern` (string, required) — The regular expression, e.g. "^Bureau".
-- `flags` (string, optional) — Optional regex flags, e.g. "i".
+- `pattern` (string, required, a regular expression) — The regular expression, e.g. "^Bureau".
+- `flags` (string, optional, regex flags) — Optional regex flags, e.g. "i".

@@ -64,16 +64,8 @@ function warningsOf(config) {
 
   for (const name of ['worknodeResolver', 'inputWorkflow', 'executionWorkflow']) {
     for (const [block, where] of walk(config[name]?.blocks, name)) {
+      // The inputs (how many, of which type) are checked by the module itself.
       if (!registry.has(block.algorithmName)) continue;
-      const definition = registry.get(block.algorithmName);
-      const wired = (block.inputs ?? []).length;
-      const required = definition.inputs.filter((input) => input.required !== false).length;
-      const variadic = definition.inputs.some((input) => input.variadic);
-      const names = definition.inputs.map((input) => input.name).join(', ') || 'none';
-      if (wired < required) warnings.push(`${where}: ${block.algorithmName} needs ${required} input(s) (${names}), ${wired} wired`);
-      if (!variadic && wired > definition.inputs.length) {
-        warnings.push(`${where}: ${block.algorithmName} takes ${definition.inputs.length} input(s) (${names}), ${wired} wired`);
-      }
       if (block.algorithmName === 'FETCH_INPUT_REGISTER' && !registers.has(String(block.parameters?.registerName))) {
         warnings.push(`${where}: register "${block.parameters?.registerName}" is never set — no inputWorkflow block has "registerAs": "${block.parameters?.registerName}"`);
       }
@@ -85,13 +77,7 @@ function warningsOf(config) {
       warnings.push(`triggers[${index}]: COV watches register "${trigger.inputRegister}", which no inputWorkflow block sets ("registerAs")`);
     }
   }
-  // The work nodes are the output of the resolver's last block: the one nothing depends on.
-  const resolver = config.worknodeResolver?.blocks ?? [];
-  const used = new Set(resolver.flatMap((block) => [...(block.inputs ?? []), ...(block.after ?? [])]));
-  const leaves = resolver.filter((block) => !used.has(block.ref));
-  if (leaves.length > 1) {
-    warnings.push(`worknodeResolver: ${leaves.length} blocks are used by no other (${leaves.map((block) => block.ref).join(', ')}) — exactly one must be last: its output is the list of work nodes`);
-  }
+  // A resolver with several last blocks and no "outputRef" is refused by the module itself.
   if (!config.triggers?.length) warnings.push('no trigger: the analytic only runs when it is executed by hand');
   if (!config.anchorNodeId) warnings.push('no "anchorNodeId": the entity the analytic starts from must be chosen in the builder before saving');
   return warnings;

@@ -9,8 +9,27 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = exports.dryRunBehaviourOf = exports.isHeldBackInReplay = exports.replayBehaviourOf = exports.DEFAULT_TRACE_MAX_RUNS = void 0;
+exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = exports.dryRunBehaviourOf = exports.isHeldBackInReplay = exports.replayBehaviourOf = exports.DEFAULT_TRACE_MAX_RUNS = exports.createRunCache = void 0;
 const keywords_1 = require("./keywords");
+/** A new, empty RunCache. */
+function createRunCache() {
+    const values = new Map();
+    return {
+        get(key, compute) {
+            let value = values.get(key);
+            if (!value) {
+                value = compute();
+                values.set(key, value);
+                value.catch(() => {
+                    if (values.get(key) === value)
+                        values.delete(key);
+                });
+            }
+            return value;
+        },
+    };
+}
+exports.createRunCache = createRunCache;
 /** Runs of a FOREACH / FILTER kept in a trace (see ExecutionMetadata.trace), when not given. */
 exports.DEFAULT_TRACE_MAX_RUNS = 50;
 /** The block's replay behaviour for these parameters (and input, when known). */

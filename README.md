@@ -3,7 +3,9 @@ Describe and register the models necessary for the whole analysis stack
 
 ## Architecture
 
-To get a deeper understanding of how the Analysis module works, refer to the following schematics:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes the module as the code stands: how an analysis
+is saved and run, the file map, the graph structure, and the design decisions. The schematics below
+give the first picture:
 - **Analytic Global Architecture**: [View Schematic](docs/schematics/Analytic_global_architecture.pdf)
 - **Analytic Input documentation**: [View Schematic](docs/schematics/Analytic_input_architecture.pdf)
 - **Analytic Config Documentation**: [View Schematic](docs/schematics/Analytic_config_architecture.pdf)
@@ -25,6 +27,62 @@ describes the blocks of the version it was built from, and the builder's canvas 
 version a BOS runs (« Module d'analyse … »). Bump the version in `package.json` when blocks change, so the
 two can be compared.
 
+## Checks on save
+
+`validateConfig` — run by every create, update and simulation — refuses a config with its reasons,
+each naming the block (`executionWorkflow.Too hot: …`). Besides refs, parameter names, choices and
+types, it checks:
+
+- **Inputs.** Every required input is wired, and no more inputs than the block takes (unless its
+  last input takes several). Each input is fed an output of a type it takes, with the builder's rule:
+  the same type, `any` on either side, or a list into `any[]` — e.g. a `SpinalNode[]` into an input
+  that takes one `SpinalNode` is refused. `$node` is a `SpinalNode`; a FOREACH / FILTER / IF output
+  and an iteration element are `any`; a type no block of the module uses is accepted. A node cannot
+  give a parameter (`parameterInputs`).
+
+  ```
+  executionWorkflow.Sensor: GET_NODE_CHILD's input 1 "node" takes SpinalNode, but "Rooms" gives SpinalNode[]
+  executionWorkflow.Value: ENDPOINT_NODE_CURRENT_VALUE's input 1 "endpoint" (SpinalNode) is not wired
+  ```
+- **Regexes.** A static parameter declared as a regex (`format: "regex"` in the catalog: `regex`,
+  `regexFilter`, `pattern`), regex flags or a GET_NODES_BY_PATH path must be valid. The message is
+  the one the block fails with at run time, when the regex comes from a block:
+  `GET_NODE_CHILDREN: invalid "regex" /(/: Invalid regular expression: /(/: Unterminated group`.
+- **The work node resolver's output** (below).
+
+An analysis saved by an older version that breaks one of these rules keeps running as before; it is
+refused when it is saved again, with the reason.
+
+FILTER_NODE, FIND_NODE, GET_NODE_CHILD, GET_NODE_PARENT and FIND_IN_CONTEXT match a number or a
+boolean by its text (`level` = 2 matches `^2$`); they used to skip it.
+
+## The work node resolver's output
+
+The work nodes are the output of one block of the resolver: the one `worknodeResolver.outputRef`
+names, as a sub-workflow names its output, or else the one block no other block uses.
+
+```json
+"worknodeResolver": { "outputRef": "Floors", "blocks": [
+  { "ref": "Floors", "algorithmName": "GET_NODES_BY_PATH", "inputs": ["$node"], "parameters": { "path": "hasGeographicFloor" } },
+  { "ref": "Wings", "algorithmName": "GET_NODES_BY_PATH", "inputs": ["$node"], "parameters": { "path": "hasWing" } }
+] }
+```
+
+Several blocks used by no other and no `outputRef` are refused on save. A block read from inside a
+FOREACH / FILTER / IF is used by it. `outputRef` is stored on the resolver node (`outputBlockId`) and
+`getAnalyticDetails` gives it back. An analysis saved before 3.5.0 with several last blocks keeps
+running on the last of them, in the order `getAnalyticDetails` lists them.
+
+## Overlapping runs
+
+A trigger that fires while a run of the same analysis is still in progress, in the same process, is
+skipped: an interval shorter than the run, a CRON slot while the night's run goes on. A run on all
+the work nodes is skipped while any run of the analysis goes on; a COV run on one work node is
+skipped beside a full run or a run on the same work node, but runs beside a run on another work
+node. The skipped run's report has the status `skipped` and the error
+`skipped: the previous run is still in progress`; `executeAnalysis` throws `AnalysisRunSkippedError`
+with that message. Dry runs and replays are never skipped, and do not hold back other runs.
+
 ## Going down several levels
 
 GET_NODES_BY_PATH reaches nodes several levels away in one block, following a path, one step per line:
@@ -41,6 +99,24 @@ to the parents) and filters: `[type = X]`, `[<info key> = value]`, `!=`, `~ rege
 far are loaded, and filters apply before the next step: never more than the equivalent chain of
 GET_NODE_CHILDREN, and far less than FIND_IN_CONTEXT, which loads everything under its start.
 `contextName` follows only the relations of a context; `output: "first"` gives one node.
+
+### Costly blocks
+
+A block that costs far more than its neighbours when it runs says so in its definition, and the
+catalog serves it (`cost`, translated like the rest):
+
+```json
+"cost": {
+  "level": "high",
+  "reason": "walks the whole context under its start node, at any depth, and loads every node before filtering",
+  "alternative": { "name": "GET_NODES_BY_PATH", "when": "to go down a few known levels (floors, rooms, equipment…): …" }
+}
+```
+
+`level` is `high` for a block that walks a whole part of the graph and loads each node before keeping
+any: today FIND_IN_CONTEXT only. `alternative` names a block of the catalog that does the same for less
+when it fits. Blocks without `cost` are ordinary. The builder marks costly blocks in its palette and
+parameters panel, and the skill's block reference says it on their line.
 
 ## Parameters given by blocks
 
@@ -79,6 +155,11 @@ In the graph, the sources are stored on the block node as `parameterBlockIds`, a
   FILTER / IF, its runs (the element, or the branch taken), with what each block inside gave. Nested
   loops are kept in the run they ran in. A FOREACH keeps its first 50 runs, plus up to 50 more where a
   block failed; set the limit with `trace: { maxRuns }`. Every failure stays in `blockFailures`.
+- **Block notes.** A traced work node also gets `blockNotes`: what blocks said about their run besides
+  their output (`AlgorithmRunContext.note`), with the block and its place (`within`). GET_NODES_BY_PATH
+  notes each step of its path and how many nodes it kept (`pathSteps`: `hasGeographicFloor` 2 →
+  `hasGeographicRoom [name ~ ^Bureau]` 4): what tells a path that finds too much from one that stops
+  early. Inside a loop, as many runs as the trace keeps.
 - **Cost.** Tracing is off by default. A scheduled run reports to no one, and a trace would hold the
   outputs in memory until the run ends. A replay never traces.
 
@@ -125,10 +206,10 @@ it (the organ on a trigger, or the API), when, how long it took, its status, and
 
 - **What is kept.** Each analysis keeps its last `keep` runs, plus its last `keepFailed` runs in error
   or partial (`reports` in the config: 5 and 5 by default, 0 to 50). An error stays readable after
-  newer runs. `detailed: true` also traces the organ's runs (their FOREACH / FILTER / IF, 20 runs per
+  newer runs. A skipped run (see « Overlapping runs ») is kept among the last runs, never as a failed one. `detailed: true` also traces the organ's runs (their FOREACH / FILTER / IF, 20 runs per
   loop).
 - **Who saves.** `executeAnalysis(node, { report: { kind, name } })` saves the run's report, whether it
-  runs or throws. Saving never fails the run. The organ passes `{ kind: 'organ', name: ORGAN_NAME }`;
+  runs, throws or is skipped. Saving never fails the run. The organ passes `{ kind: 'organ', name: ORGAN_NAME }`;
   the api-server's execute route passes `{ kind: 'api' }`. A replay saves nothing.
 - **Where.** The reports are stored in the graph, under the analysis node (relation
   `analysisNodeHasanalysisExecutionReports`, outside its context). An update of the analysis keeps

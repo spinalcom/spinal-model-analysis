@@ -5,8 +5,9 @@ import {
     DryRunExecution,
     DryRunWrite,
     ExecutionMetadata,
+    createRunCache,
 } from '../algorithms/definitions/core';
-import { IWorkflowBlock, IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
+import { IWorkflowBlock, IWorkflowDAG } from '../interfaces/IWorkflowBlock';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
@@ -14,17 +15,18 @@ import WorkflowExecutionService, {
     WorkflowExecutionContext,
     BlockFailure,
     SubWorkflowTrace,
+    BlockNoteRecord,
     describeFailurePlace,
 } from './WorkflowExecutionService';
 import { logMessage } from './utils';
 import { runWithConcurrency } from './concurrency';
-import { toWorkNodes } from './workNodes';
+import { toWorkNodes, resolverOutputBlock } from './workNodes';
 import AnalysisReportService, { DETAILED_REPORT_MAX_RUNS } from './AnalysisReportService';
 import { ExecutionReportSource } from '../interfaces/IExecutionReport';
 import { IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 
 /** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
-export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun'> {
+export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun' | 'runCache'> {
     /**
      * Keep the report of this run (AnalysisReportService), as run by this source — per the
      * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
@@ -47,6 +49,59 @@ export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dr
 /** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
 export const MAX_DRY_RUN_WRITES = 500;
 
+/** Why a run did not happen: a run of the same analysis had not finished, in this process. */
+export const RUN_IN_PROGRESS_REASON = 'the previous run is still in progress';
+
+/**
+ * Thrown by executeAnalysis / executeAnalysisForWorkNode when the run is skipped because a run of
+ * the same analysis is still in progress in this process (see tryStartRun). Its message is the
+ * one its report keeps: "skipped: the previous run is still in progress".
+ */
+export class AnalysisRunSkippedError extends Error {
+    readonly skipped = true;
+    constructor(readonly analysisName: string, readonly reason: string = RUN_IN_PROGRESS_REASON) {
+        super(`skipped: ${reason}`);
+        this.name = 'AnalysisRunSkippedError';
+    }
+}
+
+/**
+ * The runs in progress in this process, per analysis (its node id): a run on all its work nodes
+ * (`full`), and the work nodes of the runs on one work node (a COV trigger).
+ */
+const runsInProgress = new Map<string, { full: boolean; workNodes: Set<string> }>();
+
+/**
+ * Marks a run of an analysis as started, unless it would overlap one in progress — then returns
+ * undefined and the run must not happen. A run on all the work nodes overlaps any run of the same
+ * analysis; a run on one work node overlaps a run on all of them, or one on the same work node.
+ * Runs on different work nodes (two COV changes on two rooms) go on side by side. Returns the
+ * function that marks the run as finished.
+ */
+export function tryStartRun(analysisId: string, workNodeId?: string): (() => void) | undefined {
+    let entry = runsInProgress.get(analysisId);
+    if (entry && (entry.full || (workNodeId === undefined ? entry.workNodes.size > 0 : entry.workNodes.has(workNodeId)))) {
+        return undefined;
+    }
+    if (!entry) {
+        entry = { full: false, workNodes: new Set() };
+        runsInProgress.set(analysisId, entry);
+    }
+    const marked = entry;
+    if (workNodeId === undefined) marked.full = true;
+    else marked.workNodes.add(workNodeId);
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        if (workNodeId === undefined) marked.full = false;
+        else marked.workNodes.delete(workNodeId);
+        if (!marked.full && marked.workNodes.size === 0 && runsInProgress.get(analysisId) === marked) {
+            runsInProgress.delete(analysisId);
+        }
+    };
+}
+
 /** The metadata of a run from its options: a dry run gets a journal for what it would have written. */
 function executionFrom(
     options: AnalysisRunOptions | undefined,
@@ -64,6 +119,8 @@ function executionFrom(
         replay: options?.replay,
         // Keep what the blocks inside FOREACH / FILTER / IF gave (a report asked for it).
         trace: options?.trace,
+        // What the blocks compute once for the whole run (e.g. CREATE_TICKET's process).
+        runCache: createRunCache(),
         ...(options?.dryRun
             ? {
                 dryRun: {
@@ -137,7 +194,9 @@ export default class AnalysisExecutionService {
         analysisNode: SpinalNode<any>,
         metadata?: AnalysisRunOptions
     ): Promise<AnalysisExecutionResult> {
-        return this.withReport(analysisNode, metadata, undefined, (options) => this.runAnalysis(analysisNode, options));
+        return this.withoutOverlap(analysisNode, metadata, undefined, () =>
+            this.withReport(analysisNode, metadata, undefined, (options) => this.runAnalysis(analysisNode, options))
+        );
     }
 
     private async runAnalysis(
@@ -214,8 +273,62 @@ export default class AnalysisExecutionService {
         workNode: SpinalNode<any>,
         metadata?: AnalysisRunOptions
     ): Promise<AnalysisExecutionResult> {
-        return this.withReport(analysisNode, metadata, workNode, (options) =>
-            this.runAnalysisForWorkNode(analysisNode, workNode, options)
+        return this.withoutOverlap(analysisNode, metadata, workNode, () =>
+            this.withReport(analysisNode, metadata, workNode, (options) =>
+                this.runAnalysisForWorkNode(analysisNode, workNode, options)
+            )
+        );
+    }
+
+    /**
+     * Runs `run` unless a run of the same analysis is still in progress in this process (see
+     * tryStartRun): an organ's trigger can fire again before the run it started has finished — an
+     * interval shorter than the run, a CRON slot while the night's run goes on. The run that would
+     * overlap is skipped: its report (when `options.report` asks for one) says so, with the status
+     * `skipped`, and AnalysisRunSkippedError is thrown. A dry run and a replay's runs write
+     * nothing live and do not take part.
+     */
+    private async withoutOverlap(
+        analysisNode: SpinalNode<any>,
+        options: AnalysisRunOptions | undefined,
+        workNode: SpinalNode<any> | undefined,
+        run: () => Promise<AnalysisExecutionResult>
+    ): Promise<AnalysisExecutionResult> {
+        if (options?.dryRun || options?.replay) return run();
+        const finished = tryStartRun(analysisNode.getId().get(), workNode?.getId().get());
+        if (!finished) {
+            await this.recordSkip(analysisNode, options, workNode, RUN_IN_PROGRESS_REASON);
+            throw new AnalysisRunSkippedError(analysisNode.getName().get(), RUN_IN_PROGRESS_REASON);
+        }
+        try {
+            return await run();
+        } finally {
+            finished();
+        }
+    }
+
+    /** Keeps the report of a run that did not happen, when the caller asks for reports. Never throws. */
+    private async recordSkip(
+        analysisNode: SpinalNode<any>,
+        options: AnalysisRunOptions | undefined,
+        workNode: SpinalNode<any> | undefined,
+        reason: string
+    ): Promise<void> {
+        const source = options?.report;
+        if (!source) return;
+        let settings: Required<IReportSettings>;
+        try {
+            settings = await this.nodeManager.getReportSettings(analysisNode);
+        } catch (error: any) {
+            console.warn(`[AnalysisExecution] Report settings unreadable, no report kept: ${error?.message ?? error}`);
+            return;
+        }
+        if (settings.keep + settings.keepFailed === 0) return;
+        const now = Date.now();
+        await this.reports.record(
+            analysisNode,
+            { source, startedAt: now, finishedAt: now, execution: options, workNode, skipped: reason },
+            settings
         );
     }
 
@@ -311,6 +424,8 @@ export default class AnalysisExecutionService {
         // Traced: what the FOREACH / FILTER / IF of each workflow ran, with their blocks' outputs.
         const inputTraces: SubWorkflowTrace[] | undefined = execution.trace ? [] : undefined;
         const executionTraces: SubWorkflowTrace[] | undefined = execution.trace ? [] : undefined;
+        // Traced: the notes the blocks keep (e.g. GET_NODES_BY_PATH's count per step).
+        const notes: BlockNoteRecord[] | undefined = execution.trace ? [] : undefined;
 
         try {
             const inputRegisters = await this.executeInputWorkflow(
@@ -318,7 +433,8 @@ export default class AnalysisExecutionService {
                 workNode,
                 execution,
                 failures,
-                inputTraces
+                inputTraces,
+                notes
             );
 
             logMessage(
@@ -333,7 +449,8 @@ export default class AnalysisExecutionService {
                 inputRegisters,
                 execution,
                 failures,
-                executionTraces
+                executionTraces,
+                notes
             );
 
             const errored = failures.filter((f) => f.reason === 'error');
@@ -368,6 +485,7 @@ export default class AnalysisExecutionService {
                         ],
                     }
                     : {}),
+                ...(notes?.length ? { blockNotes: notes } : {}),
             };
         } catch (error: any) {
             const errorMessage =
@@ -450,9 +568,8 @@ export default class AnalysisExecutionService {
 
         await this.executor.executeDAG(dag, context);
 
-        // Get the output of the leaf block(s) — the final result
-        const leafBlock = this.findLeafBlock(dag.blocks);
-        return toWorkNodes(context.blockOutputs.get(leafBlock.id));
+        // The output of the resolver's output block: its outputRef, else its last block.
+        return toWorkNodes(context.blockOutputs.get(resolverOutputBlock(dag).id));
     }
 
     // ─────────────────────────────────────────────────────
@@ -471,7 +588,8 @@ export default class AnalysisExecutionService {
         workNode: SpinalNode<any>,
         execution: ExecutionMetadata,
         failures?: BlockFailure[],
-        subWorkflows?: SubWorkflowTrace[]
+        subWorkflows?: SubWorkflowTrace[],
+        notes?: BlockNoteRecord[]
     ): Promise<Map<string, unknown>> {
         if (dag.blocks.length === 0) {
             return new Map();
@@ -484,6 +602,7 @@ export default class AnalysisExecutionService {
             execution,
             failures,
             subWorkflows,
+            notes,
         };
 
         await this.executor.executeDAG(dag, context);
@@ -507,7 +626,8 @@ export default class AnalysisExecutionService {
         inputRegisters: Map<string, unknown>,
         execution: ExecutionMetadata,
         failures?: BlockFailure[],
-        subWorkflows?: SubWorkflowTrace[]
+        subWorkflows?: SubWorkflowTrace[],
+        notes?: BlockNoteRecord[]
     ): Promise<Record<string, unknown>> {
         if (dag.blocks.length === 0) {
             return {};
@@ -520,6 +640,7 @@ export default class AnalysisExecutionService {
             execution,
             failures,
             subWorkflows,
+            notes,
         };
 
         await this.executor.executeDAG(dag, context);
@@ -543,31 +664,6 @@ export default class AnalysisExecutionService {
             this.blockManager.loadWorkflowDAG(executionNode),
         ]);
         return { input, execution };
-    }
-
-    /**
-     * Finds the leaf block in a DAG — the block that no other block depends on.
-     * If multiple leaves exist, returns the last one in the blocks array.
-     */
-    private findLeafBlock(blocks: IWorkflowBlock[]): IWorkflowBlock {
-        // Collect all block IDs some other block depends on (as a data input or an `after`)
-        const dependedOnIds = new Set<string>();
-        for (const block of blocks) {
-            for (const depId of blockDependencyIds(block)) {
-                dependedOnIds.add(depId);
-            }
-        }
-
-        // A leaf block is one that nothing depends on
-        const leaves = blocks.filter((b) => !dependedOnIds.has(b.id));
-
-        if (leaves.length === 0) {
-            throw new Error(
-                'No leaf block found in workflow DAG — all blocks are depended on (possible cycle?)'
-            );
-        }
-
-        return leaves[leaves.length - 1];
     }
 
     /**
@@ -636,4 +732,9 @@ export interface WorkNodeExecutionResult {
      * a sub-workflow are not in executionOutputs, which holds the top-level blocks only.
      */
     subWorkflows?: SubWorkflowTrace[];
+    /**
+     * Traced executions only: what the blocks noted about their runs (BlockNote) — e.g.
+     * GET_NODES_BY_PATH, how many nodes each step of its path kept. Absent when none did.
+     */
+    blockNotes?: BlockNoteRecord[];
 }

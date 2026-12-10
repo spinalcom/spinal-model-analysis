@@ -5,8 +5,12 @@ import type { IReportSettings } from './IAnalysisConfigJSON';
  * The report of one execution of an analysis, kept to be read later (AnalysisReportService).
  */
 
-/** success: every block ran. partial: some blocks failed or were skipped. error: a work node, or the whole run, failed. */
-export type ExecutionReportStatus = 'success' | 'partial' | 'error';
+/**
+ * success: every block ran. partial: some blocks failed or were skipped. error: a work node, or the
+ * whole run, failed. skipped: the run did not happen — a run of the same analysis was still in
+ * progress (its `error` says why); `keepFailed` does not count it.
+ */
+export type ExecutionReportStatus = 'success' | 'partial' | 'error' | 'skipped';
 
 /** Who ran the analysis. */
 export interface ExecutionReportSource {
@@ -61,7 +65,10 @@ export interface ExecutionReportSummary {
         /** Blocks skipped because a block they depend on failed. */
         skippedBlocks: number;
     };
-    /** The run failed before running any work node (anchor, work node resolver): why. */
+    /**
+     * The run failed before running any work node (anchor, work node resolver): why. A skipped run:
+     * "skipped: " and why it did not run.
+     */
     error?: string;
     /** What was left out of the report to keep it small. */
     trimmed?: ExecutionReportTrim[];

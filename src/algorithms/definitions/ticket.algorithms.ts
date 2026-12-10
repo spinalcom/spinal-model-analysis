@@ -4,6 +4,7 @@ import { attributeService } from 'spinal-env-viewer-plugin-documentation-service
 import {
     AlgorithmDefinition,
     AlgorithmRunResult,
+    RunCache,
     createAlgorithm,
 } from './core';
 import { toAttributeText } from '../../services/utils';
@@ -128,6 +129,39 @@ function resolveTicketContext(contextName: string, who: string): SpinalNode<any>
     return context;
 }
 
+/** A ticket context (workflow) and one of its processes (domains), found by name. */
+interface TicketProcess {
+    contextId: string;
+    process: SpinalNode<any>;
+    processId: string;
+}
+
+/**
+ * The ticket context and process CREATE_TICKET files a ticket in, found by name: the first
+ * matching context, then the first matching process in it. Once per run (`cache`): a FOREACH
+ * over 500 rows would otherwise search the same context 500 times.
+ */
+function resolveTicketProcess(contextName: string, processName: string, cache?: RunCache): Promise<TicketProcess> {
+    const resolve = async (): Promise<TicketProcess> => {
+        // Resolve + register the ticket context (workflow) by name.
+        const context = resolveTicketContext(contextName, 'CREATE_TICKET');
+        const contextId: string = context.getId().get();
+
+        // Resolve the process (domain) by name → first match. Processes are the context's
+        // children; traverse them directly so we don't depend on getGraph() either.
+        const processes = (await context.getChildrenInContext(context as any)) as SpinalNode<any>[];
+        const process = processes.find((p) => p?.getName?.().get?.() === processName);
+        if (!process) {
+            throw new Error(
+                `CREATE_TICKET: process (domain) "${processName}" not found in workflow "${contextName}"`
+            );
+        }
+        SpinalGraphService._addNode(process);
+        return { contextId, process, processId: process.getId().get() };
+    };
+    return cache ? cache.get(`CREATE_TICKET process:${JSON.stringify([contextName, processName])}`, resolve) : resolve();
+}
+
 export const TICKET_ALGORITHMS: AlgorithmDefinition[] = [
     createAlgorithm({
         name: 'CREATE_TICKET',
@@ -235,21 +269,8 @@ export const TICKET_ALGORITHMS: AlgorithmDefinition[] = [
 
             const ticketService = getTicketService();
 
-            // Resolve + register the ticket context (workflow) by name.
-            const context = resolveTicketContext(contextName, 'CREATE_TICKET');
-            const contextId: string = context.getId().get();
-
-            // Resolve the process (domain) by name → first match. Processes are the context's
-            // children; traverse them directly so we don't depend on getGraph() either.
-            const processes = (await context.getChildrenInContext(context as any)) as SpinalNode<any>[];
-            const process = processes.find((p) => p?.getName?.().get?.() === processName);
-            if (!process) {
-                throw new Error(
-                    `CREATE_TICKET: process (domain) "${processName}" not found in workflow "${contextName}"`
-                );
-            }
-            SpinalGraphService._addNode(process);
-            const processId: string = process.getId().get();
+            // The context (workflow) and the process (domain), by name — once per run.
+            const { contextId, processId } = await resolveTicketProcess(contextName, processName, runContext?.execution?.runCache);
 
             const ticketType =
                 typeof params?.ticketType === 'string' && params.ticketType.trim() !== ''
