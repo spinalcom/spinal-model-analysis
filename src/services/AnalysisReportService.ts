@@ -78,6 +78,8 @@ export interface ExecutionReportInput {
     workNode?: SpinalNode<any> | string;
     result?: AnalysisExecutionResult;
     error?: unknown;
+    /** The run did not happen: why (e.g. RUN_IN_PROGRESS_REASON). Its status is `skipped`. */
+    skipped?: string;
 }
 
 const shorten = (text: string, max = REPORT_LIMITS.maxStringChars) =>
@@ -124,7 +126,9 @@ export default class AnalysisReportService {
             blockErrors: failures.filter((f) => f.reason === 'error').length,
             skippedBlocks: failures.filter((f) => f.reason === 'skipped').length,
         };
-        const error = input.error !== undefined ? shorten(messageOf(input.error), 2_000) : undefined;
+        const error = input.skipped !== undefined
+            ? `skipped: ${input.skipped}`
+            : input.error !== undefined ? shorten(messageOf(input.error), 2_000) : undefined;
         const workNode = typeof input.workNode === 'string' ? input.workNode : input.workNode?.getName?.().get?.();
         const trigger = result?.trigger ?? input.execution?.trigger;
 
@@ -141,7 +145,7 @@ export default class AnalysisReportService {
             ...(workNode ? { workNode } : {}),
             revision: this.nodeManager.getLastUpdate(analysisNode),
             moduleVersion: VERSION,
-            status: statusOf(counts, error),
+            status: input.skipped !== undefined ? 'skipped' : statusOf(counts, error),
             counts,
             ...(error !== undefined ? { error } : {}),
         };
@@ -151,7 +155,7 @@ export default class AnalysisReportService {
 
     /**
      * Keeps a report: in the slot of a report that is no longer kept, or a new slot. Kept are
-     * the last `keep` reports and the last `keepFailed` not in success; a report outside both is
+     * the last `keep` reports and the last `keepFailed` in error or partial; a report outside both is
      * not saved (returns false).
      */
     public async saveReport(
@@ -308,7 +312,7 @@ export default class AnalysisReportService {
         };
         // Each step returns whether it left anything out of that work node.
         const shrink: Array<[ExecutionReportTrim, (r: any) => boolean]> = [
-            ['traces', (r) => drop(r, ['subWorkflows'])],
+            ['traces', (r) => drop(r, ['subWorkflows', 'blockNotes'])],
             ['outputs', (r) => r.success && !r.blockFailures?.length && drop(r, ['inputRegisters', 'executionOutputs'])],
             ['outputs', (r) => drop(r, ['inputRegisters', 'executionOutputs'])],
             ['failures', (r) => {
@@ -354,11 +358,14 @@ function isSummary(value: ExecutionReportSummary | undefined): value is Executio
 const newestFirst = (a: ExecutionReportSummary, b: ExecutionReportSummary) =>
     b.finishedAt - a.finishedAt || b.startedAt - a.startedAt;
 
-/** The ids kept among these reports: the newest `keep`, and the newest `keepFailed` not in success. */
+/** A run in error or partial: what `keepFailed` keeps. A skipped run did not fail — nor did it run. */
+const isFailed = (summary: ExecutionReportSummary): boolean => summary.status === 'error' || summary.status === 'partial';
+
+/** The ids kept among these reports: the newest `keep`, and the newest `keepFailed` in error or partial. */
 function keptIds(summaries: ExecutionReportSummary[], settings: Required<IReportSettings>): Set<string> {
     const sorted = [...summaries].sort(newestFirst);
     const ids = new Set(sorted.slice(0, settings.keep).map((summary) => summary.id));
-    for (const summary of sorted.filter((s) => s.status !== 'success').slice(0, settings.keepFailed)) {
+    for (const summary of sorted.filter(isFailed).slice(0, settings.keepFailed)) {
         ids.add(summary.id);
     }
     return ids;

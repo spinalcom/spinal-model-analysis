@@ -37,18 +37,22 @@ const blockManager = new WorkflowBlockManagerService();
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+/** What a stand-in with a new name takes: any number of inputs, of any type. */
+const ANY_INPUTS = [{ name: 'values', types: ['any'], description: 'test stand-in', required: false, variadic: true }];
+
 /**
- * An algorithm stand-in. Replacing a real block keeps that block's declared inputs and parameters
- * (configs are validated against them); a new name declares none.
+ * An algorithm stand-in. Replacing a real block keeps that block's declared inputs, output type and
+ * parameters (configs are validated against them) unless `declare` gives others; a new name takes
+ * any inputs, outputs "any" and declares no parameter.
  */
-function fakeAlgorithm(name, run) {
+function fakeAlgorithm(name, run, declare = {}) {
   const real = mod.ALGORITHM_DEFINITIONS.find((algorithm) => algorithm.name === name);
   return core.createAlgorithm({
     name,
     description: 'test stand-in',
-    inputs: real ? real.inputs : [],
-    outputType: real ? real.outputType : 'any',
-    parameters: real ? real.parameters : [],
+    inputs: declare.inputs ?? (real ? real.inputs : ANY_INPUTS),
+    outputType: declare.outputType ?? (real ? real.outputType : 'any'),
+    parameters: declare.parameters ?? (real ? real.parameters : []),
     run,
   });
 }

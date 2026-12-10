@@ -55,6 +55,21 @@ export async function runWithConcurrency<T, R>(
   return results;
 }
 
+/**
+ * How many nodes of a list load from the hub at once, in a block given a list of nodes
+ * (GET_NODE_CHILDREN, GET_NODE_PARENTS, FIND_IN_CONTEXT, each level of GET_NODES_BY_PATH). A list of
+ * 2 000 equipments would otherwise send 2 000 loads to the hub in the same instant.
+ */
+export const NODE_LOAD_CONCURRENCY = 20;
+
+/**
+ * Runs `load` on every node of a list, NODE_LOAD_CONCURRENCY at a time, and returns the results
+ * in the order of the list.
+ */
+export function loadForEachNode<T, R>(nodes: T[], load: (node: T, index: number) => Promise<R>): Promise<R[]> {
+  return runWithConcurrency(nodes, { mode: 'BOUNDED', limit: NODE_LOAD_CONCURRENCY }, load);
+}
+
 /** Tail of the queue of tasks per key (see withKeyLock). */
 const keyedTails = new Map<string, Promise<void>>();
 

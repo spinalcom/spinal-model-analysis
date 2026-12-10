@@ -7,6 +7,21 @@ const H = require('./helpers');
 // top-level block declared after the FOREACH. It used to be rejected by the builder.
 const fixture = require('./fixtures/telecommande-light.json');
 
+/** The innermost block of the fixture, in a config. */
+const setAttributeOf = (cfg) => cfg.executionWorkflow.blocks
+  .find((b) => b.ref === 'Foreach Luminaire').subWorkflow.blocks
+  .find((b) => b.ref === 'Foreach LightCmd').subWorkflow.blocks[0];
+
+/**
+ * The fixture wires only the value into SET_ATTRIBUTE, which takes [node, value]: it could never
+ * run, and is now refused on save (see "the fixture as written is refused"). The tests below wire
+ * the endpoint too — the value still comes from the top-level block, two levels up.
+ */
+const wired = (cfg) => {
+  setAttributeOf(cfg).inputs = ['Foreach LightCmd_item', 'Light command multiplied by 100'];
+  return cfg;
+};
+
 // Stand-ins: graph reads return deterministic building data; the writer records its calls.
 let calls = [];
 const overrides = {
@@ -45,7 +60,7 @@ const run = (dag, registers) => H.runDag(executor, dag, { registers });
 
 const graph = new H.SpinalGraph('nested-refs');
 const anchor = H.createAnchor();
-const config = () => ({ ...H.clone(fixture), anchorNodeId: anchor.id });
+const config = () => wired({ ...H.clone(fixture), anchorNodeId: anchor.id });
 
 // The same config with a cycle the validator cannot see (a sub-block reading its own container):
 // only the builder rejects it, so it exercises the rollback paths.
@@ -99,7 +114,7 @@ describe('a sub-block may read a block from any enclosing scope', () => {
     const dSet = dInner.subWorkflow.blocks.find((b) => b.ref === 'Update controlValue attribute');
     assert.deepEqual(dOuter.inputs, ['Luminaires BimObjects'], 'the synthetic ordering dependency is not emitted');
     assert.deepEqual(dInner.inputs, ['LightCmd endpoints']);
-    assert.deepEqual(dSet.inputs, ['Light command multiplied by 100']);
+    assert.deepEqual(dSet.inputs, ['Foreach LightCmd_item', 'Light command multiplied by 100']);
 
     const resaved = { ...H.clone(details), analysisName: 'Telecommande Light (re-saved)', anchorNodeId: anchor.id };
     delete resaved.analysisId;
@@ -113,11 +128,22 @@ describe('a sub-block may read a block from any enclosing scope', () => {
     const firstIterationAt = calls.findIndex((c) => c.startsWith('BimObject Endpoints'));
     assert.ok(multiplyAt >= 0 && multiplyAt < firstIterationAt, `expected MULTIPLY_PARAM before any iteration, got ${JSON.stringify(calls)}`);
     const sets = calls.filter((c) => c.startsWith('SET_ATTRIBUTE'));
-    assert.equal(sets.length, 4, '2 luminaires × 2 LightCmd endpoints');
-    assert.ok(sets.every((c) => c === 'SET_ATTRIBUTE input=50'));
+    assert.deepEqual(sets, [
+      'SET_ATTRIBUTE input=["Luminaires-1/LightCmd-a",50]',
+      'SET_ATTRIBUTE input=["Luminaires-1/LightCmd-b",50]',
+      'SET_ATTRIBUTE input=["Luminaires-2/LightCmd-a",50]',
+      'SET_ATTRIBUTE input=["Luminaires-2/LightCmd-b",50]',
+    ], '2 luminaires × 2 LightCmd endpoints, each given the value');
   });
 
-  it('(fixture caveat) the real SET_ATTRIBUTE rejects a value-only input — it needs [node, value]', async () => {
+  it('the fixture as written is refused: SET_ATTRIBUTE takes [node, value], it was given the value alone', async () => {
+    const asWritten = { ...H.clone(fixture), anchorNodeId: anchor.id };
+    const where = 'executionWorkflow.Foreach Luminaire.subWorkflow.Foreach LightCmd.subWorkflow.Update controlValue attribute';
+    assert.deepEqual(H.factory.validateConfig(asWritten), [
+      `${where}: SET_ATTRIBUTE's input 2 "value" (any) is not wired`,
+      `${where}: SET_ATTRIBUTE's input 1 "node" takes SpinalNode, but "Light command multiplied by 100" gives number`,
+    ]);
+    // What it did at every run before.
     const real = H.mod.ALGORITHM_REGISTRY.get('SET_ATTRIBUTE');
     await assert.rejects(() => real.run(50, { categoryName: 'default', label: 'controlValue' }), /expects 2 inputs/);
   });
@@ -145,7 +171,7 @@ describe('regressions', () => {
         ] } },
       ] } },
       { ref: 'Items', algorithmName: 'GET_NODE_CHILDREN', inputs: ['$node'], parameters: { regex: 'items' } },
-      { ref: 'Flag', algorithmName: 'CONSTANT_NUMBER', parameters: { value: 1 } },
+      { ref: 'Flag', algorithmName: 'EXISTS', inputs: ['$node'] },
       { ref: 'Factor', algorithmName: 'CONSTANT_NUMBER', parameters: { value: 7 } },
     ] } };
     assert.deepEqual(H.factory.validateConfig(cfg), []);
@@ -194,6 +220,6 @@ describe('a failed update restores the previous definition', () => {
     const restored = await H.blockManager.loadWorkflowDAG(await H.manager.getAnalysisExecutionWorkflowNode(node));
     calls = [];
     await run(restored, [['_COMMAND_LIGHT Value', 0.5]]);
-    assert.equal(calls.filter((c) => c === 'SET_ATTRIBUTE input=50').length, 4);
+    assert.equal(calls.filter((c) => c.startsWith('SET_ATTRIBUTE input=') && c.endsWith(',50]')).length, 4);
   });
 });

@@ -70,6 +70,16 @@ describe('skill: block reference', () => {
     }
   });
 
+  it('says which blocks are costly, and what to use instead', () => {
+    const index = fs.readFileSync(path.join(SKILL, 'reference', 'blocks.md'), 'utf8');
+    const details = fs.readFileSync(path.join(SKILL, 'reference', 'blocks', 'NODE.md'), 'utf8');
+    const line = index.split('\n').find((text) => text.startsWith('- `FIND_IN_CONTEXT('));
+    assert.match(line, /\*\*Costly\*\*: prefer GET_NODES_BY_PATH when it fits\.$/);
+    const section = details.slice(details.indexOf('## FIND_IN_CONTEXT\n'), details.indexOf('## GET_NODE_INFO\n'));
+    assert.match(section, /Costly: it walks the whole context under its start node[^\n]*Prefer GET_NODES_BY_PATH to go down a few known levels/);
+    assert.doesNotMatch(index.split('\n').find((text) => text.startsWith('- `GET_NODES_BY_PATH(')), /Costly/);
+  });
+
   it('the guide only names blocks that exist', () => {
     const guide = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
     const reserved = new Set(['FOREACH', 'FILTER', 'IF', 'INTERVAL_TIME', 'CRON', 'COV', 'BOUNDED', 'FULL', 'SEQUENTIAL', 'JSON', 'BOS', 'API']);
@@ -158,7 +168,8 @@ describe('skill: the validator script', () => {
     const { code, output } = validate(file);
     assert.equal(code, 1);
     assert.match(output, /error {3}executionWorkflow\.Too hot: unknown parameter "treshold" for GREATER_THAN — did you mean "threshold"\?/);
-    assert.match(output, /warning executionWorkflow\.Temperature: ENDPOINT_NODE_CURRENT_VALUE needs 1 input\(s\) \(endpoint\), 0 wired/);
+    // A missing input: refused by the module since 3.5.0 (it was only a warning of the script).
+    assert.match(output, /error {3}executionWorkflow\.Temperature: ENDPOINT_NODE_CURRENT_VALUE's input 1 "endpoint" \(SpinalNode\) is not wired/);
     assert.match(output, /warning triggers\[0\]: COV watches register "I9", which no inputWorkflow block sets/);
   });
 });

@@ -97,6 +97,12 @@ export interface ISubWorkflow {
  */
 export interface IWorkflowDAG {
     blocks: IWorkflowBlock[];
+    /**
+     * The worknode resolver's output block, when its config names one (`outputRef`): its output is
+     * the list of work nodes. Absent: the block that no other block depends on (see
+     * resolverOutputBlock).
+     */
+    outputBlockId?: string;
 }
 /**
  * Every block a block waits for: its data inputs, its order-only dependencies and the blocks

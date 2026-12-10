@@ -1,11 +1,11 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import { AlgorithmRegistry, DryRunExecution, DryRunWrite, ExecutionMetadata } from '../algorithms/definitions/core';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
-import { BlockFailure, SubWorkflowTrace } from './WorkflowExecutionService';
+import { BlockFailure, SubWorkflowTrace, BlockNoteRecord } from './WorkflowExecutionService';
 import AnalysisReportService from './AnalysisReportService';
 import { ExecutionReportSource } from '../interfaces/IExecutionReport';
 /** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
-export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun'> {
+export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun' | 'runCache'> {
     /**
      * Keep the report of this run (AnalysisReportService), as run by this source — per the
      * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
@@ -26,6 +26,27 @@ export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dr
 }
 /** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
 export declare const MAX_DRY_RUN_WRITES = 500;
+/** Why a run did not happen: a run of the same analysis had not finished, in this process. */
+export declare const RUN_IN_PROGRESS_REASON = "the previous run is still in progress";
+/**
+ * Thrown by executeAnalysis / executeAnalysisForWorkNode when the run is skipped because a run of
+ * the same analysis is still in progress in this process (see tryStartRun). Its message is the
+ * one its report keeps: "skipped: the previous run is still in progress".
+ */
+export declare class AnalysisRunSkippedError extends Error {
+    readonly analysisName: string;
+    readonly reason: string;
+    readonly skipped = true;
+    constructor(analysisName: string, reason?: string);
+}
+/**
+ * Marks a run of an analysis as started, unless it would overlap one in progress — then returns
+ * undefined and the run must not happen. A run on all the work nodes overlaps any run of the same
+ * analysis; a run on one work node overlaps a run on all of them, or one on the same work node.
+ * Runs on different work nodes (two COV changes on two rooms) go on side by side. Returns the
+ * function that marks the run as finished.
+ */
+export declare function tryStartRun(analysisId: string, workNodeId?: string): (() => void) | undefined;
 export default class AnalysisExecutionService {
     private readonly nodeManager;
     private readonly blockManager;
@@ -53,6 +74,17 @@ export default class AnalysisExecutionService {
      * @param metadata - Optional execution metadata (referenceTime, trigger info)
      */
     executeAnalysisForWorkNode(analysisNode: SpinalNode<any>, workNode: SpinalNode<any>, metadata?: AnalysisRunOptions): Promise<AnalysisExecutionResult>;
+    /**
+     * Runs `run` unless a run of the same analysis is still in progress in this process (see
+     * tryStartRun): an organ's trigger can fire again before the run it started has finished — an
+     * interval shorter than the run, a CRON slot while the night's run goes on. The run that would
+     * overlap is skipped: its report (when `options.report` asks for one) says so, with the status
+     * `skipped`, and AnalysisRunSkippedError is thrown. A dry run and a replay's runs write
+     * nothing live and do not take part.
+     */
+    private withoutOverlap;
+    /** Keeps the report of a run that did not happen, when the caller asks for reports. Never throws. */
+    private recordSkip;
     private runAnalysisForWorkNode;
     /**
      * Runs `run` and, when `options.report` asks for it, keeps the report of the run — its result,
@@ -94,11 +126,6 @@ export default class AnalysisExecutionService {
     private executeExecutionWorkflow;
     /** Reads the input and execution workflows of the analysis, for one run (see RunWorkflows). */
     private loadRunWorkflows;
-    /**
-     * Finds the leaf block in a DAG — the block that no other block depends on.
-     * If multiple leaves exist, returns the last one in the blocks array.
-     */
-    private findLeafBlock;
     /**
      * Converts ID-keyed blockOutputs into a name-keyed record.
      * Skips internal entries like __WORK_NODE__.
@@ -144,4 +171,9 @@ export interface WorkNodeExecutionResult {
      * a sub-workflow are not in executionOutputs, which holds the top-level blocks only.
      */
     subWorkflows?: SubWorkflowTrace[];
+    /**
+     * Traced executions only: what the blocks noted about their runs (BlockNote) — e.g.
+     * GET_NODES_BY_PATH, how many nodes each step of its path kept. Absent when none did.
+     */
+    blockNotes?: BlockNoteRecord[];
 }

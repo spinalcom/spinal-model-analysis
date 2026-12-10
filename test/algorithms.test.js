@@ -124,7 +124,8 @@ describe('predicate toolkit', () => {
     assert.equal(await m(42, '^4'), true);
     assert.equal(await m(null, '.*'), false, 'nothing never matches');
     await assert.rejects(() => m(node('R'), 'R'), /read the field to test with GET_NODE_INFO first/);
-    await assert.rejects(() => m('x', '('), /invalid pattern/);
+    await assert.rejects(() => m('x', '('), /^Error: MATCHES_REGEX: invalid "pattern" \/\(\/: /);
+    await assert.rejects(() => m('x', 'x', 'iz'), /^Error: MATCHES_REGEX: invalid "flags" "iz": /);
   });
 
   it('GET_NODE_INFO: name by default, any info key, null when absent', async () => {

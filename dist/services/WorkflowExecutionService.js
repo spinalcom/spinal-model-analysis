@@ -342,6 +342,7 @@ class WorkflowExecutionService {
             execution: context.execution,
             failures: context.failures ? [] : undefined,
             subWorkflows: context.subWorkflows ? [] : undefined,
+            notes: context.notes,
             place: [...((_a = context.place) !== null && _a !== void 0 ? _a : []), step],
         };
     }
@@ -483,7 +484,7 @@ class WorkflowExecutionService {
                 }
             }
             // Build algorithm run context
-            const algContext = Object.assign({ selfNode: context.workNode, execution: context.execution, inputCount: inputs.length, blockName: block.name }, (((_c = context.place) === null || _c === void 0 ? void 0 : _c.length) ? { within: context.place } : {}));
+            const algContext = Object.assign(Object.assign({ selfNode: context.workNode, execution: context.execution, inputCount: inputs.length, blockName: block.name }, (((_c = context.place) === null || _c === void 0 ? void 0 : _c.length) ? { within: context.place } : {})), (context.notes ? { note: (note) => this.keepNote(context, block, note) } : {}));
             let output;
             try {
                 output = yield algorithm.run(algInput, parameters, algContext);
@@ -499,6 +500,20 @@ class WorkflowExecutionService {
             this.registerOutput(block, context);
             return undefined;
         });
+    }
+    /**
+     * Keeps a block's note in the work node's sink — for a block inside a FOREACH / FILTER, as many
+     * of its runs as the trace keeps of a FOREACH (the first ones).
+     */
+    keepNote(context, block, note) {
+        var _a;
+        const notes = context.notes;
+        if (!notes)
+            return;
+        const kept = notes.filter((record) => record.blockName === block.name).length;
+        if (kept >= Math.max(1, traceMaxRuns(context.execution)))
+            return;
+        notes.push(Object.assign(Object.assign({ blockName: block.name, algorithmName: block.algorithmName }, (((_a = context.place) === null || _a === void 0 ? void 0 : _a.length) ? { within: [...context.place] } : {})), note));
     }
     /**
      * A block with `registerAs` stores its output under that name, for the blocks after it and

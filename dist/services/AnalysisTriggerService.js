@@ -13,7 +13,7 @@ const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-vie
 const analysisTrigger_1 = require("../constants/analysisTrigger");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
-const IWorkflowBlock_1 = require("../interfaces/IWorkflowBlock");
+const core_1 = require("../algorithms/definitions/core");
 const analysisAnchor_1 = require("../constants/analysisAnchor");
 const workNodes_1 = require("./workNodes");
 /**
@@ -137,10 +137,12 @@ class AnalysisTriggerService {
                 return { bindings, skipped };
             // Read once and run on every work node, rather than read again for each of them.
             const inputDAG = yield this.blockManager.loadWorkflowDAG(yield this.nodeManager.getAnalysisInputNode(analysisNode));
+            // One pass over the work nodes is one run, as far as what the blocks compute once goes.
+            const runCache = (0, core_1.createRunCache)();
             for (const workNode of nodes) {
                 let inputRegisters;
                 try {
-                    inputRegisters = yield this.executeInputWorkflow(inputDAG, workNode);
+                    inputRegisters = yield this.executeInputWorkflow(inputDAG, workNode, runCache);
                 }
                 catch (error) {
                     const message = error instanceof Error ? error.message : String(error);
@@ -192,12 +194,11 @@ class AnalysisTriggerService {
                 execution: Object.assign(Object.assign({}, this.getDefaultExecutionMetadata()), { errorPolicy: 'stop' }),
             };
             yield this.executor.executeDAG(dag, context);
-            // Find leaf block output
-            const leafBlock = this.findLeafBlock(dag.blocks);
-            return (0, workNodes_1.toWorkNodes)(context.blockOutputs.get(leafBlock.id));
+            // The output of the resolver's output block: its outputRef, else its last block.
+            return (0, workNodes_1.toWorkNodes)(context.blockOutputs.get((0, workNodes_1.resolverOutputBlock)(dag).id));
         });
     }
-    executeInputWorkflow(dag, workNode) {
+    executeInputWorkflow(dag, workNode, runCache) {
         return __awaiter(this, void 0, void 0, function* () {
             if (dag.blocks.length === 0) {
                 return new Map();
@@ -206,23 +207,11 @@ class AnalysisTriggerService {
                 workNode,
                 inputRegisters: new Map(),
                 blockOutputs: new Map(),
-                execution: this.getDefaultExecutionMetadata(),
+                execution: Object.assign(Object.assign({}, this.getDefaultExecutionMetadata()), { runCache }),
             };
             yield this.executor.executeDAG(dag, context);
             return context.inputRegisters;
         });
-    }
-    findLeafBlock(blocks) {
-        const dependedOnIds = new Set();
-        for (const block of blocks) {
-            for (const depId of (0, IWorkflowBlock_1.blockDependencyIds)(block)) {
-                dependedOnIds.add(depId);
-            }
-        }
-        const leaves = blocks.filter((b) => !dependedOnIds.has(b.id));
-        if (leaves.length === 0)
-            throw new Error('No leaf block found in workflow DAG');
-        return leaves[leaves.length - 1];
     }
     normalizeTriggerConfig(trigger) {
         if (trigger.type === analysisTrigger_1.TRIGGER_TYPE.INTERVAL_TIME) {

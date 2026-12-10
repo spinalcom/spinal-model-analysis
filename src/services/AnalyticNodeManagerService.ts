@@ -512,7 +512,7 @@ export default class AnalyticNodeManagerService {
     if (anchorNodeId) result.anchorNodeId = String(anchorNodeId);
 
     if (resolverDAG.blocks.length > 0)
-      result.worknodeResolver = this.dagToWorkflowConfig(resolverDAG.blocks);
+      result.worknodeResolver = this.dagToWorkflowConfig(resolverDAG.blocks, resolverDAG.outputBlockId);
     if (inputDAG.blocks.length > 0)
       result.inputWorkflow = this.dagToWorkflowConfig(inputDAG.blocks);
     if (executionDAG.blocks.length > 0)
@@ -580,13 +580,17 @@ export default class AnalyticNodeManagerService {
   /**
    * Converts an array of in-memory workflow blocks back to a JSON workflow config.
    * Blocks are topologically sorted so dependencies appear before dependents.
+   * `outputBlockId`: the worknode resolver's explicit output, emitted as `outputRef`.
    */
-  private dagToWorkflowConfig(blocks: IWorkflowBlock[]): IWorkflowConfigJSON {
+  private dagToWorkflowConfig(blocks: IWorkflowBlock[], outputBlockId?: string): IWorkflowConfigJSON {
     const sorted = this.topologicalSort(blocks);
     const idToRef = this.buildIdToRefMap(sorted);
-    return {
+    const config: IWorkflowConfigJSON = {
       blocks: sorted.map((b) => this.blockToConfig(b, idToRef)),
     };
+    const outputRef = outputBlockId ? idToRef.get(outputBlockId) : undefined;
+    if (outputRef) config.outputRef = outputRef;
+    return config;
   }
 
   /**

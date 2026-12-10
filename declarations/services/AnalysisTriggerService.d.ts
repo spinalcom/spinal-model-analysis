@@ -100,7 +100,6 @@ export default class AnalysisTriggerService {
     resolveCOVBindings(analysisNode: SpinalNode<any>, workNodes?: SpinalNode<any>[]): Promise<ICOVBindingResolution>;
     private resolveWorkNodes;
     private executeInputWorkflow;
-    private findLeafBlock;
     private normalizeTriggerConfig;
     private getDefaultExecutionMetadata;
 }

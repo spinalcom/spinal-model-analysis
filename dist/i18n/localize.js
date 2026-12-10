@@ -39,9 +39,16 @@ exports.getLocaleTranslations = getLocaleTranslations;
 function localizeAlgorithm(def, locale = 'en') {
     var _a, _b, _c;
     const t = getLocaleTranslations(locale)[def.name];
-    return Object.assign(Object.assign({ name: def.name, label: (_a = t === null || t === void 0 ? void 0 : t.label) !== null && _a !== void 0 ? _a : def.name, description: (_b = t === null || t === void 0 ? void 0 : t.description) !== null && _b !== void 0 ? _b : def.description, inputs: def.inputs.map((i) => { var _a, _b; return (Object.assign(Object.assign({}, i), { description: (_b = (_a = t === null || t === void 0 ? void 0 : t.inputs) === null || _a === void 0 ? void 0 : _a[i.name]) !== null && _b !== void 0 ? _b : i.description })); }), outputType: def.outputType, parameters: def.parameters.map((p) => { var _a, _b; return (Object.assign(Object.assign({}, p), { description: (_b = (_a = t === null || t === void 0 ? void 0 : t.parameters) === null || _a === void 0 ? void 0 : _a[p.name]) !== null && _b !== void 0 ? _b : p.description })); }), keywords: (_c = def.keywords) !== null && _c !== void 0 ? _c : [] }, (def.replay ? { replay: typeof def.replay === 'function' ? 'depends' : def.replay } : {})), dryRunField(def));
+    return Object.assign(Object.assign(Object.assign({ name: def.name, label: (_a = t === null || t === void 0 ? void 0 : t.label) !== null && _a !== void 0 ? _a : def.name, description: (_b = t === null || t === void 0 ? void 0 : t.description) !== null && _b !== void 0 ? _b : def.description, inputs: def.inputs.map((i) => { var _a, _b; return (Object.assign(Object.assign({}, i), { description: (_b = (_a = t === null || t === void 0 ? void 0 : t.inputs) === null || _a === void 0 ? void 0 : _a[i.name]) !== null && _b !== void 0 ? _b : i.description })); }), outputType: def.outputType, parameters: def.parameters.map((p) => { var _a, _b; return (Object.assign(Object.assign({}, p), { description: (_b = (_a = t === null || t === void 0 ? void 0 : t.parameters) === null || _a === void 0 ? void 0 : _a[p.name]) !== null && _b !== void 0 ? _b : p.description })); }), keywords: (_c = def.keywords) !== null && _c !== void 0 ? _c : [] }, (def.replay ? { replay: typeof def.replay === 'function' ? 'depends' : def.replay } : {})), dryRunField(def)), (def.cost ? { cost: localizeCost(def.cost, t === null || t === void 0 ? void 0 : t.cost) } : {}));
 }
 exports.localizeAlgorithm = localizeAlgorithm;
+/** The catalog's cost field, in the locale's words (English for what is not translated). */
+function localizeCost(cost, t) {
+    var _a, _b;
+    return Object.assign({ level: cost.level, reason: (_a = t === null || t === void 0 ? void 0 : t.reason) !== null && _a !== void 0 ? _a : cost.reason }, (cost.alternative
+        ? { alternative: { name: cost.alternative.name, when: (_b = t === null || t === void 0 ? void 0 : t.alternativeWhen) !== null && _b !== void 0 ? _b : cost.alternative.when } }
+        : {}));
+}
 /** The catalog's dryRun field: what the block does in a run that writes nothing, when it is not just running. */
 function dryRunField(def) {
     if (def.dryRun === undefined && typeof def.replay === 'function')

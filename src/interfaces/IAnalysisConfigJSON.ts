@@ -195,6 +195,14 @@ export interface ITriggerConfigJSON {
  */
 export interface IWorkflowConfigJSON {
     blocks: IBlockConfigJSON[];
+
+    /**
+     * worknodeResolver only: the ref of the top-level block whose output is the list of work nodes,
+     * as a sub-workflow names its own with `outputRef`. Needed when several blocks of the resolver
+     * are used by no other block; without it, the one block that no other uses. Stored on the
+     * resolver node (`outputBlockId`).
+     */
+    outputRef?: string;
 }
 
 /**

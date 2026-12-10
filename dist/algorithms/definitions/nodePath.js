@@ -9,16 +9,10 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.followNodePath = exports.PATH_LOAD_CONCURRENCY = exports.passesFilters = exports.parseNodePath = void 0;
+exports.followNodePath = exports.passesFilters = exports.parseNodePath = void 0;
 const concurrency_1 = require("../../services/concurrency");
-const parseRegex = (source, flags, where) => {
-    try {
-        return new RegExp(source, flags);
-    }
-    catch (error) {
-        throw new Error(`${where}: invalid regex /${source}/${flags}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-};
+const regex_1 = require("./regex");
+const parseRegex = (source, flags, where) => (0, regex_1.compileRegex)(source, flags, `${where}: invalid regex`);
 /** Splits `rest` into its bracketed filters, balancing nested brackets (a regex's `[0-9]`) and skipping `\]`. */
 function splitFilters(rest, where) {
     const filters = [];
@@ -170,8 +164,6 @@ function follow(node, step, context) {
     }
     return step.up ? node.getParents(names) : node.getChildren(names);
 }
-/** How many nodes of a level load their relations at once. */
-exports.PATH_LOAD_CONCURRENCY = 20;
 /**
  * Follows the path from the start nodes, level by level: at each step only the relations it names
  * are loaded, only from the nodes kept at the step before, and the step's filters apply before the
@@ -211,7 +203,7 @@ function followNodePath(starts, steps, context) {
                 next.splice(1);
             }
             else {
-                const reached = yield (0, concurrency_1.runWithConcurrency)(current, { mode: 'BOUNDED', limit: exports.PATH_LOAD_CONCURRENCY }, (node) => follow(node, step, context));
+                const reached = yield (0, concurrency_1.loadForEachNode)(current, (node) => follow(node, step, context));
                 for (const nodes of reached)
                     keep(nodes, next);
             }

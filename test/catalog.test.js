@@ -54,6 +54,50 @@ describe('block catalog', () => {
   });
 });
 
+describe('costly blocks', () => {
+  const served = (locale) => Object.values(mod.getAlgorithmCatalog(locale).algorithms).flat();
+  const byName = (locale, name) => served(locale).find((algorithm) => algorithm.name === name);
+
+  it('FIND_IN_CONTEXT is served as costly, with why and what to use instead, in English and French', () => {
+    assert.deepEqual(byName('en', 'FIND_IN_CONTEXT').cost, {
+      level: 'high',
+      reason: 'walks the whole context under its start node, at any depth, and loads every node before filtering',
+      alternative: {
+        name: 'GET_NODES_BY_PATH',
+        when: 'to go down a few known levels (floors, rooms, equipment…): it loads only the named relations, one level at a time, and filters on the way',
+      },
+    });
+    const french = byName('fr', 'FIND_IN_CONTEXT').cost;
+    assert.equal(french.level, 'high');
+    assert.match(french.reason, /^parcourt tout le contexte/);
+    assert.equal(french.alternative.name, 'GET_NODES_BY_PATH');
+    assert.match(french.alternative.when, /^pour descendre de quelques niveaux connus/);
+  });
+
+  it('an ordinary block has no cost field', () => {
+    assert.equal('cost' in byName('en', 'GET_NODES_BY_PATH'), false);
+    assert.equal('cost' in byName('fr', 'GET_NODE_CHILDREN'), false);
+  });
+
+  it('every cost is complete: a known level, a reason, an alternative that exists and is not costly, a French text', () => {
+    const costly = mod.ALGORITHM_DEFINITIONS.filter((algorithm) => algorithm.cost);
+    assert.ok(costly.length >= 1);
+    const known = new Map(mod.ALGORITHM_DEFINITIONS.map((algorithm) => [algorithm.name, algorithm]));
+    const { FR } = require('../dist/i18n/fr');
+    for (const { name, cost } of costly) {
+      assert.equal(cost.level, 'high', name);
+      assert.ok(cost.reason.trim(), `${name}: reason`);
+      if (cost.alternative) {
+        assert.ok(known.has(cost.alternative.name), `${name}: alternative ${cost.alternative.name} exists`);
+        assert.equal(known.get(cost.alternative.name).cost, undefined, `${name}: its alternative is not costly`);
+        assert.ok(cost.alternative.when.trim(), `${name}: when to prefer the alternative`);
+        assert.ok(FR[name]?.cost?.alternativeWhen, `${name}: French text of the alternative`);
+      }
+      assert.ok(FR[name]?.cost?.reason, `${name}: French reason`);
+    }
+  });
+});
+
 describe('parameter metadata', () => {
   const parameters = mod.ALGORITHM_DEFINITIONS.flatMap((algorithm) =>
     algorithm.parameters.map((parameter) => ({ ...parameter, where: `${algorithm.name}.${parameter.name}` })));
@@ -89,6 +133,8 @@ describe('saving an analytic checks its blocks against the catalog', () => {
   const config = (blocks) => ({ contextName: 'Ctx catalog', analysisName: 'A', anchorNodeId: anchor.id, executionWorkflow: { blocks } });
   const errorsOf = (blocks) => H.factory.validateConfig(config(blocks));
   const block = (algorithmName, parameters, extra = {}) => ({ ref: 'B', algorithmName, inputs: ['$node'], parameters, ...extra });
+  // A value to compare: GREATER_THAN takes a number, not the node itself.
+  const value = { ref: 'Value', algorithmName: 'GET_NODE_INFO', inputs: ['$node'], parameters: { property: 'level' } };
 
   it('refuses an unknown block or parameter name, and suggests the one that was meant', () => {
     assert.deepEqual(errorsOf([block('GET_NODE_CHILDRENN')]), [
@@ -110,7 +156,7 @@ describe('saving an analytic checks its blocks against the catalog', () => {
       'executionWorkflow.B: missing required parameter "type" of CREATE_NODE',
       'executionWorkflow.B: missing required parameter "relationName" of CREATE_NODE',
     ]);
-    assert.deepEqual(errorsOf([block('GREATER_THAN', { threshold: '12O' })]), [
+    assert.deepEqual(errorsOf([value, block('GREATER_THAN', { threshold: '12O' }, { inputs: ['Value'] })]), [
       'executionWorkflow.B: parameter "threshold" must be a number, got "12O"',
     ]);
     assert.deepEqual(errorsOf([block('EQUALS_PARAM', { expected: 'x', ignoreCase: 'ture' })]), [
@@ -123,7 +169,8 @@ describe('saving an analytic checks its blocks against the catalog', () => {
 
   it('accepts what the blocks accept: numbers and booleans as text, choices in any case, empty optional fields', () => {
     assert.deepEqual(errorsOf([
-      block('GREATER_THAN', { threshold: '12.5' }),
+      value,
+      block('GREATER_THAN', { threshold: '12.5' }, { inputs: ['Value'] }),
       block('EQUALS_PARAM', { expected: 'x', ignoreCase: 'TRUE' }, { ref: 'C' }),
       block('GENERATE_TIMESTAMPS', { mode: 'GRID', interval: '15m', count: '', timezone: null }, { ref: 'D', inputs: [] }),
       block('GET_ENDPOINT_TIMESERIES', { start: '2026-01-01', lastHours: 24 }, { ref: 'E' }),
@@ -144,7 +191,7 @@ describe('saving an analytic checks its blocks against the catalog', () => {
   });
 
   it('checks blocks inside containers too, and nothing is created from a refused config', async () => {
-    const nested = [{ ref: 'Loop', algorithmName: 'FOREACH', inputs: ['$node'], itemRef: 'item', subWorkflow: { outputRef: 'Inner', blocks: [
+    const nested = [{ ref: 'Rooms', algorithmName: 'GET_NODE_CHILDREN', inputs: ['$node'] }, { ref: 'Loop', algorithmName: 'FOREACH', inputs: ['Rooms'], itemRef: 'item', subWorkflow: { outputRef: 'Inner', blocks: [
       { ref: 'Inner', algorithmName: 'MULTIPLY_PARAM', inputs: ['item'], parameters: { valeur: 2 } },
     ] } }];
     assert.deepEqual(errorsOf(nested), [

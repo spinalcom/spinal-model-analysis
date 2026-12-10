@@ -9,8 +9,8 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_DRY_RUN_WRITES = void 0;
-const IWorkflowBlock_1 = require("../interfaces/IWorkflowBlock");
+exports.tryStartRun = exports.AnalysisRunSkippedError = exports.RUN_IN_PROGRESS_REASON = exports.MAX_DRY_RUN_WRITES = void 0;
+const core_1 = require("../algorithms/definitions/core");
 const analysisAnchor_1 = require("../constants/analysisAnchor");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
@@ -20,6 +20,64 @@ const workNodes_1 = require("./workNodes");
 const AnalysisReportService_1 = require("./AnalysisReportService");
 /** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
 exports.MAX_DRY_RUN_WRITES = 500;
+/** Why a run did not happen: a run of the same analysis had not finished, in this process. */
+exports.RUN_IN_PROGRESS_REASON = 'the previous run is still in progress';
+/**
+ * Thrown by executeAnalysis / executeAnalysisForWorkNode when the run is skipped because a run of
+ * the same analysis is still in progress in this process (see tryStartRun). Its message is the
+ * one its report keeps: "skipped: the previous run is still in progress".
+ */
+class AnalysisRunSkippedError extends Error {
+    constructor(analysisName, reason = exports.RUN_IN_PROGRESS_REASON) {
+        super(`skipped: ${reason}`);
+        this.analysisName = analysisName;
+        this.reason = reason;
+        this.skipped = true;
+        this.name = 'AnalysisRunSkippedError';
+    }
+}
+exports.AnalysisRunSkippedError = AnalysisRunSkippedError;
+/**
+ * The runs in progress in this process, per analysis (its node id): a run on all its work nodes
+ * (`full`), and the work nodes of the runs on one work node (a COV trigger).
+ */
+const runsInProgress = new Map();
+/**
+ * Marks a run of an analysis as started, unless it would overlap one in progress — then returns
+ * undefined and the run must not happen. A run on all the work nodes overlaps any run of the same
+ * analysis; a run on one work node overlaps a run on all of them, or one on the same work node.
+ * Runs on different work nodes (two COV changes on two rooms) go on side by side. Returns the
+ * function that marks the run as finished.
+ */
+function tryStartRun(analysisId, workNodeId) {
+    let entry = runsInProgress.get(analysisId);
+    if (entry && (entry.full || (workNodeId === undefined ? entry.workNodes.size > 0 : entry.workNodes.has(workNodeId)))) {
+        return undefined;
+    }
+    if (!entry) {
+        entry = { full: false, workNodes: new Set() };
+        runsInProgress.set(analysisId, entry);
+    }
+    const marked = entry;
+    if (workNodeId === undefined)
+        marked.full = true;
+    else
+        marked.workNodes.add(workNodeId);
+    let released = false;
+    return () => {
+        if (released)
+            return;
+        released = true;
+        if (workNodeId === undefined)
+            marked.full = false;
+        else
+            marked.workNodes.delete(workNodeId);
+        if (!marked.full && marked.workNodes.size === 0 && runsInProgress.get(analysisId) === marked) {
+            runsInProgress.delete(analysisId);
+        }
+    };
+}
+exports.tryStartRun = tryStartRun;
 /** The metadata of a run from its options: a dry run gets a journal for what it would have written. */
 function executionFrom(options, errorPolicy, writes, omitted) {
     var _a;
@@ -31,7 +89,9 @@ function executionFrom(options, errorPolicy, writes, omitted) {
         // Set when this is one run of a replay (AnalysisReplayService).
         replay: options === null || options === void 0 ? void 0 : options.replay, 
         // Keep what the blocks inside FOREACH / FILTER / IF gave (a report asked for it).
-        trace: options === null || options === void 0 ? void 0 : options.trace }, ((options === null || options === void 0 ? void 0 : options.dryRun)
+        trace: options === null || options === void 0 ? void 0 : options.trace, 
+        // What the blocks compute once for the whole run (e.g. CREATE_TICKET's process).
+        runCache: (0, core_1.createRunCache)() }, ((options === null || options === void 0 ? void 0 : options.dryRun)
         ? {
             dryRun: {
                 journal: {
@@ -73,7 +133,7 @@ class AnalysisExecutionService {
      */
     executeAnalysis(analysisNode, metadata) {
         return __awaiter(this, void 0, void 0, function* () {
-            return this.withReport(analysisNode, metadata, undefined, (options) => this.runAnalysis(analysisNode, options));
+            return this.withoutOverlap(analysisNode, metadata, undefined, () => this.withReport(analysisNode, metadata, undefined, (options) => this.runAnalysis(analysisNode, options)));
         });
     }
     runAnalysis(analysisNode, options) {
@@ -119,7 +179,53 @@ class AnalysisExecutionService {
      */
     executeAnalysisForWorkNode(analysisNode, workNode, metadata) {
         return __awaiter(this, void 0, void 0, function* () {
-            return this.withReport(analysisNode, metadata, workNode, (options) => this.runAnalysisForWorkNode(analysisNode, workNode, options));
+            return this.withoutOverlap(analysisNode, metadata, workNode, () => this.withReport(analysisNode, metadata, workNode, (options) => this.runAnalysisForWorkNode(analysisNode, workNode, options)));
+        });
+    }
+    /**
+     * Runs `run` unless a run of the same analysis is still in progress in this process (see
+     * tryStartRun): an organ's trigger can fire again before the run it started has finished — an
+     * interval shorter than the run, a CRON slot while the night's run goes on. The run that would
+     * overlap is skipped: its report (when `options.report` asks for one) says so, with the status
+     * `skipped`, and AnalysisRunSkippedError is thrown. A dry run and a replay's runs write
+     * nothing live and do not take part.
+     */
+    withoutOverlap(analysisNode, options, workNode, run) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if ((options === null || options === void 0 ? void 0 : options.dryRun) || (options === null || options === void 0 ? void 0 : options.replay))
+                return run();
+            const finished = tryStartRun(analysisNode.getId().get(), workNode === null || workNode === void 0 ? void 0 : workNode.getId().get());
+            if (!finished) {
+                yield this.recordSkip(analysisNode, options, workNode, exports.RUN_IN_PROGRESS_REASON);
+                throw new AnalysisRunSkippedError(analysisNode.getName().get(), exports.RUN_IN_PROGRESS_REASON);
+            }
+            try {
+                return yield run();
+            }
+            finally {
+                finished();
+            }
+        });
+    }
+    /** Keeps the report of a run that did not happen, when the caller asks for reports. Never throws. */
+    recordSkip(analysisNode, options, workNode, reason) {
+        var _a;
+        return __awaiter(this, void 0, void 0, function* () {
+            const source = options === null || options === void 0 ? void 0 : options.report;
+            if (!source)
+                return;
+            let settings;
+            try {
+                settings = yield this.nodeManager.getReportSettings(analysisNode);
+            }
+            catch (error) {
+                console.warn(`[AnalysisExecution] Report settings unreadable, no report kept: ${(_a = error === null || error === void 0 ? void 0 : error.message) !== null && _a !== void 0 ? _a : error}`);
+                return;
+            }
+            if (settings.keep + settings.keepFailed === 0)
+                return;
+            const now = Date.now();
+            yield this.reports.record(analysisNode, { source, startedAt: now, finishedAt: now, execution: options, workNode, skipped: reason }, settings);
         });
     }
     runAnalysisForWorkNode(analysisNode, workNode, options) {
@@ -188,12 +294,14 @@ class AnalysisExecutionService {
             // Traced: what the FOREACH / FILTER / IF of each workflow ran, with their blocks' outputs.
             const inputTraces = execution.trace ? [] : undefined;
             const executionTraces = execution.trace ? [] : undefined;
+            // Traced: the notes the blocks keep (e.g. GET_NODES_BY_PATH's count per step).
+            const notes = execution.trace ? [] : undefined;
             try {
-                const inputRegisters = yield this.executeInputWorkflow(workflows.input, workNode, execution, failures, inputTraces);
+                const inputRegisters = yield this.executeInputWorkflow(workflows.input, workNode, execution, failures, inputTraces, notes);
                 (0, utils_1.logMessage)(`[AnalysisExecution] Input workflow complete. Registers: [${[
                     ...inputRegisters.keys(),
                 ].join(', ')}]`);
-                const executionOutputs = yield this.executeExecutionWorkflow(workflows.execution, workNode, inputRegisters, execution, failures, executionTraces);
+                const executionOutputs = yield this.executeExecutionWorkflow(workflows.execution, workNode, inputRegisters, execution, failures, executionTraces, notes);
                 const errored = failures.filter((f) => f.reason === 'error');
                 if (failures.length > 0) {
                     // A replay reports failures in its own result: a line per run and work node
@@ -207,7 +315,7 @@ class AnalysisExecutionService {
                 else {
                     (0, utils_1.logMessage)(`[AnalysisExecution] Execution workflow complete for: ${workNodeName}`);
                 }
-                return Object.assign({ workNodeId: workNode.getId().get(), workNodeName, 
+                return Object.assign(Object.assign({ workNodeId: workNode.getId().get(), workNodeName, 
                     // The work node ran; partial block failures are reported in blockFailures rather
                     // than marking the whole node failed (that's reserved for a hard 'stop' abort).
                     success: true, inputRegisters: Object.fromEntries(inputRegisters), executionOutputs, blockFailures: failures.length > 0 ? failures : undefined }, (inputTraces && executionTraces
@@ -217,7 +325,7 @@ class AnalysisExecutionService {
                             ...executionTraces.map((trace) => (Object.assign(Object.assign({}, trace), { workflow: 'execution' }))),
                         ],
                     }
-                    : {}));
+                    : {})), ((notes === null || notes === void 0 ? void 0 : notes.length) ? { blockNotes: notes } : {}));
             }
             catch (error) {
                 const errorMessage = error instanceof Error ? error.message : String(error);
@@ -276,9 +384,8 @@ class AnalysisExecutionService {
                 execution: Object.assign(Object.assign({}, execution), { errorPolicy: 'stop' }),
             };
             yield this.executor.executeDAG(dag, context);
-            // Get the output of the leaf block(s) — the final result
-            const leafBlock = this.findLeafBlock(dag.blocks);
-            return (0, workNodes_1.toWorkNodes)(context.blockOutputs.get(leafBlock.id));
+            // The output of the resolver's output block: its outputRef, else its last block.
+            return (0, workNodes_1.toWorkNodes)(context.blockOutputs.get((0, workNodes_1.resolverOutputBlock)(dag).id));
         });
     }
     // ─────────────────────────────────────────────────────
@@ -291,7 +398,7 @@ class AnalysisExecutionService {
      *
      * @returns The populated input registers map
      */
-    executeInputWorkflow(dag, workNode, execution, failures, subWorkflows) {
+    executeInputWorkflow(dag, workNode, execution, failures, subWorkflows, notes) {
         return __awaiter(this, void 0, void 0, function* () {
             if (dag.blocks.length === 0) {
                 return new Map();
@@ -303,6 +410,7 @@ class AnalysisExecutionService {
                 execution,
                 failures,
                 subWorkflows,
+                notes,
             };
             yield this.executor.executeDAG(dag, context);
             return context.inputRegisters;
@@ -317,7 +425,7 @@ class AnalysisExecutionService {
      *
      * @returns A record of block outputs keyed by block name (ref)
      */
-    executeExecutionWorkflow(dag, workNode, inputRegisters, execution, failures, subWorkflows) {
+    executeExecutionWorkflow(dag, workNode, inputRegisters, execution, failures, subWorkflows, notes) {
         return __awaiter(this, void 0, void 0, function* () {
             if (dag.blocks.length === 0) {
                 return {};
@@ -329,6 +437,7 @@ class AnalysisExecutionService {
                 execution,
                 failures,
                 subWorkflows,
+                notes,
             };
             yield this.executor.executeDAG(dag, context);
             // Convert ID-keyed blockOutputs to name-keyed results
@@ -351,25 +460,6 @@ class AnalysisExecutionService {
             ]);
             return { input, execution };
         });
-    }
-    /**
-     * Finds the leaf block in a DAG — the block that no other block depends on.
-     * If multiple leaves exist, returns the last one in the blocks array.
-     */
-    findLeafBlock(blocks) {
-        // Collect all block IDs some other block depends on (as a data input or an `after`)
-        const dependedOnIds = new Set();
-        for (const block of blocks) {
-            for (const depId of (0, IWorkflowBlock_1.blockDependencyIds)(block)) {
-                dependedOnIds.add(depId);
-            }
-        }
-        // A leaf block is one that nothing depends on
-        const leaves = blocks.filter((b) => !dependedOnIds.has(b.id));
-        if (leaves.length === 0) {
-            throw new Error('No leaf block found in workflow DAG — all blocks are depended on (possible cycle?)');
-        }
-        return leaves[leaves.length - 1];
     }
     /**
      * Converts ID-keyed blockOutputs into a name-keyed record.

@@ -93,6 +93,7 @@ export type {
   SubWorkflowStep,
   SubWorkflowTrace,
   SubWorkflowRun,
+  BlockNoteRecord,
 } from './services/WorkflowExecutionService';
 export type {
   AnalysisExecutionResult,
@@ -162,6 +163,8 @@ export type { ExecutionReportInput } from './services/AnalysisReportService';
 export { AnalysisConfigError } from './services/AnalysisSimulationService';
 export type { SimulationOptions } from './services/AnalysisSimulationService';
 export { MAX_DRY_RUN_WRITES } from './services/AnalysisExecutionService';
+// Runs that overlap: skipped (a run of the same analysis still in progress in this process)
+export { AnalysisRunSkippedError, RUN_IN_PROGRESS_REASON, tryStartRun } from './services/AnalysisExecutionService';
 export { DRY_RUN_INPUT_LIMITS } from './services/WorkflowExecutionService';
 export { REPORT_LIMITS, DETAILED_REPORT_MAX_RUNS } from './services/AnalysisReportService';
 
@@ -219,6 +222,9 @@ export {
   AlgorithmResult,
   AlgorithmRunResult,
   AlgorithmRunContext,
+  AlgorithmCost,
+  AlgorithmCostLevel,
+  BlockNote,
   ExecutionMetadata,
   ExecutionTriggerContext,
   PrimitiveValue,
@@ -232,6 +238,8 @@ export {
   DryRunJournal,
   DryRunExecution,
   RunStep,
+  RunCache,
+  createRunCache,
   createAlgorithm,
   replayBehaviourOf,
   isHeldBackInReplay,
