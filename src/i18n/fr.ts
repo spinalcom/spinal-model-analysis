@@ -33,6 +33,7 @@ export const FR_CATEGORIES: CategoryTranslations = {
   NODE_ATTRIBUTES: { label: 'Attributs', description: 'Lire et écrire les attributs d\'un nœud.' },
   ENDPOINT: { label: 'Endpoints', description: 'Lire et écrire la valeur courante d\'un endpoint.' },
   TIMESERIES: { label: 'Séries temporelles', description: 'Récupérer, nettoyer, agréger et injecter des séries temporelles.' },
+  PREDICTIVE: { label: 'Maintenance prédictive', description: 'Tendances, temps restant avant une limite, anomalies, et modèles qui apprennent le comportement normal d\'un équipement.' },
   NUMBER: { label: 'Nombres', description: 'Calculs et agrégations sur des nombres.' },
   BOOLEAN: { label: 'Logique et comparaison', description: 'Comparer des valeurs et combiner des conditions — les prédicats de IF et FILTER.' },
   TEXT: { label: 'Texte et conversion', description: 'Construire du texte à partir de valeurs et convertir entre types.' },
@@ -862,6 +863,215 @@ export const FR: LocaleTranslations = {
     parameters: {
       updateCurrentValue: 'Si vrai, définit la currentValue du nœud sur la valeur du point le plus récent (date max) après insertion. Par défaut false.',
       updateDirectModificationDate: UPDATE_DIRECT_MODIFICATION_DATE_FR,
+    },
+  },
+
+  TIMESERIES_RESAMPLE: {
+    label: 'Rééchantillonner une série',
+    description:
+      'Met une série temporelle sur des intervalles réguliers — un point par intervalle, daté de son début : la ' +
+      'moyenne (par défaut), le min, le max, la somme, la première ou la dernière valeur, ou le nombre de points. Les ' +
+      'intervalles qui divisent une journée (« 15m », « 1h ») partent de minuit, les jours entiers de minuit et les ' +
+      'semaines entières du lundi. À utiliser avant une tendance sur des semaines (la moyenne journalière efface le ' +
+      'cycle de la journée) ou pour comparer des séries relevées à des rythmes différents. « fill » donne une valeur ' +
+      'aux intervalles sans point : aucune (ils sont omis, par défaut), la valeur précédente, ou zéro.',
+    inputs: { series: 'La série temporelle ({ date, value }[]) à rééchantillonner.' },
+    parameters: {
+      interval: 'La durée d\'un intervalle : « 15m », « 1h », « 1d », « 1w »… (un nombre = des minutes).',
+      aggregate: 'La valeur d\'un intervalle, à partir de ses points : mean (moyenne, par défaut), min, max, sum, first, last ou count.',
+      fill: 'Intervalles sans point : « none » les omet (par défaut), « previous » répète la valeur précédente, « zero » donne 0.',
+      timezone: 'L\'horloge que suivent les intervalles et les heures : « local » (celle du serveur, par défaut) ou « utc ».',
+    },
+  },
+
+  // ── maintenance prédictive ──
+  TIMESERIES_TREND: {
+    label: 'Tendance',
+    description:
+      'La pente d\'une série temporelle : de combien sa valeur change par heure, par jour (par défaut) ou par ' +
+      'semaine, d\'après la droite ajustée sur ses points. Positive quand elle monte. Prenez une fenêtre assez longue ' +
+      'pour voir la dérive, et rééchantillonnez par jour (TIMESERIES_RESAMPLE « 1d ») quand la mesure suit un cycle ' +
+      'journalier. Moins de 2 points, ou aucun écart dans le temps, n\'ont pas de pente : le bloc échoue sauf si ' +
+      'defaultOnEmpty est renseigné.',
+    inputs: { series: 'La série temporelle ({ date, value }[]) dont mesurer la tendance.' },
+    parameters: {
+      unit: 'L\'unité de temps de la pente, de l\'horizon ou du temps restant : « hour », « day » (par défaut) ou « week ».',
+      method: 'Comment la droite est ajustée : « theil-sen » (par défaut — la médiane des pentes entre paires de points, que quelques mesures aberrantes ne déplacent pas) ou « least-squares » (la droite de régression habituelle).',
+      defaultOnEmpty: 'Valeur renvoyée quand la série a moins de 2 points (ex. 0 : pas de tendance). Si omis, le bloc échoue.',
+    },
+  },
+  TIMESERIES_FORECAST: {
+    label: 'Prévision',
+    description:
+      'La valeur que la tendance d\'une série temporelle atteint « horizon » heures, jours (par défaut) ou semaines ' +
+      'après l\'heure du run — la droite ajustée sur ses points, prolongée. Une prévision en ligne droite : adaptée à ' +
+      'une dérive lente (encrassement, usure, compteur), pas à une mesure qui suit un cycle journalier ' +
+      '(rééchantillonnez-la par jour d\'abord). Moins de 2 points : le bloc échoue sauf si defaultOnEmpty est renseigné.',
+    inputs: { series: 'La série temporelle ({ date, value }[]) à prolonger.' },
+    parameters: {
+      horizon: 'À quelle distance après l\'heure du run, en « unit » (0 : la valeur de la tendance maintenant).',
+      unit: 'L\'unité de temps de l\'horizon : « hour », « day » (par défaut) ou « week ».',
+      method: 'Comment la droite est ajustée : « theil-sen » (par défaut, robuste aux mesures aberrantes) ou « least-squares ».',
+      defaultOnEmpty: 'Valeur renvoyée quand la série a moins de 2 points. Si omis, le bloc échoue.',
+    },
+  },
+  TIMESERIES_TIME_TO_THRESHOLD: {
+    label: 'Temps avant une limite',
+    description:
+      'Durée de vie restante : combien de temps, depuis l\'heure du run, avant que la tendance d\'une série ' +
+      'temporelle atteigne une limite — ex. les jours avant que la perte de charge d\'un filtre atteigne le seuil de ' +
+      'colmatage, ou avant qu\'un compteur atteigne son intervalle d\'entretien. La tendance est la droite ajustée sur ' +
+      'les points (voir TIMESERIES_TREND). « direction » dit dans quel sens va l\'usure : rising (par défaut — la ' +
+      'limite est un maximum) ou falling (un minimum). 0 quand la tendance est sur la limite ou au-delà ; ' +
+      '« maxHorizon » quand elle ne l\'atteint pas dans ce délai — plate, qui s\'éloigne, trop lente, ou un ajustement ' +
+      'moins bon que « minR2 » — pour que LESS_THAN sur le résultat réponde toujours. Moins de 2 points : le bloc ' +
+      'échoue sauf si defaultOnEmpty est renseigné. La fenêtre doit être assez longue pour voir la dérive : un ' +
+      'endpoint garde le nombre de jours d\'historique que dit son attribut « timeSeries maxDay ».',
+    inputs: { series: 'La série temporelle ({ date, value }[]) dont prolonger la tendance.' },
+    parameters: {
+      threshold: 'La limite, dans l\'unité de la mesure.',
+      direction: '« rising » (par défaut) : l\'usure fait monter la valeur vers la limite. « falling » : elle la fait descendre vers elle.',
+      unit: 'L\'unité du temps renvoyé : « hour », « day » (par défaut) ou « week ».',
+      maxHorizon: 'Le plus loin regardé, en « unit » (par défaut 365) : ce que renvoie le bloc quand la tendance n\'atteint pas la limite dans ce délai.',
+      minR2: 'La tendance n\'est retenue que si la droite explique au moins cette part de la variance (0 à 1 ; par défaut 0 : toujours). En dessous, le bloc renvoie maxHorizon.',
+      method: 'Comment la droite est ajustée : « theil-sen » (par défaut, robuste aux mesures aberrantes) ou « least-squares ».',
+      defaultOnEmpty: 'Valeur renvoyée quand la série a moins de 2 points. Si omis, le bloc échoue.',
+    },
+  },
+  TIMESERIES_ANOMALY_SCORE: {
+    label: 'Score d\'anomalie (fenêtre)',
+    description:
+      'À quel point les dernières mesures d\'une série sont inhabituelles par rapport au reste de sa fenêtre, sans ' +
+      'modèle à apprendre : (récent − habituel) / dispersion, en écarts-types — 0 est habituel, au-delà de ±3 rare. ' +
+      '« recent » est la fin de la fenêtre qui est notée (ex. « 1h » : la moyenne de la dernière heure), le dernier ' +
+      'point par défaut ; le reste de la fenêtre est l\'habituel. « robust » (par défaut) prend la médiane et l\'écart ' +
+      'absolu médian, que les anomalies elles-mêmes ne déplacent pas. Signé : positif quand plus haut que d\'habitude ' +
+      '(ABS pour les deux sens). Pour une mesure qui suit un rythme journalier ou hebdomadaire, un comportement normal ' +
+      'appris (LEARN_BASELINE, MODEL_ANOMALY_SCORE) compare chaque heure à la même heure. Moins de 3 points habituels : ' +
+      'le bloc échoue sauf si defaultOnEmpty est renseigné.',
+    inputs: { series: 'La fenêtre ({ date, value }[]) : sa partie habituelle, puis la partie récente.' },
+    parameters: {
+      recent: 'La fin de la fenêtre qui est notée : « 15m », « 1h »… Par défaut : le dernier point seul.',
+      method: '« robust » (médiane et écart absolu médian, par défaut) ou « zscore » (moyenne et écart-type).',
+      minStd: 'La plus petite dispersion retenue, dans l\'unité de la mesure — ex. la résolution du capteur, pour qu\'une mesure très stable ne donne pas un score énorme sur un changement infime.',
+      defaultOnEmpty: 'Valeur renvoyée quand la fenêtre a moins de 3 points avant la partie récente. Si omis, le bloc échoue.',
+    },
+  },
+  LOAD_PREDICTIVE_MODEL: {
+    label: 'Charger un modèle',
+    description:
+      'Lit un modèle gardé dans un attribut d\'un nœud (par SAVE_PREDICTIVE_MODEL) — ou rien (null) quand le nœud ' +
+      'n\'en a pas encore, ce que les blocs d\'apprentissage prennent comme « partir de zéro ». À câbler sur ' +
+      'LEARN_BASELINE / LEARN_REGRESSION pour continuer l\'apprentissage, ou sur MODEL_ANOMALY_SCORE / ' +
+      'MODEL_EXPECTED_VALUE pour l\'utiliser. Échoue quand l\'attribut contient autre chose qu\'un modèle : supprimez ' +
+      'l\'attribut pour repartir de zéro.',
+    inputs: { node: 'Le nœud où le modèle est gardé — en général l\'équipement.' },
+    parameters: {
+      categoryName: 'La catégorie d\'attributs où le modèle est gardé. Par défaut « Maintenance prédictive ».',
+      label: 'L\'attribut qui contient le modèle — un par modèle, ex. « Modèle température de soufflage ».',
+    },
+  },
+  SAVE_PREDICTIVE_MODEL: {
+    label: 'Enregistrer un modèle',
+    description:
+      'Garde un modèle dans un attribut d\'un nœud, en JSON (créé s\'il manque) — écrit seulement quand il a changé. ' +
+      'Apprendre et enregistrer à chaque run tient le modèle à jour ; un modèle fait quelques ko au plus (un ' +
+      'comportement normal par heure de la semaine, c\'est 168 valeurs). Une simulation ne l\'enregistre pas, un ' +
+      'rejeu non plus. Renvoie le modèle.',
+    inputs: {
+      node: 'Le nœud où garder le modèle — en général l\'équipement.',
+      model: 'Le modèle, issu de LEARN_BASELINE ou LEARN_REGRESSION.',
+    },
+    parameters: {
+      categoryName: 'La catégorie d\'attributs où garder le modèle. Par défaut « Maintenance prédictive ».',
+      label: 'L\'attribut qui contient le modèle — un par modèle, ex. « Modèle température de soufflage ».',
+    },
+  },
+  LEARN_BASELINE: {
+    label: 'Apprendre le comportement normal',
+    description:
+      'Apprend le comportement normal d\'une mesure : sa valeur habituelle et sa dispersion pour chaque heure de la ' +
+      'semaine (par défaut), de la journée, ou globalement. Les points sont d\'abord moyennés par « interval » ; seuls ' +
+      'les intervalles terminés à l\'heure du run et pas encore appris sont pris, si bien qu\'un run qui relit une ' +
+      'fenêtre qui chevauche la précédente n\'apprend rien deux fois. Les anciens intervalles pèsent de moins en moins ' +
+      '(« halfLifeDays »), si bien que le comportement normal suit les saisons ; une valeur loin de la normale de son ' +
+      'heure (« clampZ ») est apprise comme si elle était à cette distance, pour qu\'une panne ne devienne pas la ' +
+      'norme. Câblez le modèle issu de LOAD_PREDICTIVE_MODEL (rien la première fois), puis enregistrez la sortie avec ' +
+      'SAVE_PREDICTIVE_MODEL. Une heure de la semaine est connue après une dizaine d\'intervalles — deux à trois ' +
+      'semaines d\'historique à 15 min avec « hourOfWeek » ; une fenêtre plus longue au premier run apprend de ce que ' +
+      'l\'endpoint garde. Changer la saisonnalité, l\'intervalle ou le fuseau repart d\'un nouveau modèle.',
+    inputs: {
+      model: 'Le modèle appris jusqu\'ici (LOAD_PREDICTIVE_MODEL) : rien pour partir de zéro.',
+      series: 'Les points de la mesure à apprendre ({ date, value }[]), ex. GET_ENDPOINT_TIMESERIES sur le dernier jour.',
+    },
+    parameters: {
+      seasonality: 'Ce dont dépend la « normale » : « hourOfWeek » (par défaut — semaine et week-end à part), « hourOfDay », ou « none » (une seule valeur normale).',
+      interval: 'Les points sont moyennés par intervalle avant d\'être appris : « 15m » (par défaut), « 1h »… Le même intervalle sert au score.',
+      halfLifeDays: 'Après ce nombre de jours, un intervalle pèse moitié moins (par défaut 30) ; 0 : il garde son poids pour toujours.',
+      clampZ: 'Une valeur à plus de ce nombre d\'écarts-types de la normale de son heure est apprise à cette distance (par défaut 4) ; 0 : apprise telle quelle.',
+      timezone: 'L\'horloge que suivent les intervalles et les heures : « local » (celle du serveur, par défaut) ou « utc ».',
+    },
+  },
+  LEARN_REGRESSION: {
+    label: 'Apprendre le comportement attendu',
+    description:
+      'Apprend comment une mesure dépend d\'autres — un modèle de comportement attendu : ex. la puissance d\'un ' +
+      'ventilateur selon sa vitesse, celle d\'un groupe froid selon sa charge et la température extérieure. Une ' +
+      'régression linéaire : cible ≈ a + b₁·mesure₁ + b₂·mesure₂… ; ce qu\'elle n\'explique pas est le résidu, dont la ' +
+      'dispersion habituelle est apprise aussi. Quand l\'équipement s\'use, les mêmes conditions demandent plus de ' +
+      'puissance : MODEL_ANOMALY_SCORE voit le résidu grandir. Les séries sont moyennées par « interval » et appariées ' +
+      'par intervalle ; seuls les intervalles terminés à l\'heure du run et pas encore appris sont pris. Les anciens ' +
+      'intervalles pèsent de moins en moins (« halfLifeDays »). Câblez le modèle issu de LOAD_PREDICTIVE_MODEL (rien ' +
+      'la première fois), la série cible, puis une série par mesure ; enregistrez la sortie avec SAVE_PREDICTIVE_MODEL. ' +
+      'Ses coefficients sont connus dès qu\'il a plus d\'intervalles que de mesures + 1.',
+    inputs: {
+      model: 'Le modèle appris jusqu\'ici (LOAD_PREDICTIVE_MODEL) : rien pour partir de zéro.',
+      target: 'La mesure à expliquer ({ date, value }[]), ex. la puissance.',
+      measures: 'Les mesures qui l\'expliquent, une série par entrée.',
+    },
+    parameters: {
+      interval: 'Les séries sont moyennées et appariées par intervalle : « 15m » (par défaut), « 1h »…',
+      halfLifeDays: 'Après ce nombre de jours, un intervalle pèse moitié moins (par défaut 30) ; 0 : il garde son poids pour toujours.',
+      timezone: 'L\'horloge que suivent les intervalles : « local » (celle du serveur, par défaut) ou « utc ».',
+    },
+  },
+  MODEL_ANOMALY_SCORE: {
+    label: 'Score d\'anomalie (modèle)',
+    description:
+      'L\'écart entre une mesure et ce qu\'attend un modèle appris, en écarts-types : 0 est normal, au-delà de ±3 ' +
+      'rare, signé (positif : plus haut qu\'attendu ; ABS pour les deux sens). Avec un comportement normal ' +
+      '(LEARN_BASELINE) : la valeur réelle face à la normale de son heure. Avec une régression (LEARN_REGRESSION) : la ' +
+      'valeur réelle face à celle attendue d\'après les mesures, câblées après elle dans le même ordre qu\'à ' +
+      'l\'apprentissage. La valeur réelle est un nombre (noté à l\'heure du run) ou une série, moyennée par ' +
+      'l\'intervalle du modèle et notée intervalle par intervalle, puis réduite (« reduce ») : la moyenne (par défaut — ' +
+      'une dérive qui dure, pas une mesure isolée), la dernière, ou la plus éloignée de 0. 0 tant que le modèle ne ' +
+      'sait pas encore (moins de « minSamples » intervalles pour cette heure, ou en tout).',
+    inputs: {
+      model: 'Le modèle appris (LOAD_PREDICTIVE_MODEL, ou un bloc d\'apprentissage).',
+      actual: 'La mesure : une valeur, ou sa série récente.',
+      measures: 'Régression seulement : les mesures qui l\'expliquent, dans l\'ordre appris — des séries avec une série, des valeurs avec une valeur.',
+    },
+    parameters: {
+      reduce: 'Pour une série : « mean », la moyenne des scores des intervalles (par défaut), « last » le dernier, ou « maxAbs » le plus éloigné de 0.',
+      minSamples: 'Intervalles que le modèle doit avoir appris (pour cette heure, avec un comportement normal) avant de noter (par défaut 10). Avant : 0.',
+      minStd: 'La plus petite dispersion retenue, dans l\'unité de la mesure — ex. la résolution du capteur, pour qu\'une mesure très stable ne donne pas un score énorme sur un changement infime.',
+    },
+  },
+  MODEL_EXPECTED_VALUE: {
+    label: 'Valeur attendue (modèle)',
+    description:
+      'La valeur qu\'attend un modèle appris : avec un comportement normal, la valeur normale de l\'heure du run ; ' +
+      'avec une régression, la valeur attendue d\'après les mesures câblées après le modèle (des valeurs, ou des ' +
+      'séries dont le dernier point est pris), dans l\'ordre appris. Ex. pour enregistrer la puissance attendue à côté ' +
+      'de la réelle, pour une courbe. Quand le modèle ne sait pas encore (heure jamais apprise, pas encore de ' +
+      'coefficients) : le bloc échoue sauf si defaultOnEmpty est renseigné.',
+    inputs: {
+      model: 'Le modèle appris (LOAD_PREDICTIVE_MODEL, ou un bloc d\'apprentissage).',
+      measures: 'Régression seulement : les mesures, dans l\'ordre appris.',
+    },
+    parameters: {
+      minSamples: 'Comportement normal : intervalles que l\'heure doit avoir appris pour donner sa valeur (par défaut 1).',
+      defaultOnEmpty: 'Valeur renvoyée quand le modèle ne sait pas encore. Si omis, le bloc échoue.',
     },
   },
 

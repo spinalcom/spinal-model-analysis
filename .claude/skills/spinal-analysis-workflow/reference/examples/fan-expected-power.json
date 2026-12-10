@@ -1,0 +1,221 @@
+{
+  "contextName": "Maintenance prédictive",
+  "analysisName": "Ventilateurs — puissance attendue",
+  "description": "Anchor: a group of equipment. Work nodes: the equipment that have both a « Puissance ventilateur » endpoint (kW) and a « Vitesse ventilateur » endpoint (%). Every hour: scores the last hour's power against the power the model expects at that speed, and writes on the equipment the attribute Maintenance prédictive / Écart de puissance (in standard deviations; positive: more power than expected for the speed — a belt, bearing or clogging problem); then learns the intervals of the last 2 days it has not learned yet and keeps the model in the attribute Maintenance prédictive / Modèle puissance. The score is taken with the model as it was before this run, so a fault is not learned before it is seen. Pattern: an expected-behaviour model — LEARN_REGRESSION (target, then the measures that explain it) and MODEL_ANOMALY_SCORE with the measures in the same order; training and detection in one analytic.",
+  "status": "Inactive",
+  "triggers": [
+    {
+      "id": "Toutes les heures",
+      "type": "CRON",
+      "cronExpression": "5 * * * *"
+    }
+  ],
+  "worknodeResolver": {
+    "blocks": [
+      {
+        "ref": "Équipements",
+        "algorithmName": "GET_NODE_CHILDREN",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "regex": "^groupHasBIMObject$"
+        }
+      },
+      {
+        "ref": "Ventilateurs mesurés",
+        "algorithmName": "FILTER",
+        "inputs": [
+          "Équipements"
+        ],
+        "itemRef": "équipement",
+        "subWorkflow": {
+          "outputRef": "A les deux mesures",
+          "blocks": [
+            {
+              "ref": "Puissance ?",
+              "algorithmName": "GET_NODE_CHILD",
+              "inputs": [
+                "équipement"
+              ],
+              "parameters": {
+                "regex": "^hasBmsEndpoint$",
+                "regexFilter": "^Puissance ventilateur$",
+                "ifNotFound": "null"
+              }
+            },
+            {
+              "ref": "Vitesse ?",
+              "algorithmName": "GET_NODE_CHILD",
+              "inputs": [
+                "équipement"
+              ],
+              "parameters": {
+                "regex": "^hasBmsEndpoint$",
+                "regexFilter": "^Vitesse ventilateur$",
+                "ifNotFound": "null"
+              }
+            },
+            {
+              "ref": "Puissance trouvée",
+              "algorithmName": "EXISTS",
+              "inputs": [
+                "Puissance ?"
+              ]
+            },
+            {
+              "ref": "Vitesse trouvée",
+              "algorithmName": "EXISTS",
+              "inputs": [
+                "Vitesse ?"
+              ]
+            },
+            {
+              "ref": "A les deux mesures",
+              "algorithmName": "AND",
+              "inputs": [
+                "Puissance trouvée",
+                "Vitesse trouvée"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "executionWorkflow": {
+    "blocks": [
+      {
+        "ref": "Puissance",
+        "algorithmName": "GET_NODE_CHILD",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "regex": "^hasBmsEndpoint$",
+          "regexFilter": "^Puissance ventilateur$"
+        }
+      },
+      {
+        "ref": "Vitesse",
+        "algorithmName": "GET_NODE_CHILD",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "regex": "^hasBmsEndpoint$",
+          "regexFilter": "^Vitesse ventilateur$"
+        }
+      },
+      {
+        "ref": "Puissance 2 jours",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "Puissance"
+        ],
+        "parameters": {
+          "lastDays": 2
+        }
+      },
+      {
+        "ref": "Vitesse 2 jours",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "Vitesse"
+        ],
+        "parameters": {
+          "lastDays": 2
+        }
+      },
+      {
+        "ref": "Puissance dernière heure",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "Puissance"
+        ],
+        "parameters": {
+          "lastHours": 1
+        }
+      },
+      {
+        "ref": "Vitesse dernière heure",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "Vitesse"
+        ],
+        "parameters": {
+          "lastHours": 1
+        }
+      },
+      {
+        "ref": "Modèle actuel",
+        "algorithmName": "LOAD_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "label": "Modèle puissance"
+        }
+      },
+      {
+        "ref": "Écart",
+        "algorithmName": "MODEL_ANOMALY_SCORE",
+        "inputs": [
+          "Modèle actuel",
+          "Puissance dernière heure",
+          "Vitesse dernière heure"
+        ],
+        "parameters": {
+          "reduce": "mean",
+          "minSamples": 50
+        }
+      },
+      {
+        "ref": "Écart arrondi",
+        "algorithmName": "ROUND",
+        "inputs": [
+          "Écart"
+        ],
+        "parameters": {
+          "decimals": 1
+        }
+      },
+      {
+        "ref": "Écrire l'écart",
+        "algorithmName": "SET_ATTRIBUTE",
+        "inputs": [
+          "$node",
+          "Écart arrondi"
+        ],
+        "parameters": {
+          "categoryName": "Maintenance prédictive",
+          "label": "Écart de puissance"
+        }
+      },
+      {
+        "ref": "Modèle appris",
+        "algorithmName": "LEARN_REGRESSION",
+        "inputs": [
+          "Modèle actuel",
+          "Puissance 2 jours",
+          "Vitesse 2 jours"
+        ],
+        "parameters": {
+          "interval": "15m",
+          "halfLifeDays": 30
+        }
+      },
+      {
+        "ref": "Garder le modèle",
+        "algorithmName": "SAVE_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node",
+          "Modèle appris"
+        ],
+        "parameters": {
+          "label": "Modèle puissance"
+        }
+      }
+    ]
+  }
+}

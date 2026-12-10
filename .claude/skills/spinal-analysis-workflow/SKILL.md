@@ -124,7 +124,7 @@ iteration does not leave that iteration: put `registerAs` on the FOREACH to keep
    attribute categories and labels are data, different in every building.
 3. **Choose the blocks.** Read `reference/blocks.md` (one line per block), then the
    `reference/blocks/<CATEGORY>.md` of the blocks you will use, for their exact inputs and parameters.
-   `reference/examples/` holds three analytics that are tested to run; start from the closest.
+   `reference/examples/` holds analytics that are tested to run; start from the closest.
 4. **Write the config** to a file — or, working from the browser only, write it out to paste it
    (see « Working from the browser only »).
 5. **Validate**: `node scripts/validate.cjs <file.json>` (path relative to this skill). It runs the
@@ -276,6 +276,29 @@ analytic runs again at every trigger, on every work node, so:
   regex `^hasGroup$`), `child`: the element, `keep`: the new group. Always wire `keep`: without it the
   element leaves its new group too — or, unlinked before the link, is unlinked and linked again at
   every run.
+
+## Predictive maintenance
+
+The « Maintenance prédictive » blocks (`reference/blocks/PREDICTIVE.md`) tell what the history of a
+measure says about what comes next. Pick the pattern that fits the question:
+
+- **"How long before it reaches a limit?"** (a filter clogging, a counter reaching its service
+  interval): GET_ENDPOINT_TIMESERIES over weeks → TIMESERIES_RESAMPLE `1d` → TIMESERIES_TIME_TO_THRESHOLD
+  → LESS_THAN → IF. The endpoint must keep that much history (its `default / timeSeries maxDay`
+  attribute, 2 days unless set): say so to the user. Example: `filter-clogging-forecast.json`.
+- **"Is it behaving unusually?"** for a measure with a daily or weekly rhythm: a learned baseline. One
+  analytic learns every night (LOAD_PREDICTIVE_MODEL → LEARN_BASELINE → SAVE_PREDICTIVE_MODEL), another
+  scores every 15 minutes (LOAD_PREDICTIVE_MODEL → MODEL_ANOMALY_SCORE → ABS → GREATER_THAN). Examples:
+  `endpoint-normal-behaviour-learn.json`, `endpoint-anomaly-detect.json`. Without a rhythm, or before
+  a model exists, TIMESERIES_ANOMALY_SCORE compares the last hour with the rest of its window.
+- **"Does it take more than it should?"** (power for a speed, a load, a weather): LEARN_REGRESSION with
+  the target first, then the measures that explain it; MODEL_ANOMALY_SCORE with the same measures in
+  the same order. Example: `fan-expected-power.json`.
+
+A model is kept in an attribute (`label` names it): use the same `label` to load and save it, one per
+measure or per model. A score is 0 until the model has learned enough (2 to 3 weeks with
+`hourOfWeek` at 15 minutes): tell the user. Learning takes only what it has not learned yet, so a
+learning analytic may read an overlapping window (the last 2 days, every night).
 
 ## Mistakes to avoid
 
