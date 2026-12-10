@@ -300,6 +300,32 @@ measure or per model. A score is 0 until the model has learned enough (2 to 3 we
 `hourOfWeek` at 15 minutes): tell the user. Learning takes only what it has not learned yet, so a
 learning analytic may read an overlapping window (the last 2 days, every night).
 
+## Energy savings (IPMVP)
+
+The « Énergie et économies (IPMVP) » blocks (`reference/blocks/ENERGY.md`) measure and verify savings:
+a **baseline** learned over a reference period (energy ≈ a + b·degree-days + c·working day…), the
+**adjusted baseline** it gives for the reporting period's conditions, and the **avoided energy** =
+adjusted baseline − measured.
+
+- **Ask first**: which meter (the building's main meter: option C; a sub-meter of the equipment improved:
+  option B), the baseline period (`baselineStart`, `baselineEnd` — usually a year before the works), the
+  reporting period (from `baselineEnd` by default), the variables (an outdoor temperature endpoint for
+  degree-days, the working days, a production…), and whether the meter is an index or a power. Option A
+  (one parameter measured, the others agreed) needs no baseline: number blocks.
+- **One point per interval.** Compute the energy (TIMESERIES_CONSUMPTION), the degree-days
+  (TIMESERIES_DEGREE_DAYS) and the working days (TIMESERIES_DAY_TYPE, on the energy series) with the
+  baseline's `interval`, and wire them in the same order to IPMVP_LEARN_BASELINE, IPMVP_TRACK_SAVINGS and
+  IPMVP_ADJUSTED_BASELINE. Read the endpoints with `includeValueAtBegin`: partial days are left out and
+  come whole at the next run.
+- **Every night, daily**: LOAD_PREDICTIVE_MODEL → IPMVP_LEARN_BASELINE → SAVE_PREDICTIVE_MODEL, and
+  LOAD_PREDICTIVE_MODEL (the ledger) → IPMVP_TRACK_SAVINGS → SAVE_PREDICTIVE_MODEL, from the last 2 days.
+  A monthly baseline needs whole months in the window (35 days, from endpoints that keep them).
+- **Report**: IPMVP_SAVINGS on the ledger (`result`: savings, percent, uncertaintyPercent…; `range`: all,
+  previousMonth…), IPMVP_BASELINE_STATISTICS → GET_PROPERTY for R², CV(RMSE), `valid`. Gate the writes on
+  IPMVP_SAVINGS `intervals` > 0: before the reporting period the ledger is empty.
+- Examples: `ipmvp-baseline-and-savings-track.json` and `ipmvp-savings-report.json`. Tell the user the
+  baseline is valid only once its period is over and IPMVP_BASELINE_STATISTICS says `valid`.
+
 ## Mistakes to avoid
 
 - **A block that expects one node, given a list.** Check the input types in the reference:

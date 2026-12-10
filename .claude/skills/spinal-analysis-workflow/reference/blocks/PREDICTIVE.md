@@ -79,7 +79,7 @@ Load Model · French label in the builder: « Charger un modèle »
 
 `LOAD_PREDICTIVE_MODEL(node: SpinalNode) → object`
 
-Reads a model kept in an attribute of a node (by SAVE_PREDICTIVE_MODEL) — or nothing (null) when the node has none yet, which the learning blocks take as « start from scratch ». Wire it to LEARN_BASELINE / LEARN_REGRESSION to go on learning, or to MODEL_ANOMALY_SCORE / MODEL_EXPECTED_VALUE to use it. Fails when the attribute holds something else than a model: delete the attribute to start again.
+Reads a model kept in an attribute of a node (by SAVE_PREDICTIVE_MODEL) — or nothing (null) when the node has none yet, which the learning blocks take as « start from scratch ». Wire it to LEARN_BASELINE / LEARN_REGRESSION to go on learning, or to MODEL_ANOMALY_SCORE / MODEL_EXPECTED_VALUE to use it. It also reads an IPMVP baseline (IPMVP_LEARN_BASELINE) and a savings ledger (IPMVP_TRACK_SAVINGS). Fails when the attribute holds something else than a model: delete the attribute to start again.
 
 Inputs, in this order:
 1. `node` (SpinalNode) — The node the model is kept on — usually the equipment.
@@ -96,11 +96,11 @@ Save Model · French label in the builder: « Enregistrer un modèle »
 
 `SAVE_PREDICTIVE_MODEL(node: SpinalNode, model: object | string) → object`
 
-Keeps a model in an attribute of a node, as JSON (created when missing) — written only when it changed. Learning again and saving every run keeps the model up to date; a model is a few kB at most (a baseline per hour of the week is 168 values). A simulation does not save it, and neither does a replay. Returns the model.
+Keeps a model in an attribute of a node, as JSON (created when missing) — written only when it changed. Learning again and saving every run keeps the model up to date; a model is a few kB at most (a baseline per hour of the week is 168 values). It also keeps an IPMVP baseline and a savings ledger (about 13 kB a year of daily intervals). A simulation does not save it, and neither does a replay. Returns the model.
 
 Inputs, in this order:
 1. `node` (SpinalNode) — The node to keep the model on — usually the equipment.
-2. `model` (object | string) — The model, from LEARN_BASELINE or LEARN_REGRESSION.
+2. `model` (object | string) — The model, from LEARN_BASELINE, LEARN_REGRESSION or IPMVP_LEARN_BASELINE — or a ledger from IPMVP_TRACK_SAVINGS.
 
 Parameters:
 - `categoryName` (string, optional, default "Maintenance prédictive") — The attribute category the model is kept in. Default « Maintenance prédictive ».
@@ -141,7 +141,7 @@ Inputs, in this order:
 3. `measures` (SpinalDateValue[], one or more) — The measures that explain it, one series per input.
 
 Parameters:
-- `interval` (string, optional, default "15m") — The series are averaged and paired per interval: "15m" (default), "1h"…
+- `interval` (string, optional, default "15m") — The series are averaged and paired per interval: "15m" (default), "1h", "1d"… or "month".
 - `halfLifeDays` (number, optional, default 30) — After this many days an interval weighs half as much (default 30); 0: it weighs as much forever.
 - `timezone` (string, optional, one of "local", "utc", default "local") — The clock the intervals and hours follow: "local" (the server's, default) or "utc".
 

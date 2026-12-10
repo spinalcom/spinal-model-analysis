@@ -208,13 +208,13 @@ Resample Timeseries · French label in the builder: « Rééchantillonner une s�
 
 `TIMESERIES_RESAMPLE(series: SpinalDateValue[]) → SpinalDateValue[]`
 
-Puts a timeseries on regular intervals — one point per interval, dated at its start: the mean (default), min, max, sum, first, last value or the count of the points in it. Intervals that divide a day ("15m", "1h") start at midnight, whole days at midnight and whole weeks on a Monday. Use it before a trend over weeks (the daily mean hides the daily cycle) or to compare series read at different rates. "fill" gives a value to the intervals without points: none (they are left out, default), the previous value, or zero.
+Puts a timeseries on regular intervals — one point per interval, dated at its start: the mean (default), min, max, sum, first, last value or the count of the points in it. Intervals that divide a day ("15m", "1h") start at midnight, whole days at midnight, whole weeks on a Monday and months on their first day. Use it before a trend over weeks (the daily mean hides the daily cycle) or to compare series read at different rates. "fill" gives a value to the intervals without points: none (they are left out, default), the previous value, or zero.
 
 Inputs, in this order:
 1. `series` (SpinalDateValue[]) — The timeseries ({ date, value }[]) to resample.
 
 Parameters:
-- `interval` (string, required) — The length of an interval: "15m", "1h", "1d", "1w"… (a number is minutes).
+- `interval` (string, required) — The length of an interval: "15m", "1h", "1d", "1w"… (a number is minutes), or calendar months: "month", "3mo" (quarters), "12mo" (years).
 - `aggregate` (string, optional, one of "mean", "min", "max", "sum", "first", "last", "count", default "mean") — The value of an interval, from its points: mean (default), min, max, sum, first, last or count.
 - `fill` (string, optional, one of "none", "previous", "zero", default "none") — Intervals without points: "none" leaves them out (default), "previous" repeats the value before, "zero" gives 0.
 - `timezone` (string, optional, one of "local", "utc", default "local") — The clock the intervals and hours follow: "local" (the server's, default) or "utc".

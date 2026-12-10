@@ -19,8 +19,11 @@ export const WEEK_MS = 7 * DAY_MS;
 
 export type TimeZoneMode = 'local' | 'utc';
 
-/** A model learned by LEARN_BASELINE or LEARN_REGRESSION, as stored. */
-export type LearnedModel = BaselineModel | RegressionModel;
+/**
+ * A model learned by LEARN_BASELINE, LEARN_REGRESSION or IPMVP_LEARN_BASELINE (a regression), or the
+ * savings ledger of IPMVP_TRACK_SAVINGS, as stored.
+ */
+export type LearnedModel = BaselineModel | RegressionModel | SavingsLedger;
 
 const UNIT_MS: Record<string, number> = {
   ms: 1,
@@ -159,6 +162,72 @@ export function bucketStartOf(intervalMs: number, zone: TimeZoneMode): (t: numbe
   return (t) => Math.floor(t / intervalMs) * intervalMs;
 }
 
+/**
+ * Regular intervals of time: fixed durations ("15m", "1h", "1d", "1w", see bucketStartOf) or calendar
+ * months ("month", "3mo" for quarters, "12mo" for years, starting in January).
+ */
+export interface Periods {
+  /** The start of the interval holding `t`. */
+  start(t: number): number;
+  /** The start of the interval after the one that starts at `start`. */
+  next(start: number): number;
+  /** About how long an interval is, ms (a month: 30 days) — to tell monthly data from hourly. */
+  typicalMs: number;
+}
+
+const MONTHS = /^(\d+)?\s*(mo|mos|month|months|mois)$/;
+
+/** Whether an interval is given in calendar months ("month", "3mo"…). */
+export const isMonthInterval = (value: unknown): boolean => typeof value === 'string' && MONTHS.test(value.trim().toLowerCase());
+
+/** Intervals of a fixed duration, in the zone (see bucketStartOf). */
+export function fixedPeriods(intervalMs: number, zone: TimeZoneMode): Periods {
+  const start = bucketStartOf(intervalMs, zone);
+  return {
+    start,
+    next: (from) => {
+      let next = start(from + intervalMs);
+      if (next <= from) next = start(from + intervalMs + HOUR_MS); // a day made longer by a clock change
+      return next;
+    },
+    typicalMs: intervalMs,
+  };
+}
+
+/** Calendar months, `count` at a time, counted from January; their first day at midnight, in the zone. */
+export function monthPeriods(count: number, zone: TimeZoneMode): Periods {
+  const indexOf = (t: number): number => {
+    const d = new Date(t);
+    return zone === 'utc' ? d.getUTCFullYear() * 12 + d.getUTCMonth() : d.getFullYear() * 12 + d.getMonth();
+  };
+  const startOf = (index: number): number => {
+    const year = Math.floor(index / 12);
+    const month = index - year * 12;
+    return zone === 'utc' ? Date.UTC(year, month, 1) : new Date(year, month, 1).getTime();
+  };
+  return {
+    start: (t) => startOf(Math.floor(indexOf(t) / count) * count),
+    next: (from) => startOf(Math.floor(indexOf(from) / count) * count + count),
+    typicalMs: count * 30 * DAY_MS,
+  };
+}
+
+/** The intervals an "interval" parameter names: a duration ("15m", "1h", "1d", "1w") or months ("month", "3mo"). */
+export function periodsOf(interval: unknown, zone: TimeZoneMode, label = 'interval'): Periods {
+  if (typeof interval === 'string') {
+    const months = interval.trim().toLowerCase().match(MONTHS);
+    if (months) {
+      const count = months[1] ? parseInt(months[1], 10) : 1;
+      if (count > 0) return monthPeriods(count, zone);
+    }
+  }
+  try {
+    return fixedPeriods(parseDuration(interval, label), zone);
+  } catch {
+    throw new Error(`invalid "${label}": expected a duration such as "15m", "1h", "1d" or "1w", or "month", got ${JSON.stringify(interval)}`);
+  }
+}
+
 export type Aggregate = 'mean' | 'min' | 'max' | 'sum' | 'first' | 'last' | 'count';
 export const AGGREGATES: readonly Aggregate[] = ['mean', 'min', 'max', 'sum', 'first', 'last', 'count'];
 export type Fill = 'none' | 'previous' | 'zero';
@@ -170,13 +239,14 @@ export const MAX_BUCKETS = 100_000;
 /** The points grouped into regular buckets, one point per bucket (dated at its start). */
 export function resample(
   points: Point[],
-  intervalMs: number,
+  interval: number | Periods,
   aggregate: Aggregate = 'mean',
   zone: TimeZoneMode = 'local',
   fill: Fill = 'none'
 ): Point[] {
   if (points.length === 0) return [];
-  const bucketOf = bucketStartOf(intervalMs, zone);
+  const periods = typeof interval === 'number' ? fixedPeriods(interval, zone) : interval;
+  const bucketOf = periods.start;
   const groups = new Map<number, number[]>();
   for (const point of points) {
     const start = bucketOf(point.date);
@@ -209,9 +279,7 @@ export function resample(
     if (out.length > MAX_BUCKETS) {
       throw new Error(`more than ${MAX_BUCKETS} buckets to fill: choose a longer interval, or "fill": "none"`);
     }
-    let next = bucketOf(start + intervalMs);
-    if (next <= start) next = bucketOf(start + intervalMs + HOUR_MS); // a day made longer by a clock change
-    start = next;
+    start = periods.next(start);
   }
   return out;
 }
@@ -367,8 +435,11 @@ export function readModel(input: unknown, label: string): LearnedModel | undefin
     throw new Error(`${label}: expected one model, got a list`);
   }
   const kind = (model as { model?: unknown })?.model;
-  if (!model || typeof model !== 'object' || (kind !== 'baseline' && kind !== 'regression')) {
-    throw new Error(`${label}: expected a model learned by LEARN_BASELINE or LEARN_REGRESSION, got ${JSON.stringify(input).slice(0, 80)}`);
+  if (!model || typeof model !== 'object' || (kind !== 'baseline' && kind !== 'regression' && kind !== 'savings')) {
+    throw new Error(
+      `${label}: expected a model learned by LEARN_BASELINE, LEARN_REGRESSION or IPMVP_LEARN_BASELINE, or the ledger of ` +
+      `IPMVP_TRACK_SAVINGS, got ${JSON.stringify(input).slice(0, 80)}`
+    );
   }
   if ((model as LearnedModel).version !== MODEL_VERSION) {
     throw new Error(`${label}: model version ${(model as LearnedModel).version} is not supported (expected ${MODEL_VERSION})`);
@@ -503,7 +574,7 @@ export interface RegressionModel {
   /** How many measures explain the target. */
   features: number;
   timezone: TimeZoneMode;
-  /** The target and the measures are averaged per interval and paired by interval. */
+  /** The target and the measures are combined per interval (see aggregate) and paired by interval. */
   interval: string;
   halfLifeDays: number;
   lastDate: number | null;
@@ -518,17 +589,91 @@ export interface RegressionModel {
   coefficients: number[] | null;
   /** Standard deviation of what the fit does not explain. */
   residualStd: number | null;
+  /** How the points of an interval are combined: the target's (absent: mean), and the measures' (absent: mean). */
+  aggregate?: Aggregate;
+  measuresAggregate?: Aggregate;
+  /** Sums over consecutive intervals, from which the autocorrelation of the residuals is told (IPMVP baselines). */
+  lag?: LagSums;
+  /** Set on an IPMVP baseline (IPMVP_LEARN_BASELINE): its period, and the names of its variables. */
+  ipmvp?: IpmvpInfo;
 }
 
 /**
- * The rows the target and the measures share: each series averaged per interval, kept where all
- * of them have a value; with `until`, only the intervals over by then.
+ * The sums that give the lag-1 autocorrelation of the residuals without keeping them: for each pair of
+ * consecutive intervals learned (t−1, t), e_t·e_{t−1} = y_t·y_{t−1} − β·(x_t·y_{t−1} + x_{t−1}·y_t) +
+ * βᵀ·(x_t·x_{t−1}ᵀ)·β, so Σ e_t·e_{t−1} follows from three sums and the final coefficients.
  */
-export function alignRows(series: Point[][], intervalMs: number, zone: TimeZoneMode, until?: number): { date: number; values: number[] }[] {
-  const tables = series.map((points) => new Map(resample(points, intervalMs, 'mean', zone).map((p) => [p.date, p.value])));
+export interface LagSums {
+  /** Pairs of consecutive intervals learned. */
+  pairs: number;
+  /** Σ y_t·y_{t−1}. */
+  yy: number;
+  /** Σ (x_t·y_{t−1} + x_{t−1}·y_t), one per column of X. */
+  xy: number[];
+  /** Σ x_t·x_{t−1}ᵀ, row by row. */
+  xx: number[];
+  /** The last interval learned, [date, y, measure…]: paired with the next one when it follows it. */
+  last: number[] | null;
+}
+
+export interface IpmvpInfo {
+  /** The baseline period: only the intervals wholly within [from, to) are learned. Null: unbounded. */
+  from: number | null;
+  to: number | null;
+  /** The names of the variables, in the order they are wired (for the statistics). */
+  variables: string[];
+}
+
+export interface AlignOptions {
+  /** How each series is combined per interval, one per series (default: the mean). */
+  aggregates?: readonly Aggregate[];
+  /**
+   * The series must hold at most one point per interval — they were computed per interval already
+   * (TIMESERIES_CONSUMPTION, TIMESERIES_DEGREE_DAYS…) — named here, one per series, for the error.
+   */
+  onePerInterval?: readonly string[];
+}
+
+/** 2025-02-01, or 2025-02-01 14:00: a date for a message, in the zone. */
+const dateLabel = (t: number, zone: TimeZoneMode): string => {
+  const iso = zone === 'utc' ? new Date(t).toISOString() : new Date(t - new Date(t).getTimezoneOffset() * MINUTE_MS).toISOString();
+  return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+};
+
+/**
+ * The rows the target and the measures share: each series combined per interval (the mean, unless
+ * `aggregates` says otherwise), kept where all of them have a value; with `until`, only the intervals
+ * over by then.
+ */
+export function alignRows(
+  series: Point[][],
+  interval: number | Periods,
+  zone: TimeZoneMode,
+  until?: number,
+  options: AlignOptions = {}
+): { date: number; values: number[] }[] {
+  const periods = typeof interval === 'number' ? fixedPeriods(interval, zone) : interval;
+  const tables = series.map((points, i) => {
+    const name = options.onePerInterval?.[i];
+    if (name !== undefined) {
+      const seen = new Map<number, number>();
+      for (const point of points) {
+        const start = periods.start(point.date);
+        const count = (seen.get(start) ?? 0) + 1;
+        if (count > 1) {
+          throw new Error(
+            `${name} has several points in the interval of ${dateLabel(start, zone)}: give one point per interval — ` +
+            'the energy and each variable computed with the same "interval" as the baseline'
+          );
+        }
+        seen.set(start, count);
+      }
+    }
+    return new Map(resample(points, periods, options.aggregates?.[i] ?? 'mean', zone).map((p) => [p.date, p.value]));
+  });
   const rows: { date: number; values: number[] }[] = [];
   for (const [date] of tables[0]) {
-    if (until !== undefined && date + intervalMs > until) continue;
+    if (until !== undefined && periods.next(date) > until) continue;
     const values = tables.map((table) => table.get(date));
     if (values.every((v) => v !== undefined)) rows.push({ date, values: values as number[] });
   }
@@ -563,17 +708,32 @@ export function solveLinear(a: number[], b: number[], n: number): number[] | und
   return x.every(Number.isFinite) ? x : undefined;
 }
 
-/** The coefficients and residual spread from the sums, or nulls while they cannot be told. */
-function solveRegression(xtx: number[], xty: number[], yty: number, weight: number, size: number): Pick<RegressionModel, 'coefficients' | 'residualStd'> {
-  if (weight < size + 1) return { coefficients: null, residualStd: null };
-  // A touch of ridge, scaled to the data, keeps two measures that move together solvable.
+/** XᵀX with a touch of ridge on the measures' diagonal, scaled to the data: two measures that move together stay solvable. */
+function ridged(xtx: number[], size: number): number[] {
   let trace = 0;
   for (let i = 1; i < size; i++) trace += xtx[i * size + i];
   const ridge = 1e-9 * (trace / Math.max(1, size - 1) || 1);
   const a = xtx.slice();
   for (let i = 1; i < size; i++) a[i * size + i] += ridge;
-  const beta = solveLinear(a, xty, size);
-  if (!beta) return { coefficients: null, residualStd: null };
+  return a;
+}
+
+/**
+ * The least-squares fit from the sums — coefficients (intercept first), the residual sum of squares
+ * and the normal matrix it was solved with — or undefined while there are not enough samples or the
+ * measures cannot be told apart.
+ */
+export function fitFromSums(
+  xtx: number[],
+  xty: number[],
+  yty: number,
+  weight: number,
+  size: number
+): { beta: number[]; rss: number; normal: number[] } | undefined {
+  if (weight < size + 1) return undefined;
+  const normal = ridged(xtx, size);
+  const beta = solveLinear(normal, xty, size);
+  if (!beta) return undefined;
   // Residual sum of squares from the sums: yᵀy − 2βᵀXᵀy + βᵀXᵀXβ.
   let bXy = 0;
   let bXXb = 0;
@@ -581,15 +741,30 @@ function solveRegression(xtx: number[], xty: number[], yty: number, weight: numb
     bXy += beta[i] * xty[i];
     for (let j = 0; j < size; j++) bXXb += beta[i] * xtx[i * size + j] * beta[j];
   }
-  const rss = Math.max(0, yty - 2 * bXy + bXXb);
+  return { beta, rss: Math.max(0, yty - 2 * bXy + bXXb), normal };
+}
+
+/** The coefficients and residual spread from the sums, or nulls while they cannot be told. */
+function solveRegression(xtx: number[], xty: number[], yty: number, weight: number, size: number): Pick<RegressionModel, 'coefficients' | 'residualStd'> {
+  const fit = fitFromSums(xtx, xty, yty, weight, size);
+  if (!fit) return { coefficients: null, residualStd: null };
   const dof = Math.max(1, weight - size);
-  return { coefficients: beta.map(compact), residualStd: compact(Math.sqrt(rss / dof)) };
+  return { coefficients: fit.beta.map(compact), residualStd: compact(Math.sqrt(fit.rss / dof)) };
 }
 
 export interface RegressionOptions {
   timezone: TimeZoneMode;
   interval: string;
   halfLifeDays: number;
+  /** How the points of an interval are combined: the target's and the measures' (default mean). */
+  aggregate?: Aggregate;
+  measuresAggregate?: Aggregate;
+  /** Keep the sums of consecutive intervals (LagSums), for the autocorrelation of the residuals. */
+  lag?: boolean;
+  /** The series must hold one point per interval (see AlignOptions): the target's name, then each measure's. */
+  onePerInterval?: readonly string[];
+  /** An IPMVP baseline: learn only within its period. */
+  ipmvp?: IpmvpInfo;
 }
 
 /** The regression after learning the intervals of target and measures not learned yet (see alignRows). */
@@ -600,20 +775,38 @@ export function learnRegression(
   options: RegressionOptions,
   until: number
 ): RegressionModel {
-  const intervalMs = parseDuration(options.interval, 'interval');
+  const periods = periodsOf(options.interval, options.timezone);
   const k = features.length;
   const size = k + 1;
+  const aggregate = options.aggregate ?? 'mean';
+  const measuresAggregate = options.measuresAggregate ?? 'mean';
   const compatible =
-    previous && previous.features === k && previous.interval === options.interval && previous.timezone === options.timezone;
+    previous &&
+    previous.features === k &&
+    previous.interval === options.interval &&
+    previous.timezone === options.timezone &&
+    (previous.aggregate ?? 'mean') === aggregate &&
+    (previous.measuresAggregate ?? 'mean') === measuresAggregate &&
+    Boolean(previous.ipmvp) === Boolean(options.ipmvp);
   let xtx = compatible ? previous.xtx.slice() : new Array(size * size).fill(0);
   let xty = compatible ? previous.xty.slice() : new Array(size).fill(0);
   let yty = compatible ? previous.yty : 0;
   let weight = compatible ? previous.weight : 0;
   let lastDate = compatible ? previous.lastDate : null;
   let samples = compatible ? previous.samples : 0;
+  const lag: LagSums | undefined = options.lag
+    ? compatible && previous.lag
+      ? { ...previous.lag, xy: previous.lag.xy.slice(), xx: previous.lag.xx.slice() }
+      : { pairs: 0, yy: 0, xy: new Array(size).fill(0), xx: new Array(size * size).fill(0), last: null }
+    : undefined;
+  const from = options.ipmvp?.from ?? null;
+  const to = options.ipmvp?.to ?? null;
 
-  for (const row of alignRows([target, ...features], intervalMs, options.timezone, until)) {
+  const aggregates = [aggregate, ...features.map(() => measuresAggregate)];
+  for (const row of alignRows([target, ...features], periods, options.timezone, until, { aggregates, onePerInterval: options.onePerInterval })) {
     if (lastDate !== null && row.date <= lastDate) continue;
+    if (from !== null && row.date < from) continue;
+    if (to !== null && periods.next(row.date) > to) continue;
     const kept = lastDate === null ? 1 : decay(row.date - lastDate, options.halfLifeDays);
     if (kept !== 1) {
       xtx = xtx.map((v) => v * kept);
@@ -629,13 +822,28 @@ export function learnRegression(
     }
     yty += y * y;
     weight += 1;
+    if (lag) {
+      const last = lag.last;
+      if (last && periods.next(last[0]) === row.date) {
+        const yPrev = last[1];
+        const xPrev = [1, ...last.slice(2)];
+        lag.yy += y * yPrev;
+        for (let i = 0; i < size; i++) {
+          lag.xy[i] += x[i] * yPrev + xPrev[i] * y;
+          for (let j = 0; j < size; j++) lag.xx[i * size + j] += x[i] * xPrev[j];
+        }
+        lag.pairs++;
+      }
+      lag.last = [row.date, y, ...measures];
+    }
     lastDate = row.date;
     samples++;
   }
 
   // Solved from the sums as stored, so that a model learned again with nothing new is the same.
   const stored = { weight: compactSum(weight), xtx: xtx.map(compactSum), xty: xty.map(compactSum), yty: compactSum(yty) };
-  return {
+  const learnedNothing = compatible && samples === previous.samples;
+  const model: RegressionModel = {
     model: 'regression',
     version: MODEL_VERSION,
     features: k,
@@ -643,11 +851,25 @@ export function learnRegression(
     interval: options.interval,
     halfLifeDays: options.halfLifeDays,
     lastDate,
-    updatedAt: until,
+    // An IPMVP baseline keeps its date while it learns nothing — once its period is over, it no longer changes.
+    updatedAt: options.ipmvp && learnedNothing ? previous.updatedAt : until,
     samples,
     ...stored,
     ...solveRegression(stored.xtx, stored.xty, stored.yty, stored.weight, size),
   };
+  if (aggregate !== 'mean') model.aggregate = aggregate;
+  if (measuresAggregate !== 'mean') model.measuresAggregate = measuresAggregate;
+  if (lag) {
+    model.lag = {
+      pairs: lag.pairs,
+      yy: compactSum(lag.yy),
+      xy: lag.xy.map(compactSum),
+      xx: lag.xx.map(compactSum),
+      last: lag.last ? lag.last.map(compactSum) : null,
+    };
+  }
+  if (options.ipmvp) model.ipmvp = { from, to, variables: [...options.ipmvp.variables] };
+  return model;
 }
 
 /** The target the regression expects for these measures — undefined while it has no coefficients. */
@@ -657,4 +879,43 @@ export function regressionAt(model: RegressionModel, measures: number[]): number
     throw new Error(`the model was learned from ${model.features} measure(s), ${measures.length} given`);
   }
   return model.coefficients.reduce((acc, c, i) => acc + c * (i === 0 ? 1 : measures[i - 1]), 0);
+}
+
+/** How the series of a regression are combined per interval: the target's, then each measure's. */
+export function regressionAggregates(model: RegressionModel): Aggregate[] {
+  return [model.aggregate ?? 'mean', ...new Array(model.features).fill(model.measuresAggregate ?? 'mean')];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Savings ledger (IPMVP_TRACK_SAVINGS): the adjusted baseline and the measure, per interval
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** What the uncertainty of savings needs from the baseline (ASHRAE Guideline 14, Annex B). */
+export interface BaselineSnapshot {
+  /** Intervals learned (n) and parameters of the model (p). */
+  n: number;
+  p: number;
+  /** CV(RMSE), as a fraction (not %). */
+  cvrmse: number;
+  /** Lag-1 autocorrelation of the residuals, 0 to 0.99. */
+  rho: number;
+}
+
+/** One reporting interval: [start, adjusted baseline, measured]. */
+export type LedgerRow = [number, number, number];
+
+export interface SavingsLedger {
+  model: 'savings';
+  version: number;
+  /** The baseline's interval and clock: the rows are its intervals. */
+  interval: string;
+  timezone: TimeZoneMode;
+  /** The reporting period: intervals wholly within [from, to). */
+  from: number | null;
+  to: number | null;
+  /** The baseline's statistics when the rows were last tracked, for the uncertainty. */
+  baseline: BaselineSnapshot | null;
+  /** By date, one per interval tracked: tracking it again replaces it. */
+  rows: LedgerRow[];
+  updatedAt: number;
 }

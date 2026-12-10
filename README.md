@@ -330,3 +330,55 @@ The skill's examples show the four patterns: `endpoint-normal-behaviour-learn` a
 `endpoint-anomaly-detect` (a baseline, learned every night and scored every 15 minutes),
 `filter-clogging-forecast` (the days before a filter clogs), `fan-expected-power` (a regression, scored
 then learned every hour).
+
+## Energy and savings (IPMVP)
+
+The « Énergie et économies (IPMVP) » category (`ENERGY`) measures and verifies energy savings the way
+the IPMVP (EVO) and ASHRAE Guideline 14 describe: a **baseline** learned over a reference period says
+how the energy depends on its variables (the weather, the working days, a production); applied to the
+conditions of the reporting period it gives the **adjusted baseline**, what the building would have used
+without the improvement; the **avoided energy** is the adjusted baseline minus what was measured. Plain
+TypeScript again: the baseline is a regression learned from sums, one interval at a time, kept as JSON
+in an attribute.
+
+**From the building's measures, one point per interval** (a day by default; also `1h`, `1w`, `month`).
+An interval is given only when the readings cover it, so the partial days at the edges of a window are
+left out and the next run gives them whole.
+
+| Block | Gives |
+|---|---|
+| `TIMESERIES_CONSUMPTION` | The energy of each interval from a meter: `index` (a counter, each step shared out over its time; a reset counts as a restart from 0) or `power` (integrated: kW gives kWh). |
+| `TIMESERIES_DEGREE_DAYS` | Heating (or cooling) degree-days from the outdoor temperature, base 18 °C: from the day's time-weighted mean, `minmax` (Météo-France), or `hourly`. |
+| `TIMESERIES_DAY_TYPE` | 1 on working days, 0 otherwise — French public holidays and other days off available; with an `interval`, the number of working days in it. |
+
+**The baseline and the savings.**
+
+| Block | Does |
+|---|---|
+| `IPMVP_LEARN_BASELINE` | Energy ≈ a + b₁·variable₁ + …, learned only from the intervals wholly within `baselineStart` – `baselineEnd`. Learning every night from the last 2 days gives the model learned at once; after the period it no longer changes. |
+| `IPMVP_BASELINE_STATISTICS` | R², adjusted R², RMSE, CV(RMSE), NMBE, each coefficient's standard error and t-statistic, the lag-1 autocorrelation of the residuals, the checks and `valid`. Limits: CV(RMSE) ≤ 15 % and \|NMBE\| ≤ 5 % monthly, 30 % and 10 % for shorter intervals (Guideline 14); R² ≥ 0.75 and \|t\| ≥ 2 (common practice). |
+| `IPMVP_ADJUSTED_BASELINE` | Per interval: the adjusted baseline, the measure, or the savings — for a chart or a total over a window. |
+| `IPMVP_TRACK_SAVINGS` | A ledger of the reporting period: each interval's adjusted baseline and measure, replaced (never added) when tracked again, so cumulative savings stay right however often it runs. |
+| `IPMVP_SAVINGS` | Totals of the ledger: savings, %, adjusted baseline, measure, uncertainty — all, the last interval, this or last month or year. |
+
+- **Options.** B (retrofit isolation, all parameters measured) and C (whole facility): the same
+  analytic on a sub-meter of the equipment improved, or on the building's main meters. A (key parameter
+  measured, the others stipulated): no baseline regression — e.g. a lighting retrofit, power measured
+  before and after, hours agreed: (P before − P after) × hours with `SUBTRACT` and `MULTIPLY_PARAM`. D
+  (calibrated simulation) is out of scope.
+- **Uncertainty.** Guideline 14, Annex B (Reddy and Claridge): ΔE = t × 1.26 × CV(RMSE) ×
+  √((n/n′)·(1 + 2/n′)/m) × adjusted baseline, with n′ = n·(1 − ρ)/(1 + ρ) for the autocorrelation of
+  daily or hourly residuals, m the reporting intervals, t Student's t with n − p degrees of freedom.
+  The guideline asks for less than 50 % of the savings at 68 % confidence. ρ is told from sums kept
+  while learning, so the model keeps no residuals.
+- **Non-routine adjustments.** `nonRoutineAdjustment` adds a fixed energy to each interval's adjusted
+  baseline (a floor added, a new use); it can come from an attribute through `parameterInputs`.
+- **Monthly baselines** need whole months in a window: on the 1st, read the last 35 days, from endpoints
+  whose `timeSeries maxDay` keeps them. A daily baseline learns from the last 2 days, every night.
+- **Where they are kept.** `LOAD_PREDICTIVE_MODEL` / `SAVE_PREDICTIVE_MODEL` keep the baseline and the
+  ledger too (category « IPMVP » in the examples); a ledger of daily intervals grows by about 13 kB a year.
+
+The skill's examples: `ipmvp-baseline-and-savings-track` (every night: the energy of each day, the
+degree-days, the working days; learn the baseline over its period, then keep the ledger) and
+`ipmvp-savings-report` (every day: cumulative savings in kWh and %, their uncertainty at 90 %, last
+month's savings, the baseline's CV(RMSE) and R²).

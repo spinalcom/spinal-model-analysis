@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-150 blocks, from spinal-model-analysis 3.6.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+158 blocks, from spinal-model-analysis 3.7.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -85,6 +85,19 @@ Trends, time left before a limit, anomalies, and models that learn the normal be
 - `LEARN_REGRESSION(model: object | string, target: SpinalDateValue[], ...measures: SpinalDateValue[]) → object` · interval, halfLifeDays, timezone — Learns how a measure depends on others — an expected-behaviour model: e.g.
 - `MODEL_ANOMALY_SCORE(model: object | string, actual: SpinalDateValue[] | number | string, ...measures?: SpinalDateValue[] | number | string) → number` · reduce, minSamples, minStd — How far a measure is from what a learned model expects, in standard deviations: 0 is normal, beyond ±3 rare, signed (positive: higher than expected; ABS for both ways).
 - `MODEL_EXPECTED_VALUE(model: object | string, ...measures?: SpinalDateValue[] | number | string) → number` · minSamples, defaultOnEmpty — The value a learned model expects: with a baseline, the normal value of the run's hour; with a regression, the value expected from the measures wired after the model (values, or series whose last p…
+
+## Energy & savings (IPMVP) — `blocks/ENERGY.md`
+
+Energy per day from a meter, degree-days, and the measurement and verification of savings: baseline, adjusted baseline, avoided energy, uncertainty.
+
+- `TIMESERIES_CONSUMPTION(series: SpinalDateValue[]) → SpinalDateValue[]` · source, interval, factor, maxGap, partial, timezone — The energy of each day (or hour, week, month) from a meter, dated at the interval's start.
+- `TIMESERIES_DEGREE_DAYS(temperature: SpinalDateValue[]) → SpinalDateValue[]` · kind, base, method, interval, maxGap, timezone — Degree-days (DJU) from the outdoor temperature: for each day, how far it was below the base (heating, default) or above it (cooling), summed over each interval — the weather variable of an energy b…
+- `TIMESERIES_DAY_TYPE(series: SpinalDateValue[]) → SpinalDateValue[]` · days, publicHolidays, holidays, interval, timezone — A calendar variable: for each point of a series, 1 when its day is a working day — one of "days" (Monday to Friday by default), not a holiday — else 0, at the point's date.
+- `IPMVP_LEARN_BASELINE(model: object | string, energy: SpinalDateValue[], ...variables?: SpinalDateValue[]) → object` · baselineStart*, baselineEnd*, interval, variableNames, timezone — Learns the baseline of an IPMVP measurement and verification (options B and C): how the energy measured during the baseline period depends on its variables — degree-days, working days, a production…
+- `IPMVP_BASELINE_STATISTICS(model: object | string) → object` · maxCvrmse, maxNmbe, minR2, minTStat — How good a baseline is, by the statistics of ASHRAE Guideline 14 and IPMVP — an object: "r2" (share of the energy's variation the variables explain), "cvrmse" and "nmbe" (%, the spread and the bias…
+- `IPMVP_ADJUSTED_BASELINE(model: object | string, energy: SpinalDateValue[], ...variables?: SpinalDateValue[]) → SpinalDateValue[]` · result, nonRoutineAdjustment — The adjusted baseline: for each interval of the energy series, the energy the baseline expects under that interval's conditions (its variables) — what the building would have used without the impro…
+- `IPMVP_TRACK_SAVINGS(ledger: object | string, model: object | string, energy: SpinalDateValue[], ...variables?: SpinalDateValue[]) → object` · reportingStart, reportingEnd, nonRoutineAdjustment, timezone — Keeps the savings of the reporting period, interval by interval, in a ledger: for each interval over at the run's time, within the reporting period ("reportingStart", the end of the baseline period…
+- `IPMVP_SAVINGS(ledger: object | string) → number` · result, range, from, to, confidence, defaultOnEmpty — Totals a savings ledger (IPMVP_TRACK_SAVINGS) over a range of the reporting period.
 
 ## Numbers — `blocks/NUMBER.md`
 

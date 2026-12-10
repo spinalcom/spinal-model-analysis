@@ -24,7 +24,9 @@ import {
   learnRegression,
   numberParam,
   parseDuration,
+  periodsOf,
   readModel,
+  regressionAggregates,
   reduceScores,
   regressionAt,
   resample,
@@ -151,9 +153,10 @@ function scoreAgainstModel(model: LearnedModel, actual: unknown, measures: unkno
   const minSamples = numberParam(params?.minSamples, 'minSamples', 10);
   const minStd = numberParam(params?.minStd, 'minStd', 0);
   const reduce = choiceParam(params?.reduce, 'reduce', REDUCES, 'mean');
-  const intervalMs = parseDuration(model.interval, 'interval');
 
+  if (model.model === 'savings') throw new Error(`${name}: a savings ledger is not a model — wire a model learned by LEARN_BASELINE, LEARN_REGRESSION or IPMVP_LEARN_BASELINE`);
   if (model.model === 'baseline') {
+    const intervalMs = parseDuration(model.interval, 'interval');
     if (measures.length > 0) throw new Error(`${name}: a baseline takes no measures — wire the model and the actual value only`);
     const scoreAt = (value: number, t: number): number | undefined => {
       const expected = baselineAt(model, t, minSamples);
@@ -177,7 +180,8 @@ function scoreAgainstModel(model: LearnedModel, actual: unknown, measures: unkno
     zScore(value - (regressionAt(model, xs) as number), 0, model.residualStd as number, minStd);
   if (isSeries(actual)) {
     if (!measures.every(isSeries)) throw new Error(`${name}: with a series as the actual value, the measures must be series too`);
-    const rows = alignRows([toPoints(actual, name), ...measures.map((m) => toPoints(m, name))], intervalMs, model.timezone);
+    const periods = periodsOf(model.interval, model.timezone);
+    const rows = alignRows([toPoints(actual, name), ...measures.map((m) => toPoints(m, name))], periods, model.timezone, undefined, { aggregates: regressionAggregates(model) });
     return reduceScores(rows.map((row) => residualScore(row.values[0], row.values.slice(1))), reduce);
   }
   return residualScore(toValue(actual, `${name} actual`), measures.map((m, i) => lastValue(m, `${name} measure ${i + 1}`)));
@@ -190,24 +194,24 @@ export const PREDICTIVE_ALGORITHMS: AlgorithmDefinition[] = [
     description:
       'Puts a timeseries on regular intervals — one point per interval, dated at its start: the mean (default), ' +
       'min, max, sum, first, last value or the count of the points in it. Intervals that divide a day ("15m", "1h") ' +
-      'start at midnight, whole days at midnight and whole weeks on a Monday. Use it before a trend over weeks ' +
+      'start at midnight, whole days at midnight, whole weeks on a Monday and months on their first day. Use it before a trend over weeks ' +
       '(the daily mean hides the daily cycle) or to compare series read at different rates. "fill" gives a value to ' +
       'the intervals without points: none (they are left out, default), the previous value, or zero.',
     inputs: [{ name: 'series', types: ['SpinalDateValue[]'], description: 'The timeseries ({ date, value }[]) to resample.', required: true }],
     outputType: 'SpinalDateValue[]',
     parameters: [
-      { name: 'interval', type: 'string', description: 'The length of an interval: "15m", "1h", "1d", "1w"… (a number is minutes).', required: true },
+      { name: 'interval', type: 'string', description: 'The length of an interval: "15m", "1h", "1d", "1w"… (a number is minutes), or calendar months: "month", "3mo" (quarters), "12mo" (years).', required: true },
       { name: 'aggregate', type: 'string', description: 'The value of an interval, from its points: mean (default), min, max, sum, first, last or count.', options: [...AGGREGATES], default: 'mean', required: false },
       { name: 'fill', type: 'string', description: 'Intervals without points: "none" leaves them out (default), "previous" repeats the value before, "zero" gives 0.', options: [...FILLS], default: 'none', required: false },
       TIMEZONE_PARAM,
     ],
     keywords: ['rééchantillonner', 'agréger', 'aggregate', 'downsample', 'moyenne horaire', 'moyenne journalière', 'daily', 'hourly', 'bucket', 'grille'],
     run: async (input, params): AlgorithmRunResult => {
-      const intervalMs = parseDuration(params?.interval, 'interval');
       const aggregate = choiceParam(params?.aggregate, 'aggregate', AGGREGATES, 'mean');
       const fill = choiceParam(params?.fill, 'fill', FILLS, 'none');
       const zone = choiceParam(params?.timezone, 'timezone', ZONES, 'local');
-      return resample(toPoints(input, 'TIMESERIES_RESAMPLE'), intervalMs, aggregate, zone, fill) as any;
+      const periods = periodsOf(params?.interval, zone);
+      return resample(toPoints(input, 'TIMESERIES_RESAMPLE'), periods, aggregate, zone, fill) as any;
     },
   }),
 
@@ -342,12 +346,13 @@ export const PREDICTIVE_ALGORITHMS: AlgorithmDefinition[] = [
     description:
       'Reads a model kept in an attribute of a node (by SAVE_PREDICTIVE_MODEL) — or nothing (null) when the node has ' +
       'none yet, which the learning blocks take as « start from scratch ». Wire it to LEARN_BASELINE / ' +
-      'LEARN_REGRESSION to go on learning, or to MODEL_ANOMALY_SCORE / MODEL_EXPECTED_VALUE to use it. Fails when the ' +
+      'LEARN_REGRESSION to go on learning, or to MODEL_ANOMALY_SCORE / MODEL_EXPECTED_VALUE to use it. It also reads ' +
+      'an IPMVP baseline (IPMVP_LEARN_BASELINE) and a savings ledger (IPMVP_TRACK_SAVINGS). Fails when the ' +
       'attribute holds something else than a model: delete the attribute to start again.',
     inputs: [{ name: 'node', types: ['SpinalNode'], description: 'The node the model is kept on — usually the equipment.', required: true }],
     outputType: 'object',
     parameters: MODEL_STORE_PARAMS,
-    keywords: ['modèle', 'model', 'charger', 'load', 'lire', 'apprentissage', 'machine learning', 'ML', 'IA', 'AI', 'maintenance prédictive'],
+    keywords: ['modèle', 'model', 'charger', 'load', 'lire', 'apprentissage', 'machine learning', 'ML', 'IA', 'AI', 'maintenance prédictive', 'IPMVP', 'baseline', 'référence', 'registre', 'ledger', 'économies', 'savings'],
     run: async (input, params): AlgorithmRunResult => {
       const name = 'LOAD_PREDICTIVE_MODEL';
       if (!isSpinalNode(input)) throw new Error(`${name}: expected a node`);
@@ -369,14 +374,15 @@ export const PREDICTIVE_ALGORITHMS: AlgorithmDefinition[] = [
     description:
       'Keeps a model in an attribute of a node, as JSON (created when missing) — written only when it changed. ' +
       'Learning again and saving every run keeps the model up to date; a model is a few kB at most (a baseline per ' +
-      'hour of the week is 168 values). A simulation does not save it, and neither does a replay. Returns the model.',
+      'hour of the week is 168 values). It also keeps an IPMVP baseline and a savings ledger (about 13 kB a year of ' +
+      'daily intervals). A simulation does not save it, and neither does a replay. Returns the model.',
     inputs: [
       { name: 'node', types: ['SpinalNode'], description: 'The node to keep the model on — usually the equipment.', required: true },
-      { name: 'model', types: ['object', 'string'], description: 'The model, from LEARN_BASELINE or LEARN_REGRESSION.', required: true },
+      { name: 'model', types: ['object', 'string'], description: 'The model, from LEARN_BASELINE, LEARN_REGRESSION or IPMVP_LEARN_BASELINE — or a ledger from IPMVP_TRACK_SAVINGS.', required: true },
     ],
     outputType: 'object',
     parameters: MODEL_STORE_PARAMS,
-    keywords: ['modèle', 'model', 'enregistrer', 'save', 'sauvegarder', 'stocker', 'apprentissage', 'machine learning', 'ML', 'IA', 'AI', 'maintenance prédictive'],
+    keywords: ['modèle', 'model', 'enregistrer', 'save', 'sauvegarder', 'stocker', 'apprentissage', 'machine learning', 'ML', 'IA', 'AI', 'maintenance prédictive', 'IPMVP', 'baseline', 'référence', 'registre', 'ledger', 'économies', 'savings'],
     run: async (input, params): AlgorithmRunResult => {
       const name = 'SAVE_PREDICTIVE_MODEL';
       if (!Array.isArray(input) || input.length < 2) throw new Error(`${name} expects 2 inputs: [node, model]`);
@@ -460,7 +466,7 @@ export const PREDICTIVE_ALGORITHMS: AlgorithmDefinition[] = [
     ],
     outputType: 'object',
     parameters: [
-      { name: 'interval', type: 'string', description: 'The series are averaged and paired per interval: "15m" (default), "1h"…', default: '15m', required: false },
+      { name: 'interval', type: 'string', description: 'The series are averaged and paired per interval: "15m" (default), "1h", "1d"… or "month".', default: '15m', required: false },
       { name: 'halfLifeDays', type: 'number', description: 'After this many days an interval weighs half as much (default 30); 0: it weighs as much forever.', default: 30, required: false },
       TIMEZONE_PARAM,
     ],
@@ -472,7 +478,7 @@ export const PREDICTIVE_ALGORITHMS: AlgorithmDefinition[] = [
       const previous = readModel(rawModel, `${name} model`);
       if (previous && previous.model !== 'regression') throw new Error(`${name}: the model given is a ${previous.model}, not a regression`);
       const interval = String(params?.interval ?? '').trim() || '15m';
-      parseDuration(interval, 'interval');
+      periodsOf(interval, 'local');
       return learnRegression(
         previous,
         toPoints(target, `${name} target`),
@@ -542,6 +548,7 @@ export const PREDICTIVE_ALGORITHMS: AlgorithmDefinition[] = [
       const [rawModel, ...measures] = Array.isArray(input) ? (input as unknown[]) : [input];
       const model = readModel(rawModel, `${name} model`);
       if (!model) return onEmpty(params, name, 'no model yet');
+      if (model.model === 'savings') throw new Error(`${name}: a savings ledger is not a model — IPMVP_SAVINGS reads it`);
       if (model.model === 'baseline') {
         if (measures.length > 0) throw new Error(`${name}: a baseline takes no measures — wire the model only`);
         const expected = baselineAt(model, referenceTimeOf(context), numberParam(params?.minSamples, 'minSamples', 1));

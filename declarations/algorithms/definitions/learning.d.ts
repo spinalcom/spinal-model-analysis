@@ -15,8 +15,11 @@ export declare const HOUR_MS: number;
 export declare const DAY_MS: number;
 export declare const WEEK_MS: number;
 export type TimeZoneMode = 'local' | 'utc';
-/** A model learned by LEARN_BASELINE or LEARN_REGRESSION, as stored. */
-export type LearnedModel = BaselineModel | RegressionModel;
+/**
+ * A model learned by LEARN_BASELINE, LEARN_REGRESSION or IPMVP_LEARN_BASELINE (a regression), or the
+ * savings ledger of IPMVP_TRACK_SAVINGS, as stored.
+ */
+export type LearnedModel = BaselineModel | RegressionModel | SavingsLedger;
 /** A duration: "15m", "1h", "30s", "1d", "1w", "500ms" — or a number, of minutes. */
 export declare function parseDuration(value: unknown, label: string): number;
 /** A parameter read as a number, or the fallback when it is left empty. */
@@ -39,6 +42,26 @@ export declare function toValue(value: unknown, label: string): number;
  * - any other interval is counted from 1970-01-01 UTC.
  */
 export declare function bucketStartOf(intervalMs: number, zone: TimeZoneMode): (t: number) => number;
+/**
+ * Regular intervals of time: fixed durations ("15m", "1h", "1d", "1w", see bucketStartOf) or calendar
+ * months ("month", "3mo" for quarters, "12mo" for years, starting in January).
+ */
+export interface Periods {
+    /** The start of the interval holding `t`. */
+    start(t: number): number;
+    /** The start of the interval after the one that starts at `start`. */
+    next(start: number): number;
+    /** About how long an interval is, ms (a month: 30 days) — to tell monthly data from hourly. */
+    typicalMs: number;
+}
+/** Whether an interval is given in calendar months ("month", "3mo"…). */
+export declare const isMonthInterval: (value: unknown) => boolean;
+/** Intervals of a fixed duration, in the zone (see bucketStartOf). */
+export declare function fixedPeriods(intervalMs: number, zone: TimeZoneMode): Periods;
+/** Calendar months, `count` at a time, counted from January; their first day at midnight, in the zone. */
+export declare function monthPeriods(count: number, zone: TimeZoneMode): Periods;
+/** The intervals an "interval" parameter names: a duration ("15m", "1h", "1d", "1w") or months ("month", "3mo"). */
+export declare function periodsOf(interval: unknown, zone: TimeZoneMode, label?: string): Periods;
 export type Aggregate = 'mean' | 'min' | 'max' | 'sum' | 'first' | 'last' | 'count';
 export declare const AGGREGATES: readonly Aggregate[];
 export type Fill = 'none' | 'previous' | 'zero';
@@ -46,7 +69,7 @@ export declare const FILLS: readonly Fill[];
 /** Buckets a resample may fill at most: past this the interval is surely too small for the window. */
 export declare const MAX_BUCKETS = 100000;
 /** The points grouped into regular buckets, one point per bucket (dated at its start). */
-export declare function resample(points: Point[], intervalMs: number, aggregate?: Aggregate, zone?: TimeZoneMode, fill?: Fill): Point[];
+export declare function resample(points: Point[], interval: number | Periods, aggregate?: Aggregate, zone?: TimeZoneMode, fill?: Fill): Point[];
 export type FitMethod = 'least-squares' | 'theil-sen';
 export declare const FIT_METHODS: readonly FitMethod[];
 /** A line through a series: value = intercept + slope × (t − t0), slope per ms. */
@@ -132,7 +155,7 @@ export interface RegressionModel {
     /** How many measures explain the target. */
     features: number;
     timezone: TimeZoneMode;
-    /** The target and the measures are averaged per interval and paired by interval. */
+    /** The target and the measures are combined per interval (see aggregate) and paired by interval. */
     interval: string;
     halfLifeDays: number;
     lastDate: number | null;
@@ -147,23 +170,112 @@ export interface RegressionModel {
     coefficients: number[] | null;
     /** Standard deviation of what the fit does not explain. */
     residualStd: number | null;
+    /** How the points of an interval are combined: the target's (absent: mean), and the measures' (absent: mean). */
+    aggregate?: Aggregate;
+    measuresAggregate?: Aggregate;
+    /** Sums over consecutive intervals, from which the autocorrelation of the residuals is told (IPMVP baselines). */
+    lag?: LagSums;
+    /** Set on an IPMVP baseline (IPMVP_LEARN_BASELINE): its period, and the names of its variables. */
+    ipmvp?: IpmvpInfo;
 }
 /**
- * The rows the target and the measures share: each series averaged per interval, kept where all
- * of them have a value; with `until`, only the intervals over by then.
+ * The sums that give the lag-1 autocorrelation of the residuals without keeping them: for each pair of
+ * consecutive intervals learned (t−1, t), e_t·e_{t−1} = y_t·y_{t−1} − β·(x_t·y_{t−1} + x_{t−1}·y_t) +
+ * βᵀ·(x_t·x_{t−1}ᵀ)·β, so Σ e_t·e_{t−1} follows from three sums and the final coefficients.
  */
-export declare function alignRows(series: Point[][], intervalMs: number, zone: TimeZoneMode, until?: number): {
+export interface LagSums {
+    /** Pairs of consecutive intervals learned. */
+    pairs: number;
+    /** Σ y_t·y_{t−1}. */
+    yy: number;
+    /** Σ (x_t·y_{t−1} + x_{t−1}·y_t), one per column of X. */
+    xy: number[];
+    /** Σ x_t·x_{t−1}ᵀ, row by row. */
+    xx: number[];
+    /** The last interval learned, [date, y, measure…]: paired with the next one when it follows it. */
+    last: number[] | null;
+}
+export interface IpmvpInfo {
+    /** The baseline period: only the intervals wholly within [from, to) are learned. Null: unbounded. */
+    from: number | null;
+    to: number | null;
+    /** The names of the variables, in the order they are wired (for the statistics). */
+    variables: string[];
+}
+export interface AlignOptions {
+    /** How each series is combined per interval, one per series (default: the mean). */
+    aggregates?: readonly Aggregate[];
+    /**
+     * The series must hold at most one point per interval — they were computed per interval already
+     * (TIMESERIES_CONSUMPTION, TIMESERIES_DEGREE_DAYS…) — named here, one per series, for the error.
+     */
+    onePerInterval?: readonly string[];
+}
+/**
+ * The rows the target and the measures share: each series combined per interval (the mean, unless
+ * `aggregates` says otherwise), kept where all of them have a value; with `until`, only the intervals
+ * over by then.
+ */
+export declare function alignRows(series: Point[][], interval: number | Periods, zone: TimeZoneMode, until?: number, options?: AlignOptions): {
     date: number;
     values: number[];
 }[];
 /** x solving A·x = b (n×n, row by row), by elimination with partial pivoting; undefined when singular. */
 export declare function solveLinear(a: number[], b: number[], n: number): number[] | undefined;
+/**
+ * The least-squares fit from the sums — coefficients (intercept first), the residual sum of squares
+ * and the normal matrix it was solved with — or undefined while there are not enough samples or the
+ * measures cannot be told apart.
+ */
+export declare function fitFromSums(xtx: number[], xty: number[], yty: number, weight: number, size: number): {
+    beta: number[];
+    rss: number;
+    normal: number[];
+} | undefined;
 export interface RegressionOptions {
     timezone: TimeZoneMode;
     interval: string;
     halfLifeDays: number;
+    /** How the points of an interval are combined: the target's and the measures' (default mean). */
+    aggregate?: Aggregate;
+    measuresAggregate?: Aggregate;
+    /** Keep the sums of consecutive intervals (LagSums), for the autocorrelation of the residuals. */
+    lag?: boolean;
+    /** The series must hold one point per interval (see AlignOptions): the target's name, then each measure's. */
+    onePerInterval?: readonly string[];
+    /** An IPMVP baseline: learn only within its period. */
+    ipmvp?: IpmvpInfo;
 }
 /** The regression after learning the intervals of target and measures not learned yet (see alignRows). */
 export declare function learnRegression(previous: RegressionModel | undefined, target: Point[], features: Point[][], options: RegressionOptions, until: number): RegressionModel;
 /** The target the regression expects for these measures — undefined while it has no coefficients. */
 export declare function regressionAt(model: RegressionModel, measures: number[]): number | undefined;
+/** How the series of a regression are combined per interval: the target's, then each measure's. */
+export declare function regressionAggregates(model: RegressionModel): Aggregate[];
+/** What the uncertainty of savings needs from the baseline (ASHRAE Guideline 14, Annex B). */
+export interface BaselineSnapshot {
+    /** Intervals learned (n) and parameters of the model (p). */
+    n: number;
+    p: number;
+    /** CV(RMSE), as a fraction (not %). */
+    cvrmse: number;
+    /** Lag-1 autocorrelation of the residuals, 0 to 0.99. */
+    rho: number;
+}
+/** One reporting interval: [start, adjusted baseline, measured]. */
+export type LedgerRow = [number, number, number];
+export interface SavingsLedger {
+    model: 'savings';
+    version: number;
+    /** The baseline's interval and clock: the rows are its intervals. */
+    interval: string;
+    timezone: TimeZoneMode;
+    /** The reporting period: intervals wholly within [from, to). */
+    from: number | null;
+    to: number | null;
+    /** The baseline's statistics when the rows were last tracked, for the uncertainty. */
+    baseline: BaselineSnapshot | null;
+    /** By date, one per interval tracked: tracking it again replaces it. */
+    rows: LedgerRow[];
+    updatedAt: number;
+}
