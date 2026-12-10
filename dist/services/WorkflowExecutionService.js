@@ -10,8 +10,10 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.describeFailurePlace = exports.describeItem = exports.DRY_RUN_INPUT_LIMITS = exports.describeValue = exports.foreachItemVirtualId = exports.FOREACH_ITEM_SUFFIX = exports.FOREACH_ITEM_PREFIX = exports.WORK_NODE_RESERVED_ID = void 0;
+const IWorkflowBlock_1 = require("../interfaces/IWorkflowBlock");
 const core_1 = require("../algorithms/definitions/core");
 const serialization_1 = require("./serialization");
+const parameterValues_1 = require("./parameterValues");
 const concurrency_1 = require("./concurrency");
 const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
 /**
@@ -147,7 +149,7 @@ class WorkflowExecutionService {
             for (const block of sorted) {
                 // Skip a block whose input/order dependency (within this dag) produced nothing:
                 // running it would just error on a missing input.
-                const blockedBy = [...block.inputBlockIds, ...block.orderBlockIds]
+                const blockedBy = (0, IWorkflowBlock_1.blockDependencyIds)(block)
                     .find((depId) => unavailableIds.has(depId));
                 if (blockedBy !== undefined) {
                     unavailableIds.add(block.id);
@@ -440,7 +442,7 @@ class WorkflowExecutionService {
      * Executes a normal (non-special) block by calling its algorithm from the registry.
      */
     executeNormalBlock(block, inputs, context) {
-        var _a, _b, _c, _d;
+        var _a, _b, _c;
         return __awaiter(this, void 0, void 0, function* () {
             const algorithm = this.registry.get(block.algorithmName);
             // Build the algorithm input:
@@ -457,32 +459,34 @@ class WorkflowExecutionService {
             else {
                 algInput = inputs;
             }
+            // The static parameters, with those other blocks give (parameterInputs) in their place.
+            const parameters = this.resolveParameters(block, algorithm.parameters, context);
             // A replay never runs a block that changes the present or acts outside, and an execution
             // that writes nothing never runs a block that writes: decided here, with the block's actual
-            // input (an HTTP command can be wired: a GET reads, a POST acts).
+            // input and parameters (an HTTP command can be wired: a GET reads, a POST acts).
             if ((_a = context.execution) === null || _a === void 0 ? void 0 : _a.replay) {
-                const behaviour = (0, core_1.replayBehaviourOf)(algorithm, block.parameters, algInput);
+                const behaviour = (0, core_1.replayBehaviourOf)(algorithm, parameters, algInput);
                 if (behaviour && (0, core_1.isHeldBackInReplay)(behaviour))
                     return { reason: 'replay', replay: behaviour };
             }
             if ((_b = context.execution) === null || _b === void 0 ? void 0 : _b.dryRun) {
-                const behaviour = (0, core_1.dryRunBehaviourOf)(algorithm, block.parameters, algInput);
+                const behaviour = (0, core_1.dryRunBehaviourOf)(algorithm, parameters, algInput);
                 if (behaviour === 'held') {
                     return {
                         reason: 'dryRun',
                         dryRun: {
                             behaviour,
                             input: (0, serialization_1.compactValue)(algInput, exports.DRY_RUN_INPUT_LIMITS),
-                            parameters: Object.assign({}, ((_c = block.parameters) !== null && _c !== void 0 ? _c : {})),
+                            parameters: Object.assign({}, parameters),
                         },
                     };
                 }
             }
             // Build algorithm run context
-            const algContext = Object.assign({ selfNode: context.workNode, execution: context.execution, inputCount: inputs.length, blockName: block.name }, (((_d = context.place) === null || _d === void 0 ? void 0 : _d.length) ? { within: context.place } : {}));
+            const algContext = Object.assign({ selfNode: context.workNode, execution: context.execution, inputCount: inputs.length, blockName: block.name }, (((_c = context.place) === null || _c === void 0 ? void 0 : _c.length) ? { within: context.place } : {}));
             let output;
             try {
-                output = yield algorithm.run(algInput, block.parameters, algContext);
+                output = yield algorithm.run(algInput, parameters, algContext);
             }
             catch (error) {
                 const baseMessage = error instanceof Error ? error.message : String(error);
@@ -509,6 +513,25 @@ class WorkflowExecutionService {
     // ─────────────────────────────────────────────────────
     //  INPUT RESOLUTION
     // ─────────────────────────────────────────────────────
+    /**
+     * The parameters a block runs with: its static ones, and for each parameter another block
+     * gives (parameterBlockIds), that block's output converted to the parameter's type — unless
+     * it is no value (null, undefined, blank), which leaves the static value.
+     */
+    resolveParameters(block, declared, context) {
+        var _a, _b;
+        const parameters = Object.assign({}, ((_a = block.parameters) !== null && _a !== void 0 ? _a : {}));
+        for (const [name, sourceId] of Object.entries((_b = block.parameterBlockIds) !== null && _b !== void 0 ? _b : {})) {
+            if (!context.blockOutputs.has(sourceId)) {
+                throw new Error(`parameter "${name}" is given by block "${sourceId}", which has not run yet. ` +
+                    'Check for missing dependencies or cycles.');
+            }
+            const value = (0, parameterValues_1.coerceParameterValue)(context.blockOutputs.get(sourceId), declared.find((parameter) => parameter.name === name), name);
+            if (value !== undefined)
+                parameters[name] = value;
+        }
+        return parameters;
+    }
     /**
      * Resolves the ordered inputs for a block from previously computed block outputs.
      */
@@ -544,7 +567,7 @@ class WorkflowExecutionService {
             inProgress.add(block.id);
             // Visit all predecessors first: data inputs AND order-only deps (`after`).
             // Both constrain ordering; only inputBlockIds carry data (see resolveInputs).
-            const predecessors = [...block.inputBlockIds, ...block.orderBlockIds];
+            const predecessors = (0, IWorkflowBlock_1.blockDependencyIds)(block);
             for (const depId of predecessors) {
                 const dep = blockMap.get(depId);
                 if (dep) {

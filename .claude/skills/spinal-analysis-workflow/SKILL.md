@@ -68,6 +68,12 @@ in the other two.
   to the first input and `Point` to the second. Besides refs of the same workflow, a ref can be `$node`,
   or the `itemRef` of an enclosing FOREACH / FILTER.
 - `parameters` — static settings, by exact name. Numbers as numbers, booleans as booleans.
+- `parameterInputs` — parameters given by other blocks: `{ "processName": "Process of the row" }`
+  sets `processName` from the output of the `Process of the row` block at each run, converted to the
+  parameter's type and checked against its choices. Same refs as `inputs`. The static value in
+  `parameters` stays as the fallback when the output is null or blank; a required parameter given this
+  way may be left out of `parameters`. Use it when a setting comes from data (an Excel column, an
+  attribute, a computed text): any parameter of any block, except FETCH_INPUT_REGISTER's `registerName`.
 - `after` — refs that must run before this block when no data flows between them (rare).
 
 A block whose name ends in `_PARAM` takes its value from a parameter; the same name without it takes
@@ -269,6 +275,11 @@ analytic runs again at every trigger, on every work node, so:
 - **A lookup that finds nothing.** FIND_NODE, GET_NODE_CHILD and GET_NODE_PARENT fail when nothing
   matches. To skip what is missing, set `"ifNotFound": "null"` and test the result with EXISTS inside a
   FILTER — see `reference/examples/floor-average-temperature.json`.
+- **A chain of children blocks.** To reach a node several levels down (floor → room → equipment →
+  endpoint), use one GET_NODES_BY_PATH, one step per line with its filters, rather than a chain of
+  GET_NODE_CHILDREN / GET_NODE_CHILD / FILTER_NODE. It loads no more than the chain, and filters at each
+  level before going down. Avoid FIND_IN_CONTEXT when the path is known: it loads everything under
+  its start.
 - **Loose regexes.** `regex` on GET_NODE_CHILDREN matches the relation name and `regexFilter` matches a
   property: `"hasGeographicRoom"` also matches `groupHasGeographicRoom`. Anchor them: `"^hasGeographicRoom$"`.
 - **Resolver with two ends.** The work nodes are the output of the resolver's last block — the one no

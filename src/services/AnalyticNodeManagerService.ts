@@ -48,7 +48,7 @@ import { VERSION } from '../version';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
 import { WORK_NODE_RESERVED_ID, FOREACH_ITEM_PREFIX, FOREACH_ITEM_SUFFIX } from './WorkflowExecutionService';
 import { IAnalysisConfigJSON, IWorkflowConfigJSON, IBlockConfigJSON, ITriggerConfigJSON, IConcurrencyConfig, ConcurrencyMode, AnalysisStatus, ErrorPolicy, IReportSettings } from '../interfaces/IAnalysisConfigJSON';
-import { IWorkflowBlock, ISubWorkflow } from '../interfaces/IWorkflowBlock';
+import { IWorkflowBlock, ISubWorkflow, blockDependencyIds } from '../interfaces/IWorkflowBlock';
 
 export default class AnalyticNodeManagerService {
   // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -645,6 +645,14 @@ export default class AnalyticNodeManagerService {
       config.after = block.orderBlockIds.map((id) => this.idToInputRef(id, idToRef, parentIdToRef));
     }
 
+    // Parameters given by other blocks — emit refs, same id→ref mapping as inputs.
+    const parameterBlockIds = Object.entries(block.parameterBlockIds ?? {});
+    if (parameterBlockIds.length > 0) {
+      config.parameterInputs = Object.fromEntries(
+        parameterBlockIds.map(([name, id]) => [name, this.idToInputRef(id, idToRef, parentIdToRef)])
+      );
+    }
+
     if (block.registerAs) {
       config.registerAs = block.registerAs;
     }
@@ -722,7 +730,7 @@ export default class AnalyticNodeManagerService {
       if (visited.has(block.id)) return;
       visited.add(block.id);
       // Predecessors = data inputs + order-only deps, so dependents serialize after both.
-      for (const depId of [...block.inputBlockIds, ...(block.orderBlockIds ?? [])]) {
+      for (const depId of blockDependencyIds(block)) {
         const dep = blockMap.get(depId);
         if (dep) visit(dep);
       }

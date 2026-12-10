@@ -229,12 +229,13 @@ class AnalysisReplayService {
             for (const [workflow, node] of workflows) {
                 const dag = yield this.blockManager.loadWorkflowDAG(node);
                 const visit = (blocks) => {
+                    var _a;
                     for (const block of blocks) {
                         if (this.registry.has(block.algorithmName)) {
                             const algorithm = this.registry.get(block.algorithmName);
                             const behaviour = (0, core_1.replayBehaviourOf)(algorithm, block.parameters);
                             if (behaviour) {
-                                notes.push(Object.assign({ workflow, block: block.name, algorithm: block.algorithmName, behaviour }, (typeof algorithm.replay === 'function' && block.inputBlockIds.length > 0
+                                notes.push(Object.assign({ workflow, block: block.name, algorithm: block.algorithmName, behaviour }, (typeof algorithm.replay === 'function' && (block.inputBlockIds.length > 0 || Object.keys((_a = block.parameterBlockIds) !== null && _a !== void 0 ? _a : {}).length > 0)
                                     ? { decidedAtRunTime: true }
                                     : {})));
                             }

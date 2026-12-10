@@ -138,6 +138,8 @@ export const REGISTER_ALGORITHMS: AlgorithmDefinition[] = [
                 type: 'string',
                 description: 'Name of the register to fetch (e.g., I0)',
                 required: true,
+                // Read before the run (what a COV trigger binds on), so it cannot come from a block.
+                dynamic: false,
             },
         ],
         run: async (): AlgorithmRunResult => {

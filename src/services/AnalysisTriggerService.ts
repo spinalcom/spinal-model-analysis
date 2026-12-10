@@ -8,6 +8,7 @@ import { ITriggerConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
 import WorkflowExecutionService, { WorkflowExecutionContext } from './WorkflowExecutionService';
+import { IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
 import {
     AlgorithmRegistry,
     ExecutionMetadata,
@@ -200,10 +201,15 @@ export default class AnalysisTriggerService {
         const nodes = workNodes ?? (await this.resolveCOVWorkNodes(analysisNode));
         const bindings: ICOVBindingResult[] = [];
         const skipped: ICOVBindingSkip[] = [];
+        if (nodes.length === 0) return { bindings, skipped };
+        // Read once and run on every work node, rather than read again for each of them.
+        const inputDAG = await this.blockManager.loadWorkflowDAG(
+            await this.nodeManager.getAnalysisInputNode(analysisNode)
+        );
         for (const workNode of nodes) {
             let inputRegisters: Map<string, unknown>;
             try {
-                inputRegisters = await this.executeInputWorkflow(analysisNode, workNode);
+                inputRegisters = await this.executeInputWorkflow(inputDAG, workNode);
             } catch (error: any) {
                 const message = error instanceof Error ? error.message : String(error);
                 skipped.push({ workNode, reason: `input workflow failed: ${message}` });
@@ -269,12 +275,9 @@ export default class AnalysisTriggerService {
     }
 
     private async executeInputWorkflow(
-        analysisNode: SpinalNode<any>,
+        dag: IWorkflowDAG,
         workNode: SpinalNode<any>
     ): Promise<Map<string, unknown>> {
-        const inputNode = await this.nodeManager.getAnalysisInputNode(analysisNode);
-        const dag = await this.blockManager.loadWorkflowDAG(inputNode);
-
         if (dag.blocks.length === 0) {
             return new Map();
         }
@@ -293,7 +296,7 @@ export default class AnalysisTriggerService {
     private findLeafBlock(blocks: any[]): any {
         const dependedOnIds = new Set<string>();
         for (const block of blocks) {
-            for (const depId of [...block.inputBlockIds, ...(block.orderBlockIds ?? [])]) {
+            for (const depId of blockDependencyIds(block)) {
                 dependedOnIds.add(depId);
             }
         }

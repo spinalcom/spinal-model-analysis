@@ -26,16 +26,6 @@ export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dr
 }
 /** Points listed by a dry run, at most; beyond, AnalysisExecutionResult.dryRun.omittedWrites counts them. */
 export declare const MAX_DRY_RUN_WRITES = 500;
-/**
- * Orchestrates the full analysis execution pipeline:
- *
- * 1. **Anchor Resolution** — Retrieve the target node linked to the analysis anchor
- * 2. **Worknode Resolution** — Run the worknode resolver workflow DAG on the anchor target
- *    to produce a list of work nodes (defaults to [targetNode] if no resolver blocks)
- * 3. **Per Work Node Execution** — For each work node:
- *    a. Run the **Input Workflow** DAG → populates named input registers (I0, I1, ...)
- *    b. Run the **Execution Workflow** DAG → performs the actual work, using input registers
- */
 export default class AnalysisExecutionService {
     private readonly nodeManager;
     private readonly blockManager;
@@ -102,6 +92,8 @@ export default class AnalysisExecutionService {
      * @returns A record of block outputs keyed by block name (ref)
      */
     private executeExecutionWorkflow;
+    /** Reads the input and execution workflows of the analysis, for one run (see RunWorkflows). */
+    private loadRunWorkflows;
     /**
      * Finds the leaf block in a DAG — the block that no other block depends on.
      * If multiple leaves exist, returns the last one in the blocks array.

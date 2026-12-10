@@ -205,6 +205,18 @@ export interface IBlockConfigJSON {
      */
     after?: string[];
     /**
+     * Parameters given by other blocks: parameter name → ref of the block (or itemRef, or
+     * '$node') whose output is the parameter's value at each run. It wins over the static value
+     * of `parameters`, which stays as the fallback when the output is null, undefined or blank.
+     * The value is converted to the parameter's declared type (a number, true / false, a text)
+     * and checked against its choices. Accepts the same refs as `inputs`, and orders the block
+     * after its source like they do.
+     *
+     * e.g. `{ "processName": "Process of the row" }` on a CREATE_TICKET in a FOREACH over the
+     * rows of an Excel file: each ticket lands in the process its row names.
+     */
+    parameterInputs?: Record<string, string>;
+    /**
      * For FOREACH / FILTER blocks only.
      * The name by which the current iteration element is referenced inside the sub-workflow.
      * Sub-blocks use this name in their `inputs` array to access the element.

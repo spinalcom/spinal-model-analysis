@@ -81,6 +81,7 @@ exports.ALGORITHM_KEYWORDS = {
     SET_NODE_INFO_PARAM: ['renommer', 'rename', 'propriété', 'property'],
     GET_NODE_CHILDREN: ['relation', 'fils', 'descendants'],
     GET_NODE_PARENTS: ['relation', 'ancêtres', 'ancestors'],
+    GET_NODES_BY_PATH: ['chemin', 'path', 'descendre', 'niveaux', 'levels', 'profondeur', 'depth', 'enfants', 'children', 'sous', 'arborescence', 'tree', 'naviguer'],
     FIND_IN_CONTEXT: ['recherche', 'search', 'type', 'tous', 'all', 'descendants', 'findInContext'],
     GET_NODE_INFO: ['nom', 'name', 'type', 'id', 'propriété', 'property'],
     GET_NODE_CHILD: ['recherche', 'search', 'regex', 'fils', 'relation'],

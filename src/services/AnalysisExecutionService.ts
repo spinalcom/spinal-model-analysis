@@ -6,7 +6,7 @@ import {
     DryRunWrite,
     ExecutionMetadata,
 } from '../algorithms/definitions/core';
-import { IWorkflowBlock } from '../interfaces/IWorkflowBlock';
+import { IWorkflowBlock, IWorkflowDAG, blockDependencyIds } from '../interfaces/IWorkflowBlock';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
@@ -96,6 +96,16 @@ function dryRunResult(options: AnalysisRunOptions | undefined, writes: DryRunWri
  *    a. Run the **Input Workflow** DAG → populates named input registers (I0, I1, ...)
  *    b. Run the **Execution Workflow** DAG → performs the actual work, using input registers
  */
+/**
+ * The input and execution workflows of an analysis, read from the graph once per run and shared
+ * by every work node of that run: the DAG is the same for all of them, and is only read while
+ * it runs.
+ */
+interface RunWorkflows {
+    input: IWorkflowDAG;
+    execution: IWorkflowDAG;
+}
+
 export default class AnalysisExecutionService {
     private readonly nodeManager: AnalyticNodeManagerService;
     private readonly blockManager: WorkflowBlockManagerService;
@@ -163,10 +173,13 @@ export default class AnalysisExecutionService {
             `${concurrency.mode === 'BOUNDED' ? ` (limit ${concurrency.limit})` : ''}`
         );
 
+        // Read once for the whole run, not once per work node: 500 rooms would otherwise walk
+        // the workflow blocks in the graph 1 000 times for the same two DAGs.
+        const workflows = workNodes.length > 0 ? await this.loadRunWorkflows(analysisNode) : undefined;
         const results = await runWithConcurrency(
             workNodes,
             concurrency,
-            (workNode) => this.executeOnWorkNode(analysisNode, workNode, execution)
+            (workNode) => this.executeOnWorkNode(analysisNode, workNode, execution, workflows!)
         );
 
         logMessage(
@@ -221,7 +234,12 @@ export default class AnalysisExecutionService {
             `on "${workNode.getName().get()}"`
         );
 
-        const result = await this.executeOnWorkNode(analysisNode, workNode, execution);
+        const result = await this.executeOnWorkNode(
+            analysisNode,
+            workNode,
+            execution,
+            await this.loadRunWorkflows(analysisNode)
+        );
 
         return {
             analysisName,
@@ -280,7 +298,8 @@ export default class AnalysisExecutionService {
     private async executeOnWorkNode(
         analysisNode: SpinalNode<any>,
         workNode: SpinalNode<any>,
-        execution: ExecutionMetadata
+        execution: ExecutionMetadata,
+        workflows: RunWorkflows
     ): Promise<WorkNodeExecutionResult> {
         const workNodeName = workNode.getName().get();
         logMessage(`[AnalysisExecution] Processing work node: ${workNodeName}`);
@@ -295,7 +314,7 @@ export default class AnalysisExecutionService {
 
         try {
             const inputRegisters = await this.executeInputWorkflow(
-                analysisNode,
+                workflows.input,
                 workNode,
                 execution,
                 failures,
@@ -309,7 +328,7 @@ export default class AnalysisExecutionService {
             );
 
             const executionOutputs = await this.executeExecutionWorkflow(
-                analysisNode,
+                workflows.execution,
                 workNode,
                 inputRegisters,
                 execution,
@@ -448,17 +467,12 @@ export default class AnalysisExecutionService {
      * @returns The populated input registers map
      */
     private async executeInputWorkflow(
-        analysisNode: SpinalNode<any>,
+        dag: IWorkflowDAG,
         workNode: SpinalNode<any>,
         execution: ExecutionMetadata,
         failures?: BlockFailure[],
         subWorkflows?: SubWorkflowTrace[]
     ): Promise<Map<string, unknown>> {
-        const inputNode =
-            await this.nodeManager.getAnalysisInputNode(analysisNode);
-
-        const dag = await this.blockManager.loadWorkflowDAG(inputNode);
-
         if (dag.blocks.length === 0) {
             return new Map();
         }
@@ -488,18 +502,13 @@ export default class AnalysisExecutionService {
      * @returns A record of block outputs keyed by block name (ref)
      */
     private async executeExecutionWorkflow(
-        analysisNode: SpinalNode<any>,
+        dag: IWorkflowDAG,
         workNode: SpinalNode<any>,
         inputRegisters: Map<string, unknown>,
         execution: ExecutionMetadata,
         failures?: BlockFailure[],
         subWorkflows?: SubWorkflowTrace[]
     ): Promise<Record<string, unknown>> {
-        const workflowNode =
-            await this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode);
-
-        const dag = await this.blockManager.loadWorkflowDAG(workflowNode);
-
         if (dag.blocks.length === 0) {
             return {};
         }
@@ -523,6 +532,19 @@ export default class AnalysisExecutionService {
     //  HELPERS
     // ─────────────────────────────────────────────────────
 
+    /** Reads the input and execution workflows of the analysis, for one run (see RunWorkflows). */
+    private async loadRunWorkflows(analysisNode: SpinalNode<any>): Promise<RunWorkflows> {
+        const [inputNode, executionNode] = await Promise.all([
+            this.nodeManager.getAnalysisInputNode(analysisNode),
+            this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode),
+        ]);
+        const [input, execution] = await Promise.all([
+            this.blockManager.loadWorkflowDAG(inputNode),
+            this.blockManager.loadWorkflowDAG(executionNode),
+        ]);
+        return { input, execution };
+    }
+
     /**
      * Finds the leaf block in a DAG — the block that no other block depends on.
      * If multiple leaves exist, returns the last one in the blocks array.
@@ -531,7 +553,7 @@ export default class AnalysisExecutionService {
         // Collect all block IDs some other block depends on (as a data input or an `after`)
         const dependedOnIds = new Set<string>();
         for (const block of blocks) {
-            for (const depId of [...block.inputBlockIds, ...block.orderBlockIds]) {
+            for (const depId of blockDependencyIds(block)) {
                 dependedOnIds.add(depId);
             }
         }

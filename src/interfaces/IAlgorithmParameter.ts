@@ -15,4 +15,10 @@ export interface IAlgorithmParameter {
   default?: string | number | boolean;
   /** Long text (a mail body, a JSON document, a curl command): a builder gives it a multi-line field. */
   multiline?: boolean;
+  /**
+   * False for a parameter that must stay static: another block cannot give it (`parameterInputs`).
+   * Default true — any parameter can be given by a block. False for the few that something reads
+   * before the run, such as the register a COV trigger binds on.
+   */
+  dynamic?: boolean;
 }
