@@ -64,16 +64,8 @@ function warningsOf(config) {
 
   for (const name of ['worknodeResolver', 'inputWorkflow', 'executionWorkflow']) {
     for (const [block, where] of walk(config[name]?.blocks, name)) {
+      // The inputs (how many, of which type) are checked by the module itself.
       if (!registry.has(block.algorithmName)) continue;
-      const definition = registry.get(block.algorithmName);
-      const wired = (block.inputs ?? []).length;
-      const required = definition.inputs.filter((input) => input.required !== false).length;
-      const variadic = definition.inputs.some((input) => input.variadic);
-      const names = definition.inputs.map((input) => input.name).join(', ') || 'none';
-      if (wired < required) warnings.push(`${where}: ${block.algorithmName} needs ${required} input(s) (${names}), ${wired} wired`);
-      if (!variadic && wired > definition.inputs.length) {
-        warnings.push(`${where}: ${block.algorithmName} takes ${definition.inputs.length} input(s) (${names}), ${wired} wired`);
-      }
       if (block.algorithmName === 'FETCH_INPUT_REGISTER' && !registers.has(String(block.parameters?.registerName))) {
         warnings.push(`${where}: register "${block.parameters?.registerName}" is never set — no inputWorkflow block has "registerAs": "${block.parameters?.registerName}"`);
       }

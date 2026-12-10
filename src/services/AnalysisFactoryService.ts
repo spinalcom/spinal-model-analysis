@@ -31,6 +31,7 @@ import { ALGORITHM_REGISTRY } from '../algorithms/algorithms';
 import { AlgorithmDefinition, AlgorithmRegistry } from '../algorithms/definitions/core';
 import { compileRegex, checkRegexFlags } from '../algorithms/definitions/regex';
 import { parseNodePath } from '../algorithms/definitions/nodePath';
+import { areFlowTypesCompatible, flowTypeKey, isNodeFlowType } from './flowTypes';
 import {
     attributeService,
 } from 'spinal-env-viewer-plugin-documentation-service';
@@ -40,6 +41,24 @@ const isBlankParameter = (value: unknown): boolean =>
     value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * The types the module's blocks use (normalized), read once from its catalog: the types an input
+ * check knows. Any other type — one a block added to a custom registry brings, a typo — is
+ * unknown, and accepted.
+ */
+let KNOWN_FLOW_TYPES: Set<string> | undefined;
+function knownFlowTypes(): Set<string> {
+    if (!KNOWN_FLOW_TYPES) {
+        KNOWN_FLOW_TYPES = new Set();
+        for (const definition of ALGORITHM_REGISTRY.list()) {
+            KNOWN_FLOW_TYPES.add(flowTypeKey(definition.outputType));
+            for (const input of definition.inputs) for (const type of input.types) KNOWN_FLOW_TYPES.add(flowTypeKey(type));
+        }
+        KNOWN_FLOW_TYPES.delete('any');
+    }
+    return KNOWN_FLOW_TYPES;
+}
 
 /** Edit distance between two names (case-insensitive), to suggest the one a typo meant. */
 function editDistance(a: string, b: string): number {
@@ -1153,6 +1172,8 @@ export default class AnalysisFactoryService {
 
         const refs = new Set<string>();
         const knownItemRefs = new Set(parentItemRefs);
+        // What each block outputs, to check the inputs it feeds.
+        const refTypes = new Map<string, string>();
 
         // Collect all refs first (for forward-reference resolution)
         for (const block of workflow.blocks) {
@@ -1164,6 +1185,7 @@ export default class AnalysisFactoryService {
                 errors.push(`${path}: duplicate block ref "${block.ref}"`);
             }
             refs.add(block.ref);
+            refTypes.set(block.ref, this.outputTypeOf(block));
 
             if (isIterationBlock(block.algorithmName) && block.itemRef) {
                 knownItemRefs.add(block.itemRef);
@@ -1174,10 +1196,91 @@ export default class AnalysisFactoryService {
         for (const block of workflow.blocks) {
             if (!block.ref) continue;
             errors.push(
-                ...this.validateBlock(block, refs, knownItemRefs, `${path}.${block.ref}`)
+                ...this.validateBlock(block, refs, knownItemRefs, `${path}.${block.ref}`, refTypes)
             );
         }
 
+        return errors;
+    }
+
+    /**
+     * What a block outputs, as far as the blocks it feeds are concerned: its algorithm's
+     * outputType — but "any" for a FOREACH / FILTER / IF, whose output depends on what runs inside
+     * (the builder gives their outputs no type either), and for an unknown algorithm.
+     */
+    private outputTypeOf(block: IBlockConfigJSON): string {
+        if (isIterationBlock(block.algorithmName) || block.algorithmName === 'IF') return 'any';
+        return this.registry.has(block.algorithmName) ? this.registry.get(block.algorithmName).outputType : 'any';
+    }
+
+    private isKnownFlowType(type: string): boolean {
+        return knownFlowTypes().has(flowTypeKey(type));
+    }
+
+    /**
+     * Whether an output of type `source` can feed an input taking `targets`: the builder's rule
+     * (areFlowTypesCompatible), with "any" and the types the catalog does not know accepted.
+     */
+    private canFeed(source: string, targets: readonly string[]): boolean {
+        if (!this.isKnownFlowType(source)) return true;
+        return targets.some((target) => !this.isKnownFlowType(target) || areFlowTypesCompatible(source, target));
+    }
+
+    /** The type a ref gives: the work node, an iteration element (unknown), or a block's output. */
+    private typeOfRef(ref: string, knownItemRefs: Set<string>, refTypes: Map<string, string>): string {
+        if (ref === '$node') return 'SpinalNode';
+        if (knownItemRefs.has(ref)) return 'any';
+        return refTypes.get(ref) ?? 'any';
+    }
+
+    /**
+     * Checks the inputs wired to a block against its algorithm's declaration, so that a block
+     * cannot be saved with an input missing, one too many, or one the builder would refuse to
+     * draw: every required input wired, no more inputs than declared unless the last one takes
+     * several (variadic), and each wired output of a type the input takes.
+     */
+    private validateInputs(
+        block: IBlockConfigJSON,
+        definition: AlgorithmDefinition,
+        knownItemRefs: Set<string>,
+        refTypes: Map<string, string>,
+        path: string
+    ): string[] {
+        if (block.inputs !== undefined && !Array.isArray(block.inputs)) return [`${path}: "inputs" must be a list of refs`];
+        const errors: string[] = [];
+        const wired = block.inputs ?? [];
+        const declared = definition.inputs;
+        const variadic = declared.length > 0 && declared[declared.length - 1].variadic === true;
+        const describeInput = (index: number) => {
+            const input = declared[index];
+            return `input ${index + 1} "${input.name}" (${input.types.join(' | ')})`;
+        };
+
+        // An IF without its predicate is reported by the IF checks.
+        if (definition.name !== 'IF') {
+            declared.forEach((input, index) => {
+                if (input.required !== false && index >= wired.length) {
+                    errors.push(`${path}: ${definition.name}'s ${describeInput(index)} is not wired`);
+                }
+            });
+        }
+        if (!variadic && wired.length > declared.length) {
+            errors.push(
+                `${path}: ${definition.name} takes ${declared.length === 0 ? 'no input' : `${declared.length} input(s) (${declared.map((input) => input.name).join(', ')})`}` +
+                `, ${wired.length} wired`
+            );
+        }
+
+        wired.forEach((ref, index) => {
+            const input = declared[index] ?? (variadic ? declared[declared.length - 1] : undefined);
+            if (!input || typeof ref !== 'string') return;
+            const source = this.typeOfRef(ref, knownItemRefs, refTypes);
+            if (this.canFeed(source, input.types)) return;
+            errors.push(
+                `${path}: ${definition.name}'s input ${index + 1} "${input.name}" takes ${input.types.join(' | ')}, ` +
+                `but "${ref}" gives ${source}`
+            );
+        });
         return errors;
     }
 
@@ -1188,7 +1291,8 @@ export default class AnalysisFactoryService {
         block: IBlockConfigJSON,
         availableRefs: Set<string>,
         knownItemRefs: Set<string>,
-        path: string
+        path: string,
+        refTypes: Map<string, string>
     ): string[] {
         const errors: string[] = [];
 
@@ -1198,8 +1302,10 @@ export default class AnalysisFactoryService {
             const known = this.registry.list().map((algorithm) => algorithm.name);
             errors.push(`${path}: unknown algorithm "${block.algorithmName}"${didYouMean(block.algorithmName, known)}`);
         } else {
-            errors.push(...this.validateParameters(block, this.registry.get(block.algorithmName), path));
-            errors.push(...this.validateParameterInputs(block, this.registry.get(block.algorithmName), availableRefs, knownItemRefs, path));
+            const definition = this.registry.get(block.algorithmName);
+            errors.push(...this.validateParameters(block, definition, path));
+            errors.push(...this.validateParameterInputs(block, definition, availableRefs, knownItemRefs, path, refTypes));
+            errors.push(...this.validateInputs(block, definition, knownItemRefs, refTypes, path));
         }
 
         // Validate inputs
@@ -1250,7 +1356,8 @@ export default class AnalysisFactoryService {
                         block.subWorkflow,
                         availableRefs,
                         knownItemRefs,
-                        `${path}.subWorkflow`
+                        `${path}.subWorkflow`,
+                        refTypes
                     )
                 );
             }
@@ -1270,7 +1377,8 @@ export default class AnalysisFactoryService {
                         block.thenWorkflow,
                         availableRefs,
                         knownItemRefs,
-                        `${path}.thenWorkflow`
+                        `${path}.thenWorkflow`,
+                        refTypes
                     )
                 );
             }
@@ -1280,7 +1388,8 @@ export default class AnalysisFactoryService {
                         block.elseWorkflow,
                         availableRefs,
                         knownItemRefs,
-                        `${path}.elseWorkflow`
+                        `${path}.elseWorkflow`,
+                        refTypes
                     )
                 );
             }
@@ -1379,7 +1488,8 @@ export default class AnalysisFactoryService {
         definition: AlgorithmDefinition,
         availableRefs: Set<string>,
         knownItemRefs: Set<string>,
-        path: string
+        path: string,
+        refTypes: Map<string, string>
     ): string[] {
         const bound: unknown = block.parameterInputs;
         if (bound === undefined) return [];
@@ -1415,6 +1525,15 @@ export default class AnalysisFactoryService {
                     `${path}: parameterInputs.${name} "${ref}" does not resolve to a known block ref, itemRef, or "$node"` +
                     didYouMean(ref, [...availableRefs, ...knownItemRefs])
                 );
+                continue;
+            }
+            // The run would refuse it (a node is not a parameter value), and so does the builder.
+            const source = this.typeOfRef(ref, knownItemRefs, refTypes);
+            if (isNodeFlowType(source)) {
+                errors.push(
+                    `${path}: parameterInputs.${name} "${ref}" gives ${source} — a node or a list of nodes cannot be ` +
+                    'the value of a parameter: read the field you need from it first (e.g. GET_NODE_INFO)'
+                );
             }
         }
         return errors;
@@ -1428,7 +1547,8 @@ export default class AnalysisFactoryService {
         subWorkflow: { blocks: IBlockConfigJSON[]; outputRef: string },
         parentRefs: Set<string>,
         parentItemRefs: Set<string>,
-        path: string
+        path: string,
+        parentTypes: Map<string, string>
     ): string[] {
         const errors: string[] = [];
 
@@ -1443,6 +1563,8 @@ export default class AnalysisFactoryService {
 
         const localRefs = new Set<string>();
         const knownItemRefs = new Set(parentItemRefs);
+        // A local block shadows an outer one of the same ref.
+        const refTypes = new Map(parentTypes);
 
         // Collect local refs and nested itemRefs
         for (const block of subWorkflow.blocks) {
@@ -1454,6 +1576,7 @@ export default class AnalysisFactoryService {
                 errors.push(`${path}: duplicate block ref "${block.ref}"`);
             }
             localRefs.add(block.ref);
+            refTypes.set(block.ref, this.outputTypeOf(block));
 
             if (isIterationBlock(block.algorithmName) && block.itemRef) {
                 knownItemRefs.add(block.itemRef);
@@ -1472,7 +1595,7 @@ export default class AnalysisFactoryService {
         for (const block of subWorkflow.blocks) {
             if (!block.ref) continue;
             errors.push(
-                ...this.validateBlock(block, allRefs, knownItemRefs, `${path}.${block.ref}`)
+                ...this.validateBlock(block, allRefs, knownItemRefs, `${path}.${block.ref}`, refTypes)
             );
         }
 

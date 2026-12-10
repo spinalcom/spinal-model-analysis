@@ -158,7 +158,8 @@ describe('skill: the validator script', () => {
     const { code, output } = validate(file);
     assert.equal(code, 1);
     assert.match(output, /error {3}executionWorkflow\.Too hot: unknown parameter "treshold" for GREATER_THAN — did you mean "threshold"\?/);
-    assert.match(output, /warning executionWorkflow\.Temperature: ENDPOINT_NODE_CURRENT_VALUE needs 1 input\(s\) \(endpoint\), 0 wired/);
+    // A missing input: refused by the module since 3.5.0 (it was only a warning of the script).
+    assert.match(output, /error {3}executionWorkflow\.Temperature: ENDPOINT_NODE_CURRENT_VALUE's input 1 "endpoint" \(SpinalNode\) is not wired/);
     assert.match(output, /warning triggers\[0\]: COV watches register "I9", which no inputWorkflow block sets/);
   });
 });

@@ -89,6 +89,8 @@ describe('saving an analytic checks its blocks against the catalog', () => {
   const config = (blocks) => ({ contextName: 'Ctx catalog', analysisName: 'A', anchorNodeId: anchor.id, executionWorkflow: { blocks } });
   const errorsOf = (blocks) => H.factory.validateConfig(config(blocks));
   const block = (algorithmName, parameters, extra = {}) => ({ ref: 'B', algorithmName, inputs: ['$node'], parameters, ...extra });
+  // A value to compare: GREATER_THAN takes a number, not the node itself.
+  const value = { ref: 'Value', algorithmName: 'GET_NODE_INFO', inputs: ['$node'], parameters: { property: 'level' } };
 
   it('refuses an unknown block or parameter name, and suggests the one that was meant', () => {
     assert.deepEqual(errorsOf([block('GET_NODE_CHILDRENN')]), [
@@ -110,7 +112,7 @@ describe('saving an analytic checks its blocks against the catalog', () => {
       'executionWorkflow.B: missing required parameter "type" of CREATE_NODE',
       'executionWorkflow.B: missing required parameter "relationName" of CREATE_NODE',
     ]);
-    assert.deepEqual(errorsOf([block('GREATER_THAN', { threshold: '12O' })]), [
+    assert.deepEqual(errorsOf([value, block('GREATER_THAN', { threshold: '12O' }, { inputs: ['Value'] })]), [
       'executionWorkflow.B: parameter "threshold" must be a number, got "12O"',
     ]);
     assert.deepEqual(errorsOf([block('EQUALS_PARAM', { expected: 'x', ignoreCase: 'ture' })]), [
@@ -123,7 +125,8 @@ describe('saving an analytic checks its blocks against the catalog', () => {
 
   it('accepts what the blocks accept: numbers and booleans as text, choices in any case, empty optional fields', () => {
     assert.deepEqual(errorsOf([
-      block('GREATER_THAN', { threshold: '12.5' }),
+      value,
+      block('GREATER_THAN', { threshold: '12.5' }, { inputs: ['Value'] }),
       block('EQUALS_PARAM', { expected: 'x', ignoreCase: 'TRUE' }, { ref: 'C' }),
       block('GENERATE_TIMESTAMPS', { mode: 'GRID', interval: '15m', count: '', timezone: null }, { ref: 'D', inputs: [] }),
       block('GET_ENDPOINT_TIMESERIES', { start: '2026-01-01', lastHours: 24 }, { ref: 'E' }),
@@ -144,7 +147,7 @@ describe('saving an analytic checks its blocks against the catalog', () => {
   });
 
   it('checks blocks inside containers too, and nothing is created from a refused config', async () => {
-    const nested = [{ ref: 'Loop', algorithmName: 'FOREACH', inputs: ['$node'], itemRef: 'item', subWorkflow: { outputRef: 'Inner', blocks: [
+    const nested = [{ ref: 'Rooms', algorithmName: 'GET_NODE_CHILDREN', inputs: ['$node'] }, { ref: 'Loop', algorithmName: 'FOREACH', inputs: ['Rooms'], itemRef: 'item', subWorkflow: { outputRef: 'Inner', blocks: [
       { ref: 'Inner', algorithmName: 'MULTIPLY_PARAM', inputs: ['item'], parameters: { valeur: 2 } },
     ] } }];
     assert.deepEqual(errorsOf(nested), [
