@@ -219,6 +219,17 @@ exports.FR = {
             contextName: 'Contexte dans lequel chercher. Laissez vide lorsque le nœud de départ est le contexte lui-même.',
         },
     },
+    GET_NODES_BY_PATH: {
+        label: 'Suivre un chemin',
+        description: 'Descend (ou remonte) plusieurs niveaux du graphe en un seul bloc, en suivant un chemin : une étape par ligne, chacune la relation à suivre et des filtres, par ex. « hasGeographicFloor [name ~ ^Étage 2$] » puis « hasGeographicRoom [type = geographicRoom] ». Remplace une chaîne de GET_NODE_CHILDREN / GET_NODE_CHILD / FILTER_NODE sans charger davantage : à chaque niveau, seules les relations nommées des nœuds retenus jusque-là sont chargées, et les filtres s\'appliquent avant d\'aller plus loin — contrairement à FIND_IN_CONTEXT, qui charge tout ce qui est sous le départ. Une relation s\'écrit par son nom exact, /regex/ ou * (toutes) ; « ^ » devant la remonte vers les parents. Filtres : [type = X], [<clé d\'info> = valeur], [clé != valeur], [clé ~ regex], [clé !~ regex], et [first] pour ne garder que le premier nœud de l\'étape. Avec une liste de nœuds de départ, les résultats sont fusionnés sans doublon.',
+        inputs: { start: 'Le point de départ du chemin : un nœud ou une liste de nœuds (souvent $node).' },
+        parameters: {
+            path: 'Les étapes, une par ligne : la relation (nom exact, /regex/ ou *, « ^ » devant pour remonter vers les parents), puis des filtres entre crochets — par ex. « hasGeographicRoom [name ~ ^Bureau] [first] ».',
+            output: '« all » (par défaut) : la liste des nœuds atteints par la dernière étape. « first » : le premier d\'entre eux, seul.',
+            contextName: 'Ne suivre que les relations enregistrées dans ce contexte (par ex. « Spatial »). Laissez vide pour suivre les relations quel que soit leur contexte.',
+            ifNotFound: 'Si le chemin n\'atteint rien : avec « all », une liste vide — ou « error » pour faire échouer le bloc ; avec « first », le bloc échoue — ou « null » pour renvoyer null (pour EXISTS).',
+        },
+    },
     GET_NODE_CHILD: {
         label: 'Trouver un enfant',
         description: 'Raccourci de GET_NODE_CHILDREN + FIND_NODE : renvoie le premier enfant du nœud dont une propriété correspond à une regex. « regex » limite les relations parcourues ; « filterProperty » (par défaut « name ») et « regexFilter » sélectionnent l\'enfant. Lève une erreur si aucun ne correspond, sauf si « ifNotFound » vaut « null ».',

@@ -147,6 +147,17 @@ export default class WorkflowBlockManagerService {
      */
     private getOrderBlockIds;
     /**
+     * Reads the blocks that give a block's parameters (parameter name → block ID) from its info.
+     * Returns {} for a block that has none, or was created before this field existed.
+     */
+    private getParameterBlockIds;
+    /**
+     * Sets the blocks that give a block's parameters (parameter name → block ID). Like the
+     * order-only dependencies, no graph edge is drawn: the block runs after them and reads their
+     * outputs from the run's context.
+     */
+    setParameterBlockIds(blockNode: SpinalNode<any>, ids: Record<string, string>): void;
+    /**
      * Sets the order-only block IDs on a block node (order-only dependencies that
      * gate execution but pass no data). Adds the info attribute if missing, so it
      * also works on blocks created before this field existed.

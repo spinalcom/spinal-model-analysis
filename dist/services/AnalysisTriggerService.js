@@ -13,6 +13,7 @@ const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-vie
 const analysisTrigger_1 = require("../constants/analysisTrigger");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
+const IWorkflowBlock_1 = require("../interfaces/IWorkflowBlock");
 const analysisAnchor_1 = require("../constants/analysisAnchor");
 const workNodes_1 = require("./workNodes");
 /**
@@ -132,10 +133,14 @@ class AnalysisTriggerService {
             const nodes = workNodes !== null && workNodes !== void 0 ? workNodes : (yield this.resolveCOVWorkNodes(analysisNode));
             const bindings = [];
             const skipped = [];
+            if (nodes.length === 0)
+                return { bindings, skipped };
+            // Read once and run on every work node, rather than read again for each of them.
+            const inputDAG = yield this.blockManager.loadWorkflowDAG(yield this.nodeManager.getAnalysisInputNode(analysisNode));
             for (const workNode of nodes) {
                 let inputRegisters;
                 try {
-                    inputRegisters = yield this.executeInputWorkflow(analysisNode, workNode);
+                    inputRegisters = yield this.executeInputWorkflow(inputDAG, workNode);
                 }
                 catch (error) {
                     const message = error instanceof Error ? error.message : String(error);
@@ -192,10 +197,8 @@ class AnalysisTriggerService {
             return (0, workNodes_1.toWorkNodes)(context.blockOutputs.get(leafBlock.id));
         });
     }
-    executeInputWorkflow(analysisNode, workNode) {
+    executeInputWorkflow(dag, workNode) {
         return __awaiter(this, void 0, void 0, function* () {
-            const inputNode = yield this.nodeManager.getAnalysisInputNode(analysisNode);
-            const dag = yield this.blockManager.loadWorkflowDAG(inputNode);
             if (dag.blocks.length === 0) {
                 return new Map();
             }
@@ -210,10 +213,9 @@ class AnalysisTriggerService {
         });
     }
     findLeafBlock(blocks) {
-        var _a;
         const dependedOnIds = new Set();
         for (const block of blocks) {
-            for (const depId of [...block.inputBlockIds, ...((_a = block.orderBlockIds) !== null && _a !== void 0 ? _a : [])]) {
+            for (const depId of (0, IWorkflowBlock_1.blockDependencyIds)(block)) {
                 dependedOnIds.add(depId);
             }
         }

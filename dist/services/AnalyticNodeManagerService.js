@@ -24,6 +24,7 @@ const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-vie
 const version_1 = require("../version");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
+const IWorkflowBlock_1 = require("../interfaces/IWorkflowBlock");
 class AnalyticNodeManagerService {
     // eslint-disable-next-line @typescript-eslint/no-empty-function
     constructor() { }
@@ -545,7 +546,7 @@ class AnalyticNodeManagerService {
      * For IF blocks, strips synthetic inputBlockIds that were only added for topological ordering.
      */
     blockToConfig(block, idToRef, parentIdToRef) {
-        var _a;
+        var _a, _b;
         const config = {
             ref: (_a = idToRef.get(block.id)) !== null && _a !== void 0 ? _a : block.name,
             algorithmName: block.algorithmName,
@@ -570,6 +571,11 @@ class AnalyticNodeManagerService {
         // Order-only dependencies (`after`) — emit refs, same id→ref mapping as inputs.
         if (block.orderBlockIds && block.orderBlockIds.length > 0) {
             config.after = block.orderBlockIds.map((id) => this.idToInputRef(id, idToRef, parentIdToRef));
+        }
+        // Parameters given by other blocks — emit refs, same id→ref mapping as inputs.
+        const parameterBlockIds = Object.entries((_b = block.parameterBlockIds) !== null && _b !== void 0 ? _b : {});
+        if (parameterBlockIds.length > 0) {
+            config.parameterInputs = Object.fromEntries(parameterBlockIds.map(([name, id]) => [name, this.idToInputRef(id, idToRef, parentIdToRef)]));
         }
         if (block.registerAs) {
             config.registerAs = block.registerAs;
@@ -635,12 +641,11 @@ class AnalyticNodeManagerService {
         const visited = new Set();
         const result = [];
         const visit = (block) => {
-            var _a;
             if (visited.has(block.id))
                 return;
             visited.add(block.id);
             // Predecessors = data inputs + order-only deps, so dependents serialize after both.
-            for (const depId of [...block.inputBlockIds, ...((_a = block.orderBlockIds) !== null && _a !== void 0 ? _a : [])]) {
+            for (const depId of (0, IWorkflowBlock_1.blockDependencyIds)(block)) {
                 const dep = blockMap.get(depId);
                 if (dep)
                     visit(dep);

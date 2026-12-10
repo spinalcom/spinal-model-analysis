@@ -239,6 +239,12 @@ export default class WorkflowExecutionService {
      */
     private registerOutput;
     /**
+     * The parameters a block runs with: its static ones, and for each parameter another block
+     * gives (parameterBlockIds), that block's output converted to the parameter's type — unless
+     * it is no value (null, undefined, blank), which leaves the static value.
+     */
+    private resolveParameters;
+    /**
      * Resolves the ordered inputs for a block from previously computed block outputs.
      */
     private resolveInputs;

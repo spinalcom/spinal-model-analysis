@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-138 blocks, from spinal-model-analysis 3.3.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+139 blocks, from spinal-model-analysis 3.4.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -21,6 +21,7 @@ Find nodes through the graph, read their info, create and link them.
 - `FIND_IN_CONTEXT(start: SpinalNode | SpinalNode[]) → SpinalNode[]` · type, filterProperty, regexFilter, contextName — Finds every node of a given "type" — and/or whose property matches "regexFilter" — under a start node, at any depth, following only the relations registered in a context (like SpinalNode.findInCont…
 - `GET_NODE_INFO(node: SpinalNode) → any` · property — Reads one field of a node's info: "name" (default), "type", "id", "server_id" or any other info key.
 - `GET_NODE_CHILD(node: SpinalNode) → SpinalNode` · regex, filterProperty, regexFilter*, ifNotFound — Shortcut for GET_NODE_CHILDREN + FIND_NODE: returns the first child of the input node whose property matches a regex.
+- `GET_NODES_BY_PATH(start: SpinalNode | SpinalNode[]) → SpinalNode[]` · path*, output, contextName, ifNotFound — Goes down (or up) several levels of the graph in one block, following a path: one step per line, each the relation to follow and filters, e.g.
 - `GET_NODE_PARENT(node: SpinalNode) → SpinalNode` · regex, filterProperty, regexFilter*, ifNotFound — Shortcut for GET_NODE_PARENTS + FIND_NODE: returns the first parent of the input node whose property matches a regex.
 - `FILTER_NODE(nodes: SpinalNode | SpinalNode[]) → SpinalNode[]` · filterProperty*, regexFilter* — Filter Nodes based on specified criteria.
 - `FIND_NODE(nodes: SpinalNode | SpinalNode[]) → SpinalNode` · filterProperty*, regexFilter*, ifNotFound — Returns the first node matching the specified criteria (like FILTER_NODE but returns a single node).

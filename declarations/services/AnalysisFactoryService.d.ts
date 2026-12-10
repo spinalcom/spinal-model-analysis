@@ -134,6 +134,12 @@ export default class AnalysisFactoryService {
      */
     private wireAfter;
     /**
+     * Resolves the blocks that give each block's parameters (`parameterInputs`) to block IDs and
+     * stores them. Like `after`, they add no graph edge and no input slot: the block runs after
+     * them and reads their outputs as parameter values.
+     */
+    private wireParameterInputs;
+    /**
      * Resolves a single `after` ref to a block ID (or virtual ID for $node / itemRefs).
      * Virtual / parent IDs are always available before the block runs, so when they
      * fall outside the current DAG the topological sort simply skips them (a no-op).
@@ -183,8 +189,9 @@ export default class AnalysisFactoryService {
      */
     private applyContainerDeps;
     /**
-     * Adds to `externalRefs` the `after` refs of these blocks that point to an enclosing
-     * scope (not local, not an itemRef, not '$node') — they constrain the enclosing order too.
+     * Adds to `externalRefs` the `after` and `parameterInputs` refs of these blocks that point to
+     * an enclosing scope (not local, not an itemRef, not '$node') — they constrain the enclosing
+     * order too.
      */
     private collectExternalAfterRefs;
     /**
@@ -207,6 +214,11 @@ export default class AnalysisFactoryService {
      * choices, text where a number or a boolean is expected.
      */
     private validateParameters;
+    /**
+     * Validates `parameterInputs`: an object of parameter name → ref, each parameter declared by
+     * the block and not static-only (`dynamic: false`), each ref a block, an itemRef or '$node'.
+     */
+    private validateParameterInputs;
     /**
      * Validates a sub-workflow (FOREACH subWorkflow, IF thenWorkflow/elseWorkflow).
      * Sub-blocks can reference: local refs, parent refs, and known item refs.

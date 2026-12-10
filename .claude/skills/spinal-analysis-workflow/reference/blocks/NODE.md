@@ -181,6 +181,23 @@ Parameters:
 - `regexFilter` (string, required) — Regex the property value must match to select the child.
 - `ifNotFound` (string, optional, one of "error", "null", default "error") — What to do when nothing matches: "error" (default — the block fails) or "null" (return null, so EXISTS — e.g. inside a FILTER — can test whether something was found).
 
+## GET_NODES_BY_PATH
+
+Follow a Path · French label in the builder: « Suivre un chemin »
+
+`GET_NODES_BY_PATH(start: SpinalNode | SpinalNode[]) → SpinalNode[]`
+
+Goes down (or up) several levels of the graph in one block, following a path: one step per line, each the relation to follow and filters, e.g. "hasGeographicFloor [name ~ ^Étage 2$]" then "hasGeographicRoom [type = geographicRoom]". Replaces a chain of GET_NODE_CHILDREN / GET_NODE_CHILD / FILTER_NODE, and loads no more: at each level only the named relations of the nodes kept so far are loaded, and the filters apply before going further — unlike FIND_IN_CONTEXT, which loads everything under the start. A relation is its exact name, /regex/ or * (all); "^" in front follows it up to the parents. Filters: [type = X], [<info key> = value], [key != value], [key ~ regex], [key !~ regex], and [first] to keep only the first node of that step. With a list of start nodes, the results are merged without duplicates.
+
+Inputs, in this order:
+1. `start` (SpinalNode | SpinalNode[]) — Where the path starts: a node or a list of nodes (often $node).
+
+Parameters:
+- `path` (string, required) — The steps, one per line: the relation (exact name, /regex/ or *, "^" in front to go up to the parents), then filters in brackets — e.g. "hasGeographicRoom [name ~ ^Bureau] [first]".
+- `output` (string, optional, one of "all", "first", default "all") — "all" (default): the list of the nodes the last step reaches. "first": the first of them, as one node.
+- `contextName` (string, optional) — Only follow the relations registered in this context (e.g. "Spatial"). Leave empty to follow the relations whatever their context.
+- `ifNotFound` (string, optional, one of "error", "null") — When the path reaches nothing: with output "all", an empty list — or "error" to fail the block; with output "first", the block fails — or "null" to return null (for EXISTS).
+
 ## GET_NODE_PARENT
 
 Find Parent Node · French label in the builder: « Trouver un parent »

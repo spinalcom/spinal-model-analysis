@@ -10,6 +10,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MAX_DRY_RUN_WRITES = void 0;
+const IWorkflowBlock_1 = require("../interfaces/IWorkflowBlock");
 const analysisAnchor_1 = require("../constants/analysisAnchor");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
@@ -54,16 +55,6 @@ function dryRunResult(options, writes, omitted) {
         return {};
     return { dryRun: Object.assign({ writes }, (omitted.count ? { omittedWrites: omitted.count } : {})) };
 }
-/**
- * Orchestrates the full analysis execution pipeline:
- *
- * 1. **Anchor Resolution** — Retrieve the target node linked to the analysis anchor
- * 2. **Worknode Resolution** — Run the worknode resolver workflow DAG on the anchor target
- *    to produce a list of work nodes (defaults to [targetNode] if no resolver blocks)
- * 3. **Per Work Node Execution** — For each work node:
- *    a. Run the **Input Workflow** DAG → populates named input registers (I0, I1, ...)
- *    b. Run the **Execution Workflow** DAG → performs the actual work, using input registers
- */
 class AnalysisExecutionService {
     constructor(nodeManager, registry, reports) {
         this.nodeManager = nodeManager;
@@ -105,7 +96,10 @@ class AnalysisExecutionService {
             (0, utils_1.logMessage)(`[AnalysisExecution] Dispatching ${workNodes.length} work node(s) — ` +
                 `concurrency: ${concurrency.mode}` +
                 `${concurrency.mode === 'BOUNDED' ? ` (limit ${concurrency.limit})` : ''}`);
-            const results = yield (0, concurrency_1.runWithConcurrency)(workNodes, concurrency, (workNode) => this.executeOnWorkNode(analysisNode, workNode, execution));
+            // Read once for the whole run, not once per work node: 500 rooms would otherwise walk
+            // the workflow blocks in the graph 1 000 times for the same two DAGs.
+            const workflows = workNodes.length > 0 ? yield this.loadRunWorkflows(analysisNode) : undefined;
+            const results = yield (0, concurrency_1.runWithConcurrency)(workNodes, concurrency, (workNode) => this.executeOnWorkNode(analysisNode, workNode, execution, workflows));
             (0, utils_1.logMessage)(`[AnalysisExecution] Analysis complete: ${analysisName} — ` +
                 `${results.filter((r) => r.success).length}/${results.length} succeeded`);
             return Object.assign({ analysisName, referenceTime: execution.referenceTime, trigger: execution.trigger, totalWorkNodes: workNodes.length, results }, dryRunResult(options, writes, omitted));
@@ -137,7 +131,7 @@ class AnalysisExecutionService {
             const execution = executionFrom(options, yield this.nodeManager.getErrorPolicy(analysisNode), writes, omitted);
             (0, utils_1.logMessage)(`[AnalysisExecution] Starting single-work-node analysis: ${analysisName} ` +
                 `on "${workNode.getName().get()}"`);
-            const result = yield this.executeOnWorkNode(analysisNode, workNode, execution);
+            const result = yield this.executeOnWorkNode(analysisNode, workNode, execution, yield this.loadRunWorkflows(analysisNode));
             return Object.assign({ analysisName, referenceTime: execution.referenceTime, trigger: execution.trigger, totalWorkNodes: 1, results: [result] }, dryRunResult(options, writes, omitted));
         });
     }
@@ -183,7 +177,7 @@ class AnalysisExecutionService {
      * outcome. Failures are caught and reported as an unsuccessful result rather
      * than thrown, so one bad work node never aborts the others.
      */
-    executeOnWorkNode(analysisNode, workNode, execution) {
+    executeOnWorkNode(analysisNode, workNode, execution, workflows) {
         return __awaiter(this, void 0, void 0, function* () {
             const workNodeName = workNode.getName().get();
             (0, utils_1.logMessage)(`[AnalysisExecution] Processing work node: ${workNodeName}`);
@@ -195,11 +189,11 @@ class AnalysisExecutionService {
             const inputTraces = execution.trace ? [] : undefined;
             const executionTraces = execution.trace ? [] : undefined;
             try {
-                const inputRegisters = yield this.executeInputWorkflow(analysisNode, workNode, execution, failures, inputTraces);
+                const inputRegisters = yield this.executeInputWorkflow(workflows.input, workNode, execution, failures, inputTraces);
                 (0, utils_1.logMessage)(`[AnalysisExecution] Input workflow complete. Registers: [${[
                     ...inputRegisters.keys(),
                 ].join(', ')}]`);
-                const executionOutputs = yield this.executeExecutionWorkflow(analysisNode, workNode, inputRegisters, execution, failures, executionTraces);
+                const executionOutputs = yield this.executeExecutionWorkflow(workflows.execution, workNode, inputRegisters, execution, failures, executionTraces);
                 const errored = failures.filter((f) => f.reason === 'error');
                 if (failures.length > 0) {
                     // A replay reports failures in its own result: a line per run and work node
@@ -297,10 +291,8 @@ class AnalysisExecutionService {
      *
      * @returns The populated input registers map
      */
-    executeInputWorkflow(analysisNode, workNode, execution, failures, subWorkflows) {
+    executeInputWorkflow(dag, workNode, execution, failures, subWorkflows) {
         return __awaiter(this, void 0, void 0, function* () {
-            const inputNode = yield this.nodeManager.getAnalysisInputNode(analysisNode);
-            const dag = yield this.blockManager.loadWorkflowDAG(inputNode);
             if (dag.blocks.length === 0) {
                 return new Map();
             }
@@ -325,10 +317,8 @@ class AnalysisExecutionService {
      *
      * @returns A record of block outputs keyed by block name (ref)
      */
-    executeExecutionWorkflow(analysisNode, workNode, inputRegisters, execution, failures, subWorkflows) {
+    executeExecutionWorkflow(dag, workNode, inputRegisters, execution, failures, subWorkflows) {
         return __awaiter(this, void 0, void 0, function* () {
-            const workflowNode = yield this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode);
-            const dag = yield this.blockManager.loadWorkflowDAG(workflowNode);
             if (dag.blocks.length === 0) {
                 return {};
             }
@@ -348,6 +338,20 @@ class AnalysisExecutionService {
     // ─────────────────────────────────────────────────────
     //  HELPERS
     // ─────────────────────────────────────────────────────
+    /** Reads the input and execution workflows of the analysis, for one run (see RunWorkflows). */
+    loadRunWorkflows(analysisNode) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const [inputNode, executionNode] = yield Promise.all([
+                this.nodeManager.getAnalysisInputNode(analysisNode),
+                this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode),
+            ]);
+            const [input, execution] = yield Promise.all([
+                this.blockManager.loadWorkflowDAG(inputNode),
+                this.blockManager.loadWorkflowDAG(executionNode),
+            ]);
+            return { input, execution };
+        });
+    }
     /**
      * Finds the leaf block in a DAG — the block that no other block depends on.
      * If multiple leaves exist, returns the last one in the blocks array.
@@ -356,7 +360,7 @@ class AnalysisExecutionService {
         // Collect all block IDs some other block depends on (as a data input or an `after`)
         const dependedOnIds = new Set();
         for (const block of blocks) {
-            for (const depId of [...block.inputBlockIds, ...block.orderBlockIds]) {
+            for (const depId of (0, IWorkflowBlock_1.blockDependencyIds)(block)) {
                 dependedOnIds.add(depId);
             }
         }
