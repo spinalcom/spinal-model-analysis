@@ -141,6 +141,8 @@ Find in Context · French label in the builder: « Chercher dans un contexte »
 
 Finds every node of a given "type" — and/or whose property matches "regexFilter" — under a start node, at any depth, following only the relations registered in a context (like SpinalNode.findInContext). E.g. all the tickets of a ticket context, the steps of a process, the rooms of a building in the spatial context. The start node itself is not returned; with a list of start nodes the results are merged without duplicates. Leave "contextName" empty when the start node is the context itself.
 
+Costly: it walks the whole context under its start node, at any depth, and loads every node before filtering. Prefer GET_NODES_BY_PATH to go down a few known levels (floors, rooms, equipment…): it loads only the named relations, one level at a time, and filters on the way.
+
 Inputs, in this order:
 1. `start` (SpinalNode | SpinalNode[]) — Where to search from: the context itself, or a node (or list of nodes) of the context.
 

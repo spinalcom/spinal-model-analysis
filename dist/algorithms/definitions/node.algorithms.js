@@ -654,6 +654,14 @@ exports.NODE_ALGORITHMS = [
             { name: 'regexFilter', type: 'string', format: 'regex', description: `Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées". ${REGEX_FILTER_PARAM_NOTE}`, required: false },
             { name: 'contextName', type: 'string', description: 'Context to search in. Leave empty when the start node is the context itself.', required: false },
         ],
+        cost: {
+            level: 'high',
+            reason: 'walks the whole context under its start node, at any depth, and loads every node before filtering',
+            alternative: {
+                name: 'GET_NODES_BY_PATH',
+                when: 'to go down a few known levels (floors, rooms, equipment…): it loads only the named relations, one level at a time, and filters on the way',
+            },
+        },
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
             const starts = asNodeList(input, 'FIND_IN_CONTEXT');
             const type = typeof (params === null || params === void 0 ? void 0 : params.type) === 'string' ? params.type.trim() : '';
