@@ -1,0 +1,263 @@
+{
+  "contextName": "IPMVP",
+  "analysisName": "Compteurs — situation de référence et suivi des économies (IPMVP)",
+  "description": "Anchor: a group of meters (BIMObjectGroup, e.g. « Compteurs energie »). Work nodes: its meters that have an index endpoint « Energy_Consumption » (kWh) under their BmsDevice. IPMVP option C when they are the building's main meters, option B when they meter only the equipment that was improved (boilers, lighting, a chiller): the analytic is the same. Every night at 02:30, from the last 2 days of readings: the energy of each whole day (TIMESERIES_CONSUMPTION, source index; use source power for a power endpoint in kW), the heating degree-days of each day (base 18 °C) from the endpoint « Température extérieure » of the weather station (context « Gestion des équipements », group « Station météo »), and whether each day is a working day (French public holidays off). During the baseline period (2025: baselineStart 2025-01-01, baselineEnd 2026-01-01 — set your own) it learns the baseline, energy ≈ a + b·DJU + c·working day, one day at a time, and keeps it in the attribute IPMVP / Référence IPMVP of the meter; after the period it no longer changes. From the end of the baseline period, it keeps each day's adjusted baseline and measured energy in the attribute IPMVP / Registre des économies (each day once, however often it runs). It also writes IPMVP / Référence conforme (ASHRAE 14): true once the period is over and R², CV(RMSE), NMBE and the t-statistics pass. The analytic ipmvp-savings-report writes the figures. Pattern: LOAD_PREDICTIVE_MODEL → IPMVP_LEARN_BASELINE → SAVE_PREDICTIVE_MODEL, and LOAD_PREDICTIVE_MODEL → IPMVP_TRACK_SAVINGS → SAVE_PREDICTIVE_MODEL, the variables wired in the same order to both.",
+  "status": "Inactive",
+  "triggers": [
+    {
+      "id": "Chaque nuit",
+      "type": "CRON",
+      "cronExpression": "30 2 * * *"
+    }
+  ],
+  "worknodeResolver": {
+    "blocks": [
+      {
+        "ref": "Compteurs",
+        "algorithmName": "GET_NODE_CHILDREN",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "regex": "^groupHasBIMObject$"
+        }
+      },
+      {
+        "ref": "Compteurs avec index",
+        "algorithmName": "FILTER",
+        "inputs": [
+          "Compteurs"
+        ],
+        "itemRef": "compteur",
+        "subWorkflow": {
+          "outputRef": "A un index",
+          "blocks": [
+            {
+              "ref": "Index ?",
+              "algorithmName": "GET_NODES_BY_PATH",
+              "inputs": [
+                "compteur"
+              ],
+              "parameters": {
+                "path": "* [type = BmsDevice]\nhasBmsEndpoint [name = Energy_Consumption]",
+                "output": "first",
+                "ifNotFound": "null"
+              }
+            },
+            {
+              "ref": "A un index",
+              "algorithmName": "EXISTS",
+              "inputs": [
+                "Index ?"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "executionWorkflow": {
+    "blocks": [
+      {
+        "ref": "Endpoints index",
+        "algorithmName": "GET_NODES_BY_PATH",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "path": "* [type = BmsDevice]\nhasBmsEndpoint [name = Energy_Consumption]"
+        }
+      },
+      {
+        "ref": "Index",
+        "algorithmName": "FIRST_NODE",
+        "inputs": [
+          "Endpoints index"
+        ]
+      },
+      {
+        "ref": "Relevés 2 jours",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "Index"
+        ],
+        "parameters": {
+          "lastDays": 2,
+          "includeValueAtBegin": true
+        }
+      },
+      {
+        "ref": "Énergie par jour",
+        "algorithmName": "TIMESERIES_CONSUMPTION",
+        "inputs": [
+          "Relevés 2 jours"
+        ],
+        "parameters": {
+          "source": "index",
+          "interval": "1d"
+        }
+      },
+      {
+        "ref": "Gestion des équipements",
+        "algorithmName": "GET_CONTEXT",
+        "inputs": [],
+        "parameters": {
+          "name": "Gestion des équipements"
+        }
+      },
+      {
+        "ref": "Endpoints température",
+        "algorithmName": "GET_NODES_BY_PATH",
+        "inputs": [
+          "Gestion des équipements"
+        ],
+        "parameters": {
+          "path": "hasCategory [name = Typologie]\nhasGroup [name = Station météo]\ngroupHasBIMObject\n* [type = BmsDevice]\nhasBmsEndpoint [name = Température extérieure]"
+        }
+      },
+      {
+        "ref": "Température extérieure",
+        "algorithmName": "FIRST_NODE",
+        "inputs": [
+          "Endpoints température"
+        ]
+      },
+      {
+        "ref": "Températures 2 jours",
+        "algorithmName": "GET_ENDPOINT_TIMESERIES",
+        "inputs": [
+          "Température extérieure"
+        ],
+        "parameters": {
+          "lastDays": 2,
+          "includeValueAtBegin": true
+        }
+      },
+      {
+        "ref": "DJU par jour",
+        "algorithmName": "TIMESERIES_DEGREE_DAYS",
+        "inputs": [
+          "Températures 2 jours"
+        ],
+        "parameters": {
+          "kind": "heating",
+          "base": 18,
+          "method": "mean"
+        }
+      },
+      {
+        "ref": "Jour ouvré",
+        "algorithmName": "TIMESERIES_DAY_TYPE",
+        "inputs": [
+          "Énergie par jour"
+        ],
+        "parameters": {
+          "days": "mon-fri",
+          "publicHolidays": "france"
+        }
+      },
+      {
+        "ref": "Référence actuelle",
+        "algorithmName": "LOAD_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "categoryName": "IPMVP",
+          "label": "Référence IPMVP"
+        }
+      },
+      {
+        "ref": "Référence apprise",
+        "algorithmName": "IPMVP_LEARN_BASELINE",
+        "inputs": [
+          "Référence actuelle",
+          "Énergie par jour",
+          "DJU par jour",
+          "Jour ouvré"
+        ],
+        "parameters": {
+          "baselineStart": "2025-01-01",
+          "baselineEnd": "2026-01-01",
+          "interval": "1d",
+          "variableNames": "DJU chauffage, Jour ouvré"
+        }
+      },
+      {
+        "ref": "Garder la référence",
+        "algorithmName": "SAVE_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node",
+          "Référence apprise"
+        ],
+        "parameters": {
+          "categoryName": "IPMVP",
+          "label": "Référence IPMVP"
+        }
+      },
+      {
+        "ref": "Statistiques",
+        "algorithmName": "IPMVP_BASELINE_STATISTICS",
+        "inputs": [
+          "Référence apprise"
+        ]
+      },
+      {
+        "ref": "Conforme",
+        "algorithmName": "GET_PROPERTY",
+        "inputs": [
+          "Statistiques"
+        ],
+        "parameters": {
+          "key": "valid"
+        }
+      },
+      {
+        "ref": "Écrire la conformité",
+        "algorithmName": "SET_ATTRIBUTE",
+        "inputs": [
+          "$node",
+          "Conforme"
+        ],
+        "parameters": {
+          "categoryName": "IPMVP",
+          "label": "Référence conforme (ASHRAE 14)"
+        }
+      },
+      {
+        "ref": "Registre actuel",
+        "algorithmName": "LOAD_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "categoryName": "IPMVP",
+          "label": "Registre des économies"
+        }
+      },
+      {
+        "ref": "Registre suivi",
+        "algorithmName": "IPMVP_TRACK_SAVINGS",
+        "inputs": [
+          "Registre actuel",
+          "Référence apprise",
+          "Énergie par jour",
+          "DJU par jour",
+          "Jour ouvré"
+        ]
+      },
+      {
+        "ref": "Garder le registre",
+        "algorithmName": "SAVE_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node",
+          "Registre suivi"
+        ],
+        "parameters": {
+          "categoryName": "IPMVP",
+          "label": "Registre des économies"
+        }
+      }
+    ]
+  }
+}

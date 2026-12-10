@@ -155,6 +155,16 @@ export const EN: LocaleTranslations = {
   LEARN_REGRESSION: { label: 'Learn Expected Behaviour' },
   MODEL_ANOMALY_SCORE: { label: 'Anomaly Score (model)' },
   MODEL_EXPECTED_VALUE: { label: 'Expected Value (model)' },
+
+  // ── energy & IPMVP ──
+  TIMESERIES_CONSUMPTION: { label: 'Energy per Interval' },
+  TIMESERIES_DEGREE_DAYS: { label: 'Degree-Days' },
+  TIMESERIES_DAY_TYPE: { label: 'Working Day' },
+  IPMVP_LEARN_BASELINE: { label: 'Learn Baseline (IPMVP)' },
+  IPMVP_BASELINE_STATISTICS: { label: 'Baseline Statistics (IPMVP)' },
+  IPMVP_ADJUSTED_BASELINE: { label: 'Adjusted Baseline (IPMVP)' },
+  IPMVP_TRACK_SAVINGS: { label: 'Track Savings (IPMVP)' },
+  IPMVP_SAVINGS: { label: 'Savings (IPMVP)' },
   GENERATE_TIMESTAMPS: { label: 'Generate Timestamps' },
   TIMESERIES_DESPIKE: { label: 'Despike Timeseries' },
 

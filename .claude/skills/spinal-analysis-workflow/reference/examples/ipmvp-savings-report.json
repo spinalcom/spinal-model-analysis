@@ -1,0 +1,322 @@
+{
+  "contextName": "IPMVP",
+  "analysisName": "Compteurs — économies mesurées (IPMVP)",
+  "description": "Anchor: the same group of meters as ipmvp-baseline-and-savings-track, which learns the baseline and keeps the savings ledger every night at 02:30. Work nodes: the meters that have an index endpoint « Energy_Consumption ». Every day at 03:00, once the ledger IPMVP / Registre des économies holds at least one day of the reporting period, it writes on the meter, in category IPMVP: Économies cumulées (kWh) — the avoided energy since the start of the reporting period, adjusted baseline − measured, positive when energy was saved; Économies cumulées (%) of the adjusted baseline; Incertitude des économies à 90 % (%) — ASHRAE Guideline 14's uncertainty as a share of the savings (under 50 % at 68 % confidence is its criterion); Économies du mois précédent (kWh); and the baseline's CV(RMSE) (%) and R². Before the reporting period it writes nothing. Pattern: LOAD_PREDICTIVE_MODEL (the ledger) → IPMVP_SAVINGS with result and range; IPMVP_BASELINE_STATISTICS → GET_PROPERTY.",
+  "status": "Inactive",
+  "triggers": [
+    {
+      "id": "Chaque jour",
+      "type": "CRON",
+      "cronExpression": "0 3 * * *"
+    }
+  ],
+  "worknodeResolver": {
+    "blocks": [
+      {
+        "ref": "Compteurs",
+        "algorithmName": "GET_NODE_CHILDREN",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "regex": "^groupHasBIMObject$"
+        }
+      },
+      {
+        "ref": "Compteurs avec index",
+        "algorithmName": "FILTER",
+        "inputs": [
+          "Compteurs"
+        ],
+        "itemRef": "compteur",
+        "subWorkflow": {
+          "outputRef": "A un index",
+          "blocks": [
+            {
+              "ref": "Index ?",
+              "algorithmName": "GET_NODES_BY_PATH",
+              "inputs": [
+                "compteur"
+              ],
+              "parameters": {
+                "path": "* [type = BmsDevice]\nhasBmsEndpoint [name = Energy_Consumption]",
+                "output": "first",
+                "ifNotFound": "null"
+              }
+            },
+            {
+              "ref": "A un index",
+              "algorithmName": "EXISTS",
+              "inputs": [
+                "Index ?"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "executionWorkflow": {
+    "blocks": [
+      {
+        "ref": "Référence",
+        "algorithmName": "LOAD_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "categoryName": "IPMVP",
+          "label": "Référence IPMVP"
+        }
+      },
+      {
+        "ref": "Registre",
+        "algorithmName": "LOAD_PREDICTIVE_MODEL",
+        "inputs": [
+          "$node"
+        ],
+        "parameters": {
+          "categoryName": "IPMVP",
+          "label": "Registre des économies"
+        }
+      },
+      {
+        "ref": "Jours suivis",
+        "algorithmName": "IPMVP_SAVINGS",
+        "inputs": [
+          "Registre"
+        ],
+        "parameters": {
+          "result": "intervals"
+        }
+      },
+      {
+        "ref": "Suivi commencé",
+        "algorithmName": "GREATER_THAN",
+        "inputs": [
+          "Jours suivis"
+        ],
+        "parameters": {
+          "threshold": 0
+        }
+      },
+      {
+        "ref": "Écrire les économies",
+        "algorithmName": "IF",
+        "inputs": [
+          "Suivi commencé"
+        ],
+        "thenWorkflow": {
+          "outputRef": "Écrire r²",
+          "blocks": [
+            {
+              "ref": "Économies cumulées",
+              "algorithmName": "IPMVP_SAVINGS",
+              "inputs": [
+                "Registre"
+              ],
+              "parameters": {
+                "result": "savings",
+                "range": "all"
+              }
+            },
+            {
+              "ref": "Économies cumulées arrondi",
+              "algorithmName": "ROUND",
+              "inputs": [
+                "Économies cumulées"
+              ],
+              "parameters": {
+                "decimals": 0
+              }
+            },
+            {
+              "ref": "Écrire économies cumulées",
+              "algorithmName": "SET_ATTRIBUTE",
+              "inputs": [
+                "$node",
+                "Économies cumulées arrondi"
+              ],
+              "parameters": {
+                "categoryName": "IPMVP",
+                "label": "Économies cumulées (kWh)"
+              }
+            },
+            {
+              "ref": "Part économisée",
+              "algorithmName": "IPMVP_SAVINGS",
+              "inputs": [
+                "Registre"
+              ],
+              "parameters": {
+                "result": "percent",
+                "range": "all"
+              }
+            },
+            {
+              "ref": "Part économisée arrondi",
+              "algorithmName": "ROUND",
+              "inputs": [
+                "Part économisée"
+              ],
+              "parameters": {
+                "decimals": 1
+              }
+            },
+            {
+              "ref": "Écrire part économisée",
+              "algorithmName": "SET_ATTRIBUTE",
+              "inputs": [
+                "$node",
+                "Part économisée arrondi"
+              ],
+              "parameters": {
+                "categoryName": "IPMVP",
+                "label": "Économies cumulées (%)"
+              }
+            },
+            {
+              "ref": "Incertitude",
+              "algorithmName": "IPMVP_SAVINGS",
+              "inputs": [
+                "Registre"
+              ],
+              "parameters": {
+                "result": "uncertaintyPercent",
+                "range": "all",
+                "confidence": 0.9
+              }
+            },
+            {
+              "ref": "Incertitude arrondi",
+              "algorithmName": "ROUND",
+              "inputs": [
+                "Incertitude"
+              ],
+              "parameters": {
+                "decimals": 0
+              }
+            },
+            {
+              "ref": "Écrire incertitude",
+              "algorithmName": "SET_ATTRIBUTE",
+              "inputs": [
+                "$node",
+                "Incertitude arrondi"
+              ],
+              "parameters": {
+                "categoryName": "IPMVP",
+                "label": "Incertitude des économies à 90 % (%)"
+              }
+            },
+            {
+              "ref": "Économies du mois précédent",
+              "algorithmName": "IPMVP_SAVINGS",
+              "inputs": [
+                "Registre"
+              ],
+              "parameters": {
+                "result": "savings",
+                "range": "previousMonth",
+                "defaultOnEmpty": 0
+              }
+            },
+            {
+              "ref": "Économies du mois précédent arrondi",
+              "algorithmName": "ROUND",
+              "inputs": [
+                "Économies du mois précédent"
+              ],
+              "parameters": {
+                "decimals": 0
+              }
+            },
+            {
+              "ref": "Écrire économies du mois précédent",
+              "algorithmName": "SET_ATTRIBUTE",
+              "inputs": [
+                "$node",
+                "Économies du mois précédent arrondi"
+              ],
+              "parameters": {
+                "categoryName": "IPMVP",
+                "label": "Économies du mois précédent (kWh)"
+              }
+            },
+            {
+              "ref": "Statistiques",
+              "algorithmName": "IPMVP_BASELINE_STATISTICS",
+              "inputs": [
+                "Référence"
+              ]
+            },
+            {
+              "ref": "CV(RMSE)",
+              "algorithmName": "GET_PROPERTY",
+              "inputs": [
+                "Statistiques"
+              ],
+              "parameters": {
+                "key": "cvrmse"
+              }
+            },
+            {
+              "ref": "CV(RMSE) arrondi",
+              "algorithmName": "ROUND",
+              "inputs": [
+                "CV(RMSE)"
+              ],
+              "parameters": {
+                "decimals": 1
+              }
+            },
+            {
+              "ref": "Écrire cv(rmse)",
+              "algorithmName": "SET_ATTRIBUTE",
+              "inputs": [
+                "$node",
+                "CV(RMSE) arrondi"
+              ],
+              "parameters": {
+                "categoryName": "IPMVP",
+                "label": "CV(RMSE) de la référence (%)"
+              }
+            },
+            {
+              "ref": "R²",
+              "algorithmName": "GET_PROPERTY",
+              "inputs": [
+                "Statistiques"
+              ],
+              "parameters": {
+                "key": "r2"
+              }
+            },
+            {
+              "ref": "R² arrondi",
+              "algorithmName": "ROUND",
+              "inputs": [
+                "R²"
+              ],
+              "parameters": {
+                "decimals": 2
+              }
+            },
+            {
+              "ref": "Écrire r²",
+              "algorithmName": "SET_ATTRIBUTE",
+              "inputs": [
+                "$node",
+                "R² arrondi"
+              ],
+              "parameters": {
+                "categoryName": "IPMVP",
+                "label": "R² de la référence"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

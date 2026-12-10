@@ -8,7 +8,7 @@
  * points it has not seen yet (`lastDate`), so a run repeated over the same window changes nothing.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.regressionAt = exports.learnRegression = exports.solveLinear = exports.alignRows = exports.baselineAt = exports.learnBaseline = exports.BASELINE_WARM_SAMPLES = exports.seasonBucket = exports.SEASONALITIES = exports.readModel = exports.decay = exports.MODEL_VERSION = exports.reduceScores = exports.REDUCES = exports.zScore = exports.centerAndSpread = exports.fitLine = exports.valueOnLine = exports.FIT_METHODS = exports.resample = exports.MAX_BUCKETS = exports.FILLS = exports.AGGREGATES = exports.bucketStartOf = exports.toValue = exports.isSeries = exports.toPoints = exports.choiceParam = exports.numberParam = exports.parseDuration = exports.WEEK_MS = exports.DAY_MS = exports.HOUR_MS = exports.MINUTE_MS = void 0;
+exports.regressionAggregates = exports.regressionAt = exports.learnRegression = exports.fitFromSums = exports.solveLinear = exports.alignRows = exports.baselineAt = exports.learnBaseline = exports.BASELINE_WARM_SAMPLES = exports.seasonBucket = exports.SEASONALITIES = exports.readModel = exports.decay = exports.MODEL_VERSION = exports.reduceScores = exports.REDUCES = exports.zScore = exports.centerAndSpread = exports.fitLine = exports.valueOnLine = exports.FIT_METHODS = exports.resample = exports.MAX_BUCKETS = exports.FILLS = exports.AGGREGATES = exports.periodsOf = exports.monthPeriods = exports.fixedPeriods = exports.isMonthInterval = exports.bucketStartOf = exports.toValue = exports.isSeries = exports.toPoints = exports.choiceParam = exports.numberParam = exports.parseDuration = exports.WEEK_MS = exports.DAY_MS = exports.HOUR_MS = exports.MINUTE_MS = void 0;
 exports.MINUTE_MS = 60000;
 exports.HOUR_MS = 60 * exports.MINUTE_MS;
 exports.DAY_MS = 24 * exports.HOUR_MS;
@@ -156,15 +156,71 @@ function bucketStartOf(intervalMs, zone) {
     return (t) => Math.floor(t / intervalMs) * intervalMs;
 }
 exports.bucketStartOf = bucketStartOf;
+const MONTHS = /^(\d+)?\s*(mo|mos|month|months|mois)$/;
+/** Whether an interval is given in calendar months ("month", "3mo"…). */
+const isMonthInterval = (value) => typeof value === 'string' && MONTHS.test(value.trim().toLowerCase());
+exports.isMonthInterval = isMonthInterval;
+/** Intervals of a fixed duration, in the zone (see bucketStartOf). */
+function fixedPeriods(intervalMs, zone) {
+    const start = bucketStartOf(intervalMs, zone);
+    return {
+        start,
+        next: (from) => {
+            let next = start(from + intervalMs);
+            if (next <= from)
+                next = start(from + intervalMs + exports.HOUR_MS); // a day made longer by a clock change
+            return next;
+        },
+        typicalMs: intervalMs,
+    };
+}
+exports.fixedPeriods = fixedPeriods;
+/** Calendar months, `count` at a time, counted from January; their first day at midnight, in the zone. */
+function monthPeriods(count, zone) {
+    const indexOf = (t) => {
+        const d = new Date(t);
+        return zone === 'utc' ? d.getUTCFullYear() * 12 + d.getUTCMonth() : d.getFullYear() * 12 + d.getMonth();
+    };
+    const startOf = (index) => {
+        const year = Math.floor(index / 12);
+        const month = index - year * 12;
+        return zone === 'utc' ? Date.UTC(year, month, 1) : new Date(year, month, 1).getTime();
+    };
+    return {
+        start: (t) => startOf(Math.floor(indexOf(t) / count) * count),
+        next: (from) => startOf(Math.floor(indexOf(from) / count) * count + count),
+        typicalMs: count * 30 * exports.DAY_MS,
+    };
+}
+exports.monthPeriods = monthPeriods;
+/** The intervals an "interval" parameter names: a duration ("15m", "1h", "1d", "1w") or months ("month", "3mo"). */
+function periodsOf(interval, zone, label = 'interval') {
+    if (typeof interval === 'string') {
+        const months = interval.trim().toLowerCase().match(MONTHS);
+        if (months) {
+            const count = months[1] ? parseInt(months[1], 10) : 1;
+            if (count > 0)
+                return monthPeriods(count, zone);
+        }
+    }
+    try {
+        return fixedPeriods(parseDuration(interval, label), zone);
+    }
+    catch (_a) {
+        throw new Error(`invalid "${label}": expected a duration such as "15m", "1h", "1d" or "1w", or "month", got ${JSON.stringify(interval)}`);
+    }
+}
+exports.periodsOf = periodsOf;
 exports.AGGREGATES = ['mean', 'min', 'max', 'sum', 'first', 'last', 'count'];
 exports.FILLS = ['none', 'previous', 'zero'];
 /** Buckets a resample may fill at most: past this the interval is surely too small for the window. */
 exports.MAX_BUCKETS = 100000;
 /** The points grouped into regular buckets, one point per bucket (dated at its start). */
-function resample(points, intervalMs, aggregate = 'mean', zone = 'local', fill = 'none') {
+function resample(points, interval, aggregate = 'mean', zone = 'local', fill = 'none') {
     if (points.length === 0)
         return [];
-    const bucketOf = bucketStartOf(intervalMs, zone);
+    const periods = typeof interval === 'number' ? fixedPeriods(interval, zone) : interval;
+    const bucketOf = periods.start;
     const groups = new Map();
     for (const point of points) {
         const start = bucketOf(point.date);
@@ -199,10 +255,7 @@ function resample(points, intervalMs, aggregate = 'mean', zone = 'local', fill =
         if (out.length > exports.MAX_BUCKETS) {
             throw new Error(`more than ${exports.MAX_BUCKETS} buckets to fill: choose a longer interval, or "fill": "none"`);
         }
-        let next = bucketOf(start + intervalMs);
-        if (next <= start)
-            next = bucketOf(start + intervalMs + exports.HOUR_MS); // a day made longer by a clock change
-        start = next;
+        start = periods.next(start);
     }
     return out;
 }
@@ -346,8 +399,9 @@ function readModel(input, label) {
         throw new Error(`${label}: expected one model, got a list`);
     }
     const kind = model === null || model === void 0 ? void 0 : model.model;
-    if (!model || typeof model !== 'object' || (kind !== 'baseline' && kind !== 'regression')) {
-        throw new Error(`${label}: expected a model learned by LEARN_BASELINE or LEARN_REGRESSION, got ${JSON.stringify(input).slice(0, 80)}`);
+    if (!model || typeof model !== 'object' || (kind !== 'baseline' && kind !== 'regression' && kind !== 'savings')) {
+        throw new Error(`${label}: expected a model learned by LEARN_BASELINE, LEARN_REGRESSION or IPMVP_LEARN_BASELINE, or the ledger of ` +
+            `IPMVP_TRACK_SAVINGS, got ${JSON.stringify(input).slice(0, 80)}`);
     }
     if (model.version !== exports.MODEL_VERSION) {
         throw new Error(`${label}: model version ${model.version} is not supported (expected ${exports.MODEL_VERSION})`);
@@ -435,15 +489,38 @@ function baselineAt(model, t, minSamples = 1) {
     return { mean: bucket[1], std: Math.sqrt(bucket[2] / bucket[0]), weight: bucket[0] };
 }
 exports.baselineAt = baselineAt;
+/** 2025-02-01, or 2025-02-01 14:00: a date for a message, in the zone. */
+const dateLabel = (t, zone) => {
+    const iso = zone === 'utc' ? new Date(t).toISOString() : new Date(t - new Date(t).getTimezoneOffset() * exports.MINUTE_MS).toISOString();
+    return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+};
 /**
- * The rows the target and the measures share: each series averaged per interval, kept where all
- * of them have a value; with `until`, only the intervals over by then.
+ * The rows the target and the measures share: each series combined per interval (the mean, unless
+ * `aggregates` says otherwise), kept where all of them have a value; with `until`, only the intervals
+ * over by then.
  */
-function alignRows(series, intervalMs, zone, until) {
-    const tables = series.map((points) => new Map(resample(points, intervalMs, 'mean', zone).map((p) => [p.date, p.value])));
+function alignRows(series, interval, zone, until, options = {}) {
+    const periods = typeof interval === 'number' ? fixedPeriods(interval, zone) : interval;
+    const tables = series.map((points, i) => {
+        var _a, _b, _c, _d;
+        const name = (_a = options.onePerInterval) === null || _a === void 0 ? void 0 : _a[i];
+        if (name !== undefined) {
+            const seen = new Map();
+            for (const point of points) {
+                const start = periods.start(point.date);
+                const count = ((_b = seen.get(start)) !== null && _b !== void 0 ? _b : 0) + 1;
+                if (count > 1) {
+                    throw new Error(`${name} has several points in the interval of ${dateLabel(start, zone)}: give one point per interval — ` +
+                        'the energy and each variable computed with the same "interval" as the baseline');
+                }
+                seen.set(start, count);
+            }
+        }
+        return new Map(resample(points, periods, (_d = (_c = options.aggregates) === null || _c === void 0 ? void 0 : _c[i]) !== null && _d !== void 0 ? _d : 'mean', zone).map((p) => [p.date, p.value]));
+    });
     const rows = [];
     for (const [date] of tables[0]) {
-        if (until !== undefined && date + intervalMs > until)
+        if (until !== undefined && periods.next(date) > until)
             continue;
         const values = tables.map((table) => table.get(date));
         if (values.every((v) => v !== undefined))
@@ -487,11 +564,8 @@ function solveLinear(a, b, n) {
     return x.every(Number.isFinite) ? x : undefined;
 }
 exports.solveLinear = solveLinear;
-/** The coefficients and residual spread from the sums, or nulls while they cannot be told. */
-function solveRegression(xtx, xty, yty, weight, size) {
-    if (weight < size + 1)
-        return { coefficients: null, residualStd: null };
-    // A touch of ridge, scaled to the data, keeps two measures that move together solvable.
+/** XᵀX with a touch of ridge on the measures' diagonal, scaled to the data: two measures that move together stay solvable. */
+function ridged(xtx, size) {
     let trace = 0;
     for (let i = 1; i < size; i++)
         trace += xtx[i * size + i];
@@ -499,9 +573,20 @@ function solveRegression(xtx, xty, yty, weight, size) {
     const a = xtx.slice();
     for (let i = 1; i < size; i++)
         a[i * size + i] += ridge;
-    const beta = solveLinear(a, xty, size);
+    return a;
+}
+/**
+ * The least-squares fit from the sums — coefficients (intercept first), the residual sum of squares
+ * and the normal matrix it was solved with — or undefined while there are not enough samples or the
+ * measures cannot be told apart.
+ */
+function fitFromSums(xtx, xty, yty, weight, size) {
+    if (weight < size + 1)
+        return undefined;
+    const normal = ridged(xtx, size);
+    const beta = solveLinear(normal, xty, size);
     if (!beta)
-        return { coefficients: null, residualStd: null };
+        return undefined;
     // Residual sum of squares from the sums: yᵀy − 2βᵀXᵀy + βᵀXᵀXβ.
     let bXy = 0;
     let bXXb = 0;
@@ -510,24 +595,51 @@ function solveRegression(xtx, xty, yty, weight, size) {
         for (let j = 0; j < size; j++)
             bXXb += beta[i] * xtx[i * size + j] * beta[j];
     }
-    const rss = Math.max(0, yty - 2 * bXy + bXXb);
+    return { beta, rss: Math.max(0, yty - 2 * bXy + bXXb), normal };
+}
+exports.fitFromSums = fitFromSums;
+/** The coefficients and residual spread from the sums, or nulls while they cannot be told. */
+function solveRegression(xtx, xty, yty, weight, size) {
+    const fit = fitFromSums(xtx, xty, yty, weight, size);
+    if (!fit)
+        return { coefficients: null, residualStd: null };
     const dof = Math.max(1, weight - size);
-    return { coefficients: beta.map(compact), residualStd: compact(Math.sqrt(rss / dof)) };
+    return { coefficients: fit.beta.map(compact), residualStd: compact(Math.sqrt(fit.rss / dof)) };
 }
 /** The regression after learning the intervals of target and measures not learned yet (see alignRows). */
 function learnRegression(previous, target, features, options, until) {
-    const intervalMs = parseDuration(options.interval, 'interval');
+    var _a, _b, _c, _d, _e, _f, _g, _h;
+    const periods = periodsOf(options.interval, options.timezone);
     const k = features.length;
     const size = k + 1;
-    const compatible = previous && previous.features === k && previous.interval === options.interval && previous.timezone === options.timezone;
+    const aggregate = (_a = options.aggregate) !== null && _a !== void 0 ? _a : 'mean';
+    const measuresAggregate = (_b = options.measuresAggregate) !== null && _b !== void 0 ? _b : 'mean';
+    const compatible = previous &&
+        previous.features === k &&
+        previous.interval === options.interval &&
+        previous.timezone === options.timezone &&
+        ((_c = previous.aggregate) !== null && _c !== void 0 ? _c : 'mean') === aggregate &&
+        ((_d = previous.measuresAggregate) !== null && _d !== void 0 ? _d : 'mean') === measuresAggregate &&
+        Boolean(previous.ipmvp) === Boolean(options.ipmvp);
     let xtx = compatible ? previous.xtx.slice() : new Array(size * size).fill(0);
     let xty = compatible ? previous.xty.slice() : new Array(size).fill(0);
     let yty = compatible ? previous.yty : 0;
     let weight = compatible ? previous.weight : 0;
     let lastDate = compatible ? previous.lastDate : null;
     let samples = compatible ? previous.samples : 0;
-    for (const row of alignRows([target, ...features], intervalMs, options.timezone, until)) {
+    const lag = options.lag
+        ? compatible && previous.lag
+            ? Object.assign(Object.assign({}, previous.lag), { xy: previous.lag.xy.slice(), xx: previous.lag.xx.slice() }) : { pairs: 0, yy: 0, xy: new Array(size).fill(0), xx: new Array(size * size).fill(0), last: null }
+        : undefined;
+    const from = (_f = (_e = options.ipmvp) === null || _e === void 0 ? void 0 : _e.from) !== null && _f !== void 0 ? _f : null;
+    const to = (_h = (_g = options.ipmvp) === null || _g === void 0 ? void 0 : _g.to) !== null && _h !== void 0 ? _h : null;
+    const aggregates = [aggregate, ...features.map(() => measuresAggregate)];
+    for (const row of alignRows([target, ...features], periods, options.timezone, until, { aggregates, onePerInterval: options.onePerInterval })) {
         if (lastDate !== null && row.date <= lastDate)
+            continue;
+        if (from !== null && row.date < from)
+            continue;
+        if (to !== null && periods.next(row.date) > to)
             continue;
         const kept = lastDate === null ? 1 : decay(row.date - lastDate, options.halfLifeDays);
         if (kept !== 1) {
@@ -545,12 +657,46 @@ function learnRegression(previous, target, features, options, until) {
         }
         yty += y * y;
         weight += 1;
+        if (lag) {
+            const last = lag.last;
+            if (last && periods.next(last[0]) === row.date) {
+                const yPrev = last[1];
+                const xPrev = [1, ...last.slice(2)];
+                lag.yy += y * yPrev;
+                for (let i = 0; i < size; i++) {
+                    lag.xy[i] += x[i] * yPrev + xPrev[i] * y;
+                    for (let j = 0; j < size; j++)
+                        lag.xx[i * size + j] += x[i] * xPrev[j];
+                }
+                lag.pairs++;
+            }
+            lag.last = [row.date, y, ...measures];
+        }
         lastDate = row.date;
         samples++;
     }
     // Solved from the sums as stored, so that a model learned again with nothing new is the same.
     const stored = { weight: compactSum(weight), xtx: xtx.map(compactSum), xty: xty.map(compactSum), yty: compactSum(yty) };
-    return Object.assign(Object.assign({ model: 'regression', version: exports.MODEL_VERSION, features: k, timezone: options.timezone, interval: options.interval, halfLifeDays: options.halfLifeDays, lastDate, updatedAt: until, samples }, stored), solveRegression(stored.xtx, stored.xty, stored.yty, stored.weight, size));
+    const learnedNothing = compatible && samples === previous.samples;
+    const model = Object.assign(Object.assign({ model: 'regression', version: exports.MODEL_VERSION, features: k, timezone: options.timezone, interval: options.interval, halfLifeDays: options.halfLifeDays, lastDate, 
+        // An IPMVP baseline keeps its date while it learns nothing — once its period is over, it no longer changes.
+        updatedAt: options.ipmvp && learnedNothing ? previous.updatedAt : until, samples }, stored), solveRegression(stored.xtx, stored.xty, stored.yty, stored.weight, size));
+    if (aggregate !== 'mean')
+        model.aggregate = aggregate;
+    if (measuresAggregate !== 'mean')
+        model.measuresAggregate = measuresAggregate;
+    if (lag) {
+        model.lag = {
+            pairs: lag.pairs,
+            yy: compactSum(lag.yy),
+            xy: lag.xy.map(compactSum),
+            xx: lag.xx.map(compactSum),
+            last: lag.last ? lag.last.map(compactSum) : null,
+        };
+    }
+    if (options.ipmvp)
+        model.ipmvp = { from, to, variables: [...options.ipmvp.variables] };
+    return model;
 }
 exports.learnRegression = learnRegression;
 /** The target the regression expects for these measures — undefined while it has no coefficients. */
@@ -563,4 +709,10 @@ function regressionAt(model, measures) {
     return model.coefficients.reduce((acc, c, i) => acc + c * (i === 0 ? 1 : measures[i - 1]), 0);
 }
 exports.regressionAt = regressionAt;
+/** How the series of a regression are combined per interval: the target's, then each measure's. */
+function regressionAggregates(model) {
+    var _a, _b;
+    return [(_a = model.aggregate) !== null && _a !== void 0 ? _a : 'mean', ...new Array(model.features).fill((_b = model.measuresAggregate) !== null && _b !== void 0 ? _b : 'mean')];
+}
+exports.regressionAggregates = regressionAggregates;
 //# sourceMappingURL=learning.js.map

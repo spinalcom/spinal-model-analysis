@@ -30,6 +30,7 @@ exports.FR_CATEGORIES = {
     ENDPOINT: { label: 'Endpoints', description: 'Lire et écrire la valeur courante d\'un endpoint.' },
     TIMESERIES: { label: 'Séries temporelles', description: 'Récupérer, nettoyer, agréger et injecter des séries temporelles.' },
     PREDICTIVE: { label: 'Maintenance prédictive', description: 'Tendances, temps restant avant une limite, anomalies, et modèles qui apprennent le comportement normal d\'un équipement.' },
+    ENERGY: { label: 'Énergie et économies (IPMVP)', description: 'Énergie par jour d\'un compteur, degrés-jours, et la mesure et vérification des économies : situation de référence, référence ajustée, énergie évitée, incertitude.' },
     NUMBER: { label: 'Nombres', description: 'Calculs et agrégations sur des nombres.' },
     BOOLEAN: { label: 'Logique et comparaison', description: 'Comparer des valeurs et combiner des conditions — les prédicats de IF et FILTER.' },
     TEXT: { label: 'Texte et conversion', description: 'Construire du texte à partir de valeurs et convertir entre types.' },
@@ -850,13 +851,13 @@ exports.FR = {
         label: 'Rééchantillonner une série',
         description: 'Met une série temporelle sur des intervalles réguliers — un point par intervalle, daté de son début : la ' +
             'moyenne (par défaut), le min, le max, la somme, la première ou la dernière valeur, ou le nombre de points. Les ' +
-            'intervalles qui divisent une journée (« 15m », « 1h ») partent de minuit, les jours entiers de minuit et les ' +
-            'semaines entières du lundi. À utiliser avant une tendance sur des semaines (la moyenne journalière efface le ' +
+            'intervalles qui divisent une journée (« 15m », « 1h ») partent de minuit, les jours entiers de minuit, les ' +
+            'semaines entières du lundi et les mois de leur premier jour. À utiliser avant une tendance sur des semaines (la moyenne journalière efface le ' +
             'cycle de la journée) ou pour comparer des séries relevées à des rythmes différents. « fill » donne une valeur ' +
             'aux intervalles sans point : aucune (ils sont omis, par défaut), la valeur précédente, ou zéro.',
         inputs: { series: 'La série temporelle ({ date, value }[]) à rééchantillonner.' },
         parameters: {
-            interval: 'La durée d\'un intervalle : « 15m », « 1h », « 1d », « 1w »… (un nombre = des minutes).',
+            interval: 'La durée d\'un intervalle : « 15m », « 1h », « 1d », « 1w »… (un nombre = des minutes), ou des mois calendaires : « month », « 3mo » (trimestres), « 12mo » (années).',
             aggregate: 'La valeur d\'un intervalle, à partir de ses points : mean (moyenne, par défaut), min, max, sum, first, last ou count.',
             fill: 'Intervalles sans point : « none » les omet (par défaut), « previous » répète la valeur précédente, « zero » donne 0.',
             timezone: 'L\'horloge que suivent les intervalles et les heures : « local » (celle du serveur, par défaut) ou « utc ».',
@@ -936,8 +937,9 @@ exports.FR = {
         description: 'Lit un modèle gardé dans un attribut d\'un nœud (par SAVE_PREDICTIVE_MODEL) — ou rien (null) quand le nœud ' +
             'n\'en a pas encore, ce que les blocs d\'apprentissage prennent comme « partir de zéro ». À câbler sur ' +
             'LEARN_BASELINE / LEARN_REGRESSION pour continuer l\'apprentissage, ou sur MODEL_ANOMALY_SCORE / ' +
-            'MODEL_EXPECTED_VALUE pour l\'utiliser. Échoue quand l\'attribut contient autre chose qu\'un modèle : supprimez ' +
-            'l\'attribut pour repartir de zéro.',
+            'MODEL_EXPECTED_VALUE pour l\'utiliser. Il lit aussi une situation de référence IPMVP (IPMVP_LEARN_BASELINE) et un ' +
+            'registre d\'économies (IPMVP_TRACK_SAVINGS). Échoue quand l\'attribut contient autre chose qu\'un modèle : ' +
+            'supprimez l\'attribut pour repartir de zéro.',
         inputs: { node: 'Le nœud où le modèle est gardé — en général l\'équipement.' },
         parameters: {
             categoryName: 'La catégorie d\'attributs où le modèle est gardé. Par défaut « Maintenance prédictive ».',
@@ -948,11 +950,12 @@ exports.FR = {
         label: 'Enregistrer un modèle',
         description: 'Garde un modèle dans un attribut d\'un nœud, en JSON (créé s\'il manque) — écrit seulement quand il a changé. ' +
             'Apprendre et enregistrer à chaque run tient le modèle à jour ; un modèle fait quelques ko au plus (un ' +
-            'comportement normal par heure de la semaine, c\'est 168 valeurs). Une simulation ne l\'enregistre pas, un ' +
-            'rejeu non plus. Renvoie le modèle.',
+            'comportement normal par heure de la semaine, c\'est 168 valeurs). Il garde aussi une situation de référence ' +
+            'IPMVP et un registre d\'économies (environ 13 ko par an d\'intervalles journaliers). Une simulation ne ' +
+            'l\'enregistre pas, un rejeu non plus. Renvoie le modèle.',
         inputs: {
             node: 'Le nœud où garder le modèle — en général l\'équipement.',
-            model: 'Le modèle, issu de LEARN_BASELINE ou LEARN_REGRESSION.',
+            model: 'Le modèle, issu de LEARN_BASELINE, LEARN_REGRESSION ou IPMVP_LEARN_BASELINE — ou un registre issu de IPMVP_TRACK_SAVINGS.',
         },
         parameters: {
             categoryName: 'La catégorie d\'attributs où garder le modèle. Par défaut « Maintenance prédictive ».',
@@ -1000,7 +1003,7 @@ exports.FR = {
             measures: 'Les mesures qui l\'expliquent, une série par entrée.',
         },
         parameters: {
-            interval: 'Les séries sont moyennées et appariées par intervalle : « 15m » (par défaut), « 1h »…',
+            interval: 'Les séries sont moyennées et appariées par intervalle : « 15m » (par défaut), « 1h », « 1d »… ou « month ».',
             halfLifeDays: 'Après ce nombre de jours, un intervalle pèse moitié moins (par défaut 30) ; 0 : il garde son poids pour toujours.',
             timezone: 'L\'horloge que suivent les intervalles : « local » (celle du serveur, par défaut) ou « utc ».',
         },
@@ -1040,6 +1043,183 @@ exports.FR = {
         parameters: {
             minSamples: 'Comportement normal : intervalles que l\'heure doit avoir appris pour donner sa valeur (par défaut 1).',
             defaultOnEmpty: 'Valeur renvoyée quand le modèle ne sait pas encore. Si omis, le bloc échoue.',
+        },
+    },
+    // ── énergie et IPMVP ──
+    TIMESERIES_CONSUMPTION: {
+        label: 'Énergie par intervalle',
+        description: 'L\'énergie de chaque jour (ou heure, semaine, mois) d\'après un compteur, datée du début de l\'intervalle. ' +
+            '« source » : « index » (par défaut) pour un compteur qui ne fait que croître (kWh, m³) : chaque pas entre deux ' +
+            'relevés est réparti sur sa durée, si bien qu\'un jour reçoit sa part d\'un pas qui passe minuit ; un relevé ' +
+            'plus bas que le précédent est un compteur reparti de 0 (compteur remplacé, tour de compteur) et compte pour la ' +
+            'nouvelle valeur — retirez d\'abord les chutes momentanées avec TIMESERIES_DESPIKE. « power » pour une puissance ' +
+            'instantanée, intégrée dans le temps : des kW donnent des kWh ; des relevés espacés de plus de « maxGap » ne sont ' +
+            'pas intégrés entre eux. Un intervalle n\'est donné que si les relevés le couvrent — un au début ou avant, un à ' +
+            'la fin ou après — si bien que les jours partiels aux bords d\'une fenêtre sont omis, et le run suivant les donne ' +
+            'entiers : lisez la fenêtre avec GET_ENDPOINT_TIMESERIES « includeValueAtBegin ».',
+        inputs: { series: 'Les relevés du compteur ({ date, value }[]) : un index, ou une puissance.' },
+        parameters: {
+            source: '« index » (par défaut) : un compteur qui ne fait que croître. « power » : une puissance instantanée, intégrée dans le temps.',
+            interval: 'La durée d\'un intervalle : « 1d » (par défaut), « 1h », « 1w », ou des mois calendaires : « month ».',
+            factor: 'Multiplie le résultat (par défaut 1) : poids d\'impulsion, 0.001 pour une puissance en W et des kWh…',
+            maxGap: 'Puissance seulement : des relevés plus espacés que cela ne sont pas intégrés entre eux, et les intervalles qu\'ils couvrent sont omis (par défaut « 1h » ; « 0 » : toujours intégrés).',
+            partial: 'Donne aussi les intervalles que les relevés ne couvrent qu\'en partie, avec ce qu\'ils couvrent (par défaut faux).',
+            timezone: 'L\'horloge que suivent les jours et les mois : « local » (celle du serveur, par défaut) ou « utc ».',
+        },
+    },
+    TIMESERIES_DEGREE_DAYS: {
+        label: 'Degrés-jours (DJU)',
+        description: 'Les degrés-jours (DJU) d\'après la température extérieure : pour chaque jour, de combien elle était sous la ' +
+            'base (chauffage, par défaut) ou au-dessus (climatisation), additionnés sur chaque intervalle — la variable ' +
+            'météo d\'une situation de référence énergétique. « method » : « mean » (par défaut) prend la température ' +
+            'moyenne du jour, pondérée par le temps ; « minmax » (min + max) / 2 des relevés du jour, la convention ' +
+            'Météo-France ; « hourly » compte chaque heure à part (/ 24), si bien qu\'un jour doux avec des heures froides ' +
+            'compte quand même. Un jour n\'est donné que si les relevés le couvrent, sans trou plus long que « maxGap » ; un ' +
+            'intervalle de plusieurs jours seulement si tous ses jours sont couverts — les jours partiels aux bords d\'une ' +
+            'fenêtre sont omis, le run suivant les donne entiers. Daté du début de l\'intervalle.',
+        inputs: { temperature: 'La température extérieure ({ date, value }[]), en °C.' },
+        parameters: {
+            kind: '« heating » (par défaut) : les degrés sous la base. « cooling » : les degrés au-dessus.',
+            base: 'La température de base, °C (par défaut 18, la base usuelle des DJU en France) : celle au-dessus de laquelle le bâtiment n\'a plus besoin de chauffage (en dessous de laquelle, pour la climatisation).',
+            method: '« mean » (par défaut) : d\'après la moyenne du jour pondérée par le temps. « minmax » : d\'après (min + max) / 2. « hourly » : chaque heure à part, / 24.',
+            interval: 'Les degrés-jours sont additionnés par intervalle : « 1d » (par défaut), « 1h », « 1w », ou des mois calendaires : « month ».',
+            maxGap: 'Un jour dont des relevés sont plus espacés que cela est omis (par défaut « 3h » ; « 0 » : pas de limite).',
+            timezone: 'L\'horloge que suivent les jours et les mois : « local » (celle du serveur, par défaut) ou « utc ».',
+        },
+    },
+    TIMESERIES_DAY_TYPE: {
+        label: 'Jour ouvré',
+        description: 'Une variable de calendrier : pour chaque point d\'une série, 1 quand son jour est un jour ouvré — l\'un des ' +
+            '« days » (du lundi au vendredi par défaut), pas un jour férié — sinon 0, à la date du point. Câblez la série de ' +
+            'l\'énergie par jour : vous obtenez 1 ou 0 par jour, en face, la variable dont une situation de référence a ' +
+            'besoin pour un bâtiment occupé. Avec un « interval » (« 1w », « month »), le nombre de jours ouvrés de ' +
+            'l\'intervalle qui commence à chaque point à la place — pour une référence hebdomadaire ou mensuelle. ' +
+            '« publicHolidays » ajoute les jours fériés français (lundi de Pâques, Ascension, lundi de Pentecôte compris), ' +
+            '« holidays » tout autre jour non travaillé.',
+        inputs: { series: 'Une série dont classer les dates ({ date, value }[]) : en général l\'énergie par jour.' },
+        parameters: {
+            days: 'Les jours ouvrés : « mon-fri » (par défaut), « mon-sat », « lun,mar,jeu », « 1-5 » (1 est lundi)…',
+            publicHolidays: 'Les jours fériés non travaillés : « none » (aucun, par défaut), « france », ou « france-alsace-moselle » (avec le Vendredi saint et le 26 décembre).',
+            holidays: 'D\'autres jours non travaillés, séparés par des virgules : « 2025-12-24, 2025-12-31 » ou « 24/12/2025, 31/12/2025 ».',
+            interval: 'Vide (par défaut) : 1 ou 0 pour le jour de chaque point. « 1w », « month »… : le nombre de jours ouvrés de l\'intervalle qui contient chaque point.',
+            timezone: 'L\'horloge que suivent les jours : « local » (celle du serveur, par défaut) ou « utc ».',
+        },
+    },
+    IPMVP_LEARN_BASELINE: {
+        label: 'Apprendre la situation de référence (IPMVP)',
+        description: 'Apprend la situation de référence d\'une mesure et vérification IPMVP (options B et C) : comment l\'énergie ' +
+            'mesurée pendant la période de référence dépend de ses variables — degrés-jours, jours ouvrés, une ' +
+            'production… — par régression linéaire, énergie ≈ a + b₁·variable₁ + b₂·variable₂… ; sans variable, l\'énergie ' +
+            'moyenne. L\'énergie et les variables arrivent avec un point par « interval » (un jour par défaut) et sont ' +
+            'appariées par intervalle : calculez-les avec le même intervalle (TIMESERIES_CONSUMPTION, TIMESERIES_DEGREE_DAYS, ' +
+            'TIMESERIES_DAY_TYPE) — une série qui a plusieurs points dans un intervalle est refusée. Seuls les intervalles entièrement dans la période de ' +
+            'référence (« baselineStart » à « baselineEnd », en règle générale une année qui couvre toutes les saisons), ' +
+            'terminés à l\'heure du run et pas encore appris sont pris : apprendre chaque nuit sur les deux derniers jours ' +
+            'donne le modèle appris d\'un coup sur toute la période, et après « baselineEnd » le modèle ne change plus. Une ' +
+            'référence mensuelle demande des mois entiers dans la fenêtre : le 1er, lisez les 35 derniers jours d\'endpoints ' +
+            'qui les gardent (leur « timeSeries maxDay »). ' +
+            'Câblez le modèle issu de LOAD_PREDICTIVE_MODEL (rien la première fois), l\'énergie, puis les variables, et ' +
+            'enregistrez la sortie avec SAVE_PREDICTIVE_MODEL. Vérifiez-le avec IPMVP_BASELINE_STATISTICS ; c\'est aussi une ' +
+            'régression, que MODEL_EXPECTED_VALUE et MODEL_ANOMALY_SCORE savent lire. Changer l\'intervalle, le fuseau ou le ' +
+            'nombre de variables repart d\'un nouveau modèle ; changer la période ne désapprend rien.',
+        inputs: {
+            model: 'La situation de référence apprise jusqu\'ici (LOAD_PREDICTIVE_MODEL) : rien pour partir de zéro.',
+            energy: 'L\'énergie mesurée ({ date, value }[]), un point par intervalle : TIMESERIES_CONSUMPTION avec le même intervalle.',
+            variables: 'Les variables dont dépend l\'énergie, une série par entrée, dans l\'ordre (ex. les degrés-jours, puis le jour ouvré).',
+        },
+        parameters: {
+            baselineStart: 'Le premier jour de la période de référence : « 2025-01-01 » (minuit, dans le fuseau), « 01/01/2025 », ou des ms epoch.',
+            baselineEnd: 'Le lendemain de la fin de la période de référence : « 2026-01-01 » pour l\'année 2025. Les intervalles qui finissent après ne sont pas appris.',
+            interval: 'L\'intervalle de l\'énergie et des variables, un point chacune, appariées par intervalle : « 1d » (par défaut), « 1h », « 1w », ou des mois calendaires : « month ».',
+            variableNames: 'Les noms des variables, dans l\'ordre câblé, séparés par des virgules — ex. « DJU, Jours ouvrés » — repris par IPMVP_BASELINE_STATISTICS.',
+            timezone: 'L\'horloge que suivent les jours et les mois : « local » (celle du serveur, par défaut) ou « utc ».',
+        },
+    },
+    IPMVP_BASELINE_STATISTICS: {
+        label: 'Statistiques de la référence (IPMVP)',
+        description: 'La qualité d\'une situation de référence, selon les statistiques de l\'ASHRAE Guideline 14 et de l\'IPMVP — un ' +
+            'objet : « r2 » (la part de la variation de l\'énergie qu\'expliquent les variables), « cvrmse » et « nmbe » ' +
+            '(%, la dispersion et le biais de ce qu\'elles n\'expliquent pas, rapportés à l\'énergie moyenne), « coefficients » ' +
+            '(la valeur, l\'erreur type et la statistique t de chaque variable), « samples », « autocorrelation » des résidus, ' +
+            '« complete » (la période de référence est terminée), les « checks » face aux limites, et « valid » quand la ' +
+            'période est terminée et que tout passe. Limites par défaut : CV(RMSE) ≤ 15 % et |NMBE| ≤ 5 % pour des données ' +
+            'mensuelles, 30 % et 10 % pour des intervalles plus courts (les limites horaires de la Guideline 14) ; R² ≥ 0,75 ' +
+            'et |t| ≥ 2 pour chaque variable (la pratique courante). Lisez un chiffre avec GET_PROPERTY (clé « cvrmse », ' +
+            '« r2 », « valid »…).',
+        inputs: { model: 'La situation de référence, issue de IPMVP_LEARN_BASELINE ou de LOAD_PREDICTIVE_MODEL.' },
+        parameters: {
+            maxCvrmse: 'Le plus grand CV(RMSE) accepté, % (par défaut 15 pour des intervalles mensuels, 30 sinon).',
+            maxNmbe: 'Le plus grand |NMBE| accepté, % (par défaut 5 pour des intervalles mensuels, 10 sinon).',
+            minR2: 'Le plus petit R² accepté (par défaut 0,75).',
+            minTStat: 'Le plus petit |t| accepté pour le coefficient de chaque variable (par défaut 2 : significatif à environ 95 %).',
+        },
+    },
+    IPMVP_ADJUSTED_BASELINE: {
+        label: 'Référence ajustée (IPMVP)',
+        description: 'La situation de référence ajustée : pour chaque intervalle de la série d\'énergie, l\'énergie qu\'attend la ' +
+            'situation de référence dans les conditions de cet intervalle (ses variables) — ce que le bâtiment aurait ' +
+            'consommé sans l\'amélioration. « result » donne celle-ci (par défaut), l\'énergie mesurée, ou les économies ' +
+            '(référence ajustée − mesure : l\'énergie évitée), un point par intervalle que partagent l\'énergie et les ' +
+            'variables, daté de son début. Les variables sont câblées dans l\'ordre où la référence les a apprises, et ' +
+            'combinées par intervalle de la même façon. Pour une courbe (INSERT_TIMESERIES dans un endpoint dédié) ou un ' +
+            'total sur une fenêtre (TIMESERIES_SUM) ; IPMVP_TRACK_SAVINGS garde les intervalles d\'un run à l\'autre. ' +
+            '« nonRoutineAdjustment » ajoute une énergie fixe à chaque intervalle, pour un changement que les variables ne ' +
+            'rendent pas (un étage ajouté, un nouvel usage).',
+        inputs: {
+            model: 'La situation de référence, issue de IPMVP_LEARN_BASELINE ou de LOAD_PREDICTIVE_MODEL.',
+            energy: 'L\'énergie mesurée par intervalle ({ date, value }[]), ex. TIMESERIES_CONSUMPTION par jour.',
+            variables: 'Les variables dont dépend l\'énergie, une série par entrée, dans l\'ordre où la référence les a apprises.',
+        },
+        parameters: {
+            result: '« adjustedBaseline » (référence ajustée, par défaut), « measured » (mesure), ou « savings » (économies : référence ajustée − mesure).',
+            nonRoutineAdjustment: 'Énergie ajoutée à la référence ajustée de chaque intervalle (par défaut 0 ; négative pour en retirer).',
+        },
+    },
+    IPMVP_TRACK_SAVINGS: {
+        label: 'Suivre les économies (IPMVP)',
+        description: 'Garde les économies de la période de suivi, intervalle par intervalle, dans un registre : pour chaque ' +
+            'intervalle terminé à l\'heure du run, dans la période de suivi (« reportingStart », par défaut la fin de la ' +
+            'période de référence, à « reportingEnd »), la référence ajustée (ce qu\'attend la situation de référence pour ' +
+            'ses variables) et l\'énergie mesurée. Un intervalle suivi à nouveau est remplacé, pas ajouté : un run qui lit ' +
+            'les deux derniers jours chaque nuit garde chaque jour une fois, et les économies cumulées restent justes quel ' +
+            'que soit le nombre de runs. Câblez le registre issu de LOAD_PREDICTIVE_MODEL (rien la première fois), la ' +
+            'situation de référence, l\'énergie et les variables dans l\'ordre appris ; enregistrez la sortie avec ' +
+            'SAVE_PREDICTIVE_MODEL dans son propre attribut, et lisez-la avec IPMVP_SAVINGS. Avant la période de suivi, il ' +
+            'reste vide. Le registre garde aussi les statistiques de la référence, pour l\'incertitude. Environ 13 ko par an ' +
+            'd\'intervalles journaliers.',
+        inputs: {
+            ledger: 'Le registre gardé jusqu\'ici (LOAD_PREDICTIVE_MODEL) : rien pour commencer.',
+            model: 'La situation de référence, issue de IPMVP_LEARN_BASELINE ou de LOAD_PREDICTIVE_MODEL.',
+            energy: 'L\'énergie mesurée par intervalle ({ date, value }[]), ex. TIMESERIES_CONSUMPTION par jour.',
+            variables: 'Les variables dont dépend l\'énergie, une série par entrée, dans l\'ordre où la référence les a apprises.',
+        },
+        parameters: {
+            reportingStart: 'Le premier jour de la période de suivi : « 2026-01-01 »… Par défaut : la fin de la période de référence.',
+            reportingEnd: 'Le lendemain de la fin de la période de suivi. Par défaut : aucune, elle continue.',
+            nonRoutineAdjustment: 'Énergie ajoutée à la référence ajustée de chaque intervalle suivi (par défaut 0 ; négative pour en retirer) : un changement que les variables ne rendent pas.',
+            timezone: 'L\'horloge dans laquelle lire « reportingStart » et « reportingEnd » : « local » (celle du serveur, par défaut) ou « utc ».',
+        },
+    },
+    IPMVP_SAVINGS: {
+        label: 'Économies (IPMVP)',
+        description: 'Totalise un registre d\'économies (IPMVP_TRACK_SAVINGS) sur une partie de la période de suivi. « result » : ' +
+            '« savings » (par défaut : l\'énergie évitée, référence ajustée − mesure ; positive quand de l\'énergie a été ' +
+            'économisée), « percent » (en % de la référence ajustée), « adjustedBaseline », « measured », « uncertainty » ' +
+            '(l\'incertitude des économies, en énergie, au niveau « confidence »), « uncertaintyPercent » (cette incertitude ' +
+            'en % des économies : la Guideline 14 demande moins de 50 % à 68 % de confiance) ou « intervals » (combien ont ' +
+            'été suivis). « range » : « all » (par défaut : le cumul depuis le début de la période de suivi), « last » (le ' +
+            'dernier intervalle), « currentMonth », « previousMonth », « currentYear », « previousYear » (calendaires, à ' +
+            'l\'heure du run). L\'incertitude suit la Guideline 14 (annexe B) : t × 1,26 × CV(RMSE) × √((n/n′)·(1 + 2/n′)/m) ' +
+            '× référence ajustée, n′ corrigeant l\'autocorrélation des résidus journaliers ou horaires. Aucun intervalle dans ' +
+            'la plage : le bloc échoue sauf si defaultOnEmpty est renseigné.',
+        inputs: { ledger: 'Le registre, issu de IPMVP_TRACK_SAVINGS ou de LOAD_PREDICTIVE_MODEL.' },
+        parameters: {
+            result: 'Ce qu\'il faut donner : « savings » (économies, par défaut), « percent », « adjustedBaseline », « measured », « uncertainty », « uncertaintyPercent » ou « intervals ».',
+            range: 'Quels intervalles : « all » (par défaut, depuis le début de la période de suivi), « last », « currentMonth » (mois en cours), « previousMonth » (mois précédent), « currentYear » ou « previousYear ».',
+            from: 'Seulement les intervalles à partir de ce jour : « 2026-03-01 »… (dans la plage).',
+            to: 'Seulement les intervalles avant ce jour (dans la plage).',
+            confidence: 'Le niveau de confiance de l\'incertitude, de 0 à 1 (par défaut 0,68, celui de la Guideline 14 ; 0,9 est courant dans les rapports IPMVP).',
+            defaultOnEmpty: 'Valeur renvoyée quand la plage n\'a aucun intervalle (ou que le résultat ne peut pas être donné : un pourcentage de 0). Si omis, le bloc échoue.',
         },
     },
     // ── http ──

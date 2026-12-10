@@ -20,6 +20,7 @@ import {
   MAIL_ALGORITHMS,
   NETWORK_ALGORITHMS,
   PREDICTIVE_ALGORITHMS,
+  IPMVP_ALGORITHMS,
 } from './algorithms';
 import { LocalizedAlgorithm, getCategoryTranslations, localizeAlgorithm } from '../i18n/localize';
 
@@ -48,6 +49,7 @@ export const ALGORITHM_CATEGORIES: readonly IAlgorithmCategory[] = [
   { id: 'ENDPOINT', label: 'Endpoints', description: 'Read and write the current value of an endpoint.' },
   { id: 'TIMESERIES', label: 'Timeseries', description: 'Fetch, clean, aggregate and inject timeseries.' },
   { id: 'PREDICTIVE', label: 'Predictive maintenance', description: 'Trends, time left before a limit, anomalies, and models that learn the normal behaviour of an equipment.' },
+  { id: 'ENERGY', label: 'Energy & savings (IPMVP)', description: 'Energy per day from a meter, degree-days, and the measurement and verification of savings: baseline, adjusted baseline, avoided energy, uncertainty.' },
   { id: 'NUMBER', label: 'Numbers', description: 'Arithmetic and aggregation on numbers.' },
   { id: 'BOOLEAN', label: 'Logic & comparison', description: 'Compare values and combine conditions — the predicates of IF and FILTER.' },
   { id: 'TEXT', label: 'Text & conversion', description: 'Build text from values and convert between types.' },
@@ -72,6 +74,7 @@ const FAMILY_CATEGORIES: readonly [readonly AlgorithmDefinition[], string][] = [
   [NODE_ATTRIBUTES_ALGORITHMS, 'NODE_ATTRIBUTES'],
   [TIMESERIES_ALGORITHMS, 'TIMESERIES'],
   [PREDICTIVE_ALGORITHMS, 'PREDICTIVE'],
+  [IPMVP_ALGORITHMS, 'ENERGY'],
   [NUMBER_ALGORITHMS, 'NUMBER'],
   [BOOLEAN_ALGORITHMS, 'BOOLEAN'],
   [STRING_ALGORITHMS, 'TEXT'],

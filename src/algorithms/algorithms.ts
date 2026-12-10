@@ -32,6 +32,7 @@ import { EXCEL_ALGORITHMS } from './definitions/excel.algorithms';
 import { MAIL_ALGORITHMS } from './definitions/mail.algorithms';
 import { NETWORK_ALGORITHMS } from './definitions/network.algorithms';
 import { PREDICTIVE_ALGORITHMS } from './definitions/predictive.algorithms';
+import { IPMVP_ALGORITHMS } from './definitions/ipmvp.algorithms';
 
 export {
   NUMBER_ALGORITHMS,
@@ -51,6 +52,7 @@ export {
   MAIL_ALGORITHMS,
   NETWORK_ALGORITHMS,
   PREDICTIVE_ALGORITHMS,
+  IPMVP_ALGORITHMS,
 };
 
 export const ALGORITHM_DEFINITIONS: AlgorithmDefinition[] = [
@@ -65,6 +67,7 @@ export const ALGORITHM_DEFINITIONS: AlgorithmDefinition[] = [
   ...LIST_ALGORITHMS,
   ...TIMESERIES_ALGORITHMS,
   ...PREDICTIVE_ALGORITHMS,
+  ...IPMVP_ALGORITHMS,
   ...HTTP_ALGORITHMS,
   ...STRING_ALGORITHMS,
   ...TICKET_ALGORITHMS,
