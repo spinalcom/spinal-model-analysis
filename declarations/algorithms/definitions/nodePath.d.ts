@@ -34,8 +34,6 @@ export interface PathFilter {
 /** Reads a path (see PathStep). Throws an error naming the line for anything it cannot read. */
 export declare function parseNodePath(path: string): PathStep[];
 export declare function passesFilters(node: SpinalNode<any>, filters: PathFilter[]): boolean;
-/** How many nodes of a level load their relations at once. */
-export declare const PATH_LOAD_CONCURRENCY = 20;
 /**
  * Follows the path from the start nodes, level by level: at each step only the relations it names
  * are loaded, only from the nodes kept at the step before, and the step's filters apply before the

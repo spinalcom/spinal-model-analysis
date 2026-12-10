@@ -234,11 +234,29 @@ class WorkflowBlockManagerService {
      * @returns The in-memory DAG representation
      */
     loadWorkflowDAG(workflowNode) {
+        var _a, _b;
         return __awaiter(this, void 0, void 0, function* () {
             const visited = new Map();
             yield this.collectBlocks(workflowNode, visited);
-            return { blocks: [...visited.values()] };
+            const dag = { blocks: [...visited.values()] };
+            // The worknode resolver's explicit output (IWorkflowConfigJSON.outputRef).
+            const outputBlockId = (_b = (_a = workflowNode.info.outputBlockId) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a);
+            if (typeof outputBlockId === 'string' && outputBlockId)
+                dag.outputBlockId = outputBlockId;
+            return dag;
         });
+    }
+    /**
+     * Sets, on a workflow node (the worknode resolver), the block whose output is the workflow's
+     * output — IWorkflowConfigJSON.outputRef, stored as `outputBlockId`.
+     */
+    setWorkflowOutputBlockId(workflowNode, blockId) {
+        if (!workflowNode.info.outputBlockId) {
+            workflowNode.info.add_attr('outputBlockId', blockId);
+        }
+        else {
+            workflowNode.info.outputBlockId.set(blockId);
+        }
     }
     /**
      * Recursively collects all blocks reachable from a parent node.

@@ -117,7 +117,7 @@ Inputs, in this order:
 1. `node` (SpinalNode | SpinalNode[]) — The node, or list of nodes, whose children to return.
 
 Parameters:
-- `regex` (string, optional) — Regex pattern to relation used to get children nodes
+- `regex` (string, optional, a regular expression) — Regex pattern to relation used to get children nodes
 
 ## GET_NODE_PARENTS
 
@@ -131,7 +131,7 @@ Inputs, in this order:
 1. `node` (SpinalNode | SpinalNode[]) — The node, or list of nodes, whose parents to return.
 
 Parameters:
-- `regex` (string, optional) — Regex pattern to relation used to get parent nodes
+- `regex` (string, optional, a regular expression) — Regex pattern to relation used to get parent nodes
 
 ## FIND_IN_CONTEXT
 
@@ -147,7 +147,7 @@ Inputs, in this order:
 Parameters:
 - `type` (string, optional) — Node type to find, matched exactly (e.g. "SpinalSystemServiceTicketTypeTicket").
 - `filterProperty` (string, optional, default "name") — Info property tested by "regexFilter" (default "name").
-- `regexFilter` (string, optional) — Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées".
+- `regexFilter` (string, optional, a regular expression) — Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées". A number or a boolean is matched by its text (e.g. "^2$" matches 2).
 - `contextName` (string, optional) — Context to search in. Leave empty when the start node is the context itself.
 
 ## GET_NODE_INFO
@@ -176,9 +176,9 @@ Inputs, in this order:
 1. `node` (SpinalNode) — The node whose children to search.
 
 Parameters:
-- `regex` (string, optional) — Optional regex on the relation name to limit which children are traversed.
+- `regex` (string, optional, a regular expression) — Optional regex on the relation name to limit which children are traversed.
 - `filterProperty` (string, optional, default "name") — Info property to match on (default "name").
-- `regexFilter` (string, required) — Regex the property value must match to select the child.
+- `regexFilter` (string, required, a regular expression) — Regex the property value must match to select the child. A number or a boolean is matched by its text (e.g. "^2$" matches 2).
 - `ifNotFound` (string, optional, one of "error", "null", default "error") — What to do when nothing matches: "error" (default — the block fails) or "null" (return null, so EXISTS — e.g. inside a FILTER — can test whether something was found).
 
 ## GET_NODES_BY_PATH
@@ -193,7 +193,7 @@ Inputs, in this order:
 1. `start` (SpinalNode | SpinalNode[]) — Where the path starts: a node or a list of nodes (often $node).
 
 Parameters:
-- `path` (string, required) — The steps, one per line: the relation (exact name, /regex/ or *, "^" in front to go up to the parents), then filters in brackets — e.g. "hasGeographicRoom [name ~ ^Bureau] [first]".
+- `path` (string, required, a path, one step per line) — The steps, one per line: the relation (exact name, /regex/ or *, "^" in front to go up to the parents), then filters in brackets — e.g. "hasGeographicRoom [name ~ ^Bureau] [first]".
 - `output` (string, optional, one of "all", "first", default "all") — "all" (default): the list of the nodes the last step reaches. "first": the first of them, as one node.
 - `contextName` (string, optional) — Only follow the relations registered in this context (e.g. "Spatial"). Leave empty to follow the relations whatever their context.
 - `ifNotFound` (string, optional, one of "error", "null") — When the path reaches nothing: with output "all", an empty list — or "error" to fail the block; with output "first", the block fails — or "null" to return null (for EXISTS).
@@ -210,9 +210,9 @@ Inputs, in this order:
 1. `node` (SpinalNode) — The node whose parents to search.
 
 Parameters:
-- `regex` (string, optional) — Optional regex on the relation name to limit which parents are traversed.
+- `regex` (string, optional, a regular expression) — Optional regex on the relation name to limit which parents are traversed.
 - `filterProperty` (string, optional) — Info property to match on (default "name").
-- `regexFilter` (string, required) — Regex the property value must match to select the parent.
+- `regexFilter` (string, required, a regular expression) — Regex the property value must match to select the parent. A number or a boolean is matched by its text (e.g. "^2$" matches 2).
 - `ifNotFound` (string, optional, one of "error", "null", default "error") — What to do when nothing matches: "error" (default — the block fails) or "null" (return null, so EXISTS — e.g. inside a FILTER — can test whether something was found).
 
 ## FILTER_NODE
@@ -221,14 +221,14 @@ Filter Nodes · French label in the builder: « Filtrer des nœuds »
 
 `FILTER_NODE(nodes: SpinalNode | SpinalNode[]) → SpinalNode[]`
 
-Filter Nodes based on specified criteria.
+Keeps the nodes whose info property "filterProperty" (such as "name") matches the regex "regexFilter". A number or a boolean is matched by its text. Returns a list, empty when none matches.
 
 Inputs, in this order:
 1. `nodes` (SpinalNode | SpinalNode[]) — A node or list of nodes to filter.
 
 Parameters:
 - `filterProperty` (string, required) — Name of the info property ( must be in the info of the node)
-- `regexFilter` (string, required) — Regex pattern to filter by
+- `regexFilter` (string, required, a regular expression) — Regex pattern to filter by. A number or a boolean is matched by its text (e.g. "^2$" matches 2).
 
 ## FIND_NODE
 
@@ -243,7 +243,7 @@ Inputs, in this order:
 
 Parameters:
 - `filterProperty` (string, required) — Name of the info property (must be in the info of the node)
-- `regexFilter` (string, required) — Regex pattern to filter by
+- `regexFilter` (string, required, a regular expression) — Regex pattern to filter by. A number or a boolean is matched by its text (e.g. "^2$" matches 2).
 - `ifNotFound` (string, optional, one of "error", "null", default "error") — What to do when nothing matches: "error" (default — the block fails) or "null" (return null, so EXISTS — e.g. inside a FILTER — can test whether something was found).
 
 ## CREATE_NODE

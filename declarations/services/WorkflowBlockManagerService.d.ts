@@ -118,6 +118,11 @@ export default class WorkflowBlockManagerService {
      */
     loadWorkflowDAG(workflowNode: SpinalNode<any>): Promise<IWorkflowDAG>;
     /**
+     * Sets, on a workflow node (the worknode resolver), the block whose output is the workflow's
+     * output — IWorkflowConfigJSON.outputRef, stored as `outputBlockId`.
+     */
+    setWorkflowOutputBlockId(workflowNode: SpinalNode<any>, blockId: string): void;
+    /**
      * Recursively collects all blocks reachable from a parent node.
      * Handles deduplication (a block with multiple parents is only processed once).
      */

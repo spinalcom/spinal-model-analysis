@@ -17,9 +17,72 @@ const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
 const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
 const utils_1 = require("./utils");
 const algorithms_1 = require("../algorithms/algorithms");
+const regex_1 = require("../algorithms/definitions/regex");
+const nodePath_1 = require("../algorithms/definitions/nodePath");
+const flowTypes_1 = require("./flowTypes");
 const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-viewer-plugin-documentation-service");
 /** A parameter left empty: absent, null, or blank text. */
 const isBlankParameter = (value) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
+/**
+ * The types the module's blocks use (normalized), read once from its catalog: the types an input
+ * check knows. Any other type — one a block added to a custom registry brings, a typo — is
+ * unknown, and accepted.
+ */
+let KNOWN_FLOW_TYPES;
+function knownFlowTypes() {
+    if (!KNOWN_FLOW_TYPES) {
+        KNOWN_FLOW_TYPES = new Set();
+        for (const definition of algorithms_1.ALGORITHM_REGISTRY.list()) {
+            KNOWN_FLOW_TYPES.add((0, flowTypes_1.flowTypeKey)(definition.outputType));
+            for (const input of definition.inputs)
+                for (const type of input.types)
+                    KNOWN_FLOW_TYPES.add((0, flowTypes_1.flowTypeKey)(type));
+        }
+        KNOWN_FLOW_TYPES.delete('any');
+    }
+    return KNOWN_FLOW_TYPES;
+}
+/** What a block waits for, in a config: its inputs, its `after` and the blocks giving its parameters. */
+function configDependencies(block) {
+    const refs = [
+        ...(Array.isArray(block.inputs) ? block.inputs : []),
+        ...(Array.isArray(block.after) ? block.after : []),
+        ...(block.parameterInputs && typeof block.parameterInputs === 'object' ? Object.values(block.parameterInputs) : []),
+    ];
+    return refs.filter((ref) => typeof ref === 'string');
+}
+/**
+ * The refs the sub-workflows of a container read from outside them (blocks of an enclosing
+ * scope): the build makes the container wait for them, like for an input.
+ */
+function containerOuterRefs(block, itemRefs) {
+    const inner = (0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) && block.itemRef ? new Set([...itemRefs, block.itemRef]) : itemRefs;
+    return [block.subWorkflow, block.thenWorkflow, block.elseWorkflow]
+        .filter((sub) => sub && Array.isArray(sub.blocks))
+        .flatMap((sub) => [...outerRefsOf(sub.blocks, inner)]);
+}
+/** The refs a list of blocks (and the containers among them) reads that none of them is — '$node' and the item refs aside. */
+function outerRefsOf(blocks, itemRefs) {
+    const local = new Set(blocks.map((block) => block.ref));
+    const outer = new Set();
+    for (const block of blocks) {
+        for (const ref of [...configDependencies(block), ...containerOuterRefs(block, itemRefs)]) {
+            if (ref !== '$node' && !itemRefs.has(ref) && !local.has(ref))
+                outer.add(ref);
+        }
+    }
+    return outer;
+}
+/** The refs of a workflow's blocks that no other block waits for — its last blocks. */
+function resolverLeaves(blocks) {
+    const used = new Set();
+    for (const block of blocks) {
+        for (const ref of [...configDependencies(block), ...containerOuterRefs(block, new Set())])
+            used.add(ref);
+    }
+    return blocks.map((block) => block.ref).filter((ref) => typeof ref === 'string' && !used.has(ref));
+}
 /** Edit distance between two names (case-insensitive), to suggest the one a typo meant. */
 function editDistance(a, b) {
     const s = a.toLowerCase();
@@ -87,12 +150,16 @@ class AnalysisFactoryService {
         }
         if (config.worknodeResolver) {
             errors.push(...this.validateWorkflow(config.worknodeResolver, 'worknodeResolver', new Set()));
+            errors.push(...this.validateResolverOutput(config.worknodeResolver));
         }
-        if (config.inputWorkflow) {
-            errors.push(...this.validateWorkflow(config.inputWorkflow, 'inputWorkflow', new Set()));
-        }
-        if (config.executionWorkflow) {
-            errors.push(...this.validateWorkflow(config.executionWorkflow, 'executionWorkflow', new Set()));
+        for (const name of ['inputWorkflow', 'executionWorkflow']) {
+            const workflow = config[name];
+            if (!workflow)
+                continue;
+            errors.push(...this.validateWorkflow(workflow, name, new Set()));
+            if (workflow.outputRef !== undefined) {
+                errors.push(`${name}: "outputRef" only applies to the worknodeResolver, whose output is the list of work nodes`);
+            }
         }
         if (config.triggers) {
             errors.push(...this.validateTriggers(config.triggers));
@@ -424,7 +491,16 @@ class AnalysisFactoryService {
             // ── Build workflow DAGs ──
             if (config.worknodeResolver && config.worknodeResolver.blocks.length > 0) {
                 const resolverNode = yield this.nodeManager.getAnalysisWorknodeResolverNode(analysisNode);
-                yield this.buildWorkflow(resolverNode, contextNode, config.worknodeResolver);
+                const refToNode = yield this.buildWorkflow(resolverNode, contextNode, config.worknodeResolver);
+                // The block whose output is the list of work nodes, when the config names it.
+                const outputRef = config.worknodeResolver.outputRef;
+                if (outputRef) {
+                    const outputNode = refToNode.get(outputRef);
+                    if (!outputNode) {
+                        throw new Error(`[AnalysisFactory] worknodeResolver outputRef "${outputRef}" does not match any block ref`);
+                    }
+                    this.blockManager.setWorkflowOutputBlockId(resolverNode, outputNode.getId().get());
+                }
                 (0, utils_1.logMessage)(`[AnalysisFactory] Worknode resolver workflow created (${config.worknodeResolver.blocks.length} blocks)`);
             }
             if (config.inputWorkflow && config.inputWorkflow.blocks.length > 0) {
@@ -576,6 +652,7 @@ class AnalysisFactoryService {
             // ── Phase 3: Wire order-only dependencies (`after`) and the blocks giving parameters ──
             this.wireAfter(workflowConfig.blocks, 'workflow', refToNode);
             this.wireParameterInputs(workflowConfig.blocks, 'workflow', refToNode);
+            return refToNode;
         });
     }
     /**
@@ -886,6 +963,8 @@ class AnalysisFactoryService {
         }
         const refs = new Set();
         const knownItemRefs = new Set(parentItemRefs);
+        // What each block outputs, to check the inputs it feeds.
+        const refTypes = new Map();
         // Collect all refs first (for forward-reference resolution)
         for (const block of workflow.blocks) {
             if (!block.ref) {
@@ -896,6 +975,7 @@ class AnalysisFactoryService {
                 errors.push(`${path}: duplicate block ref "${block.ref}"`);
             }
             refs.add(block.ref);
+            refTypes.set(block.ref, this.outputTypeOf(block));
             if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) && block.itemRef) {
                 knownItemRefs.add(block.itemRef);
             }
@@ -904,14 +984,114 @@ class AnalysisFactoryService {
         for (const block of workflow.blocks) {
             if (!block.ref)
                 continue;
-            errors.push(...this.validateBlock(block, refs, knownItemRefs, `${path}.${block.ref}`));
+            errors.push(...this.validateBlock(block, refs, knownItemRefs, `${path}.${block.ref}`, refTypes));
         }
         return errors;
     }
     /**
+     * What a block outputs, as far as the blocks it feeds are concerned: its algorithm's
+     * outputType — but "any" for a FOREACH / FILTER / IF, whose output depends on what runs inside
+     * (the builder gives their outputs no type either), and for an unknown algorithm.
+     */
+    outputTypeOf(block) {
+        if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) || block.algorithmName === 'IF')
+            return 'any';
+        return this.registry.has(block.algorithmName) ? this.registry.get(block.algorithmName).outputType : 'any';
+    }
+    isKnownFlowType(type) {
+        return knownFlowTypes().has((0, flowTypes_1.flowTypeKey)(type));
+    }
+    /**
+     * Whether an output of type `source` can feed an input taking `targets`: the builder's rule
+     * (areFlowTypesCompatible), with "any" and the types the catalog does not know accepted.
+     */
+    canFeed(source, targets) {
+        if (!this.isKnownFlowType(source))
+            return true;
+        return targets.some((target) => !this.isKnownFlowType(target) || (0, flowTypes_1.areFlowTypesCompatible)(source, target));
+    }
+    /** The type a ref gives: the work node, an iteration element (unknown), or a block's output. */
+    typeOfRef(ref, knownItemRefs, refTypes) {
+        var _a;
+        if (ref === '$node')
+            return 'SpinalNode';
+        if (knownItemRefs.has(ref))
+            return 'any';
+        return (_a = refTypes.get(ref)) !== null && _a !== void 0 ? _a : 'any';
+    }
+    /**
+     * Checks the inputs wired to a block against its algorithm's declaration, so that a block
+     * cannot be saved with an input missing, one too many, or one the builder would refuse to
+     * draw: every required input wired, no more inputs than declared unless the last one takes
+     * several (variadic), and each wired output of a type the input takes.
+     */
+    validateInputs(block, definition, knownItemRefs, refTypes, path) {
+        var _a;
+        if (block.inputs !== undefined && !Array.isArray(block.inputs))
+            return [`${path}: "inputs" must be a list of refs`];
+        const errors = [];
+        const wired = (_a = block.inputs) !== null && _a !== void 0 ? _a : [];
+        const declared = definition.inputs;
+        const variadic = declared.length > 0 && declared[declared.length - 1].variadic === true;
+        const describeInput = (index) => {
+            const input = declared[index];
+            return `input ${index + 1} "${input.name}" (${input.types.join(' | ')})`;
+        };
+        // An IF without its predicate is reported by the IF checks.
+        if (definition.name !== 'IF') {
+            declared.forEach((input, index) => {
+                if (input.required !== false && index >= wired.length) {
+                    errors.push(`${path}: ${definition.name}'s ${describeInput(index)} is not wired`);
+                }
+            });
+        }
+        if (!variadic && wired.length > declared.length) {
+            errors.push(`${path}: ${definition.name} takes ${declared.length === 0 ? 'no input' : `${declared.length} input(s) (${declared.map((input) => input.name).join(', ')})`}` +
+                `, ${wired.length} wired`);
+        }
+        wired.forEach((ref, index) => {
+            var _a;
+            const input = (_a = declared[index]) !== null && _a !== void 0 ? _a : (variadic ? declared[declared.length - 1] : undefined);
+            if (!input || typeof ref !== 'string')
+                return;
+            const source = this.typeOfRef(ref, knownItemRefs, refTypes);
+            if (this.canFeed(source, input.types))
+                return;
+            errors.push(`${path}: ${definition.name}'s input ${index + 1} "${input.name}" takes ${input.types.join(' | ')}, ` +
+                `but "${ref}" gives ${source}`);
+        });
+        return errors;
+    }
+    /**
+     * The worknode resolver's output: the block its `outputRef` names — a block of the resolver,
+     * not one inside a container — or else the one block no other block uses. Several such
+     * blocks without an `outputRef` are refused: which one gives the work nodes would be a guess.
+     */
+    validateResolverOutput(workflow) {
+        if (!Array.isArray(workflow.blocks))
+            return [];
+        const refs = workflow.blocks.map((block) => block.ref).filter((ref) => typeof ref === 'string');
+        if (workflow.outputRef !== undefined) {
+            if (typeof workflow.outputRef !== 'string' || !refs.includes(workflow.outputRef)) {
+                return [
+                    `worknodeResolver: outputRef ${JSON.stringify(workflow.outputRef)} does not match any block ref of the resolver` +
+                        (typeof workflow.outputRef === 'string' ? didYouMean(workflow.outputRef, refs) : ''),
+                ];
+            }
+            return [];
+        }
+        const leaves = resolverLeaves(workflow.blocks);
+        if (leaves.length <= 1)
+            return [];
+        return [
+            `worknodeResolver: ${leaves.length} blocks are used by no other block (${leaves.map((ref) => `"${ref}"`).join(', ')}) — ` +
+                'set "outputRef" to the one whose output is the list of work nodes',
+        ];
+    }
+    /**
      * Validates a single block definition.
      */
-    validateBlock(block, availableRefs, knownItemRefs, path) {
+    validateBlock(block, availableRefs, knownItemRefs, path, refTypes) {
         const errors = [];
         if (!block.algorithmName || typeof block.algorithmName !== 'string') {
             errors.push(`${path}: missing or invalid "algorithmName"`);
@@ -921,8 +1101,10 @@ class AnalysisFactoryService {
             errors.push(`${path}: unknown algorithm "${block.algorithmName}"${didYouMean(block.algorithmName, known)}`);
         }
         else {
-            errors.push(...this.validateParameters(block, this.registry.get(block.algorithmName), path));
-            errors.push(...this.validateParameterInputs(block, this.registry.get(block.algorithmName), availableRefs, knownItemRefs, path));
+            const definition = this.registry.get(block.algorithmName);
+            errors.push(...this.validateParameters(block, definition, path));
+            errors.push(...this.validateParameterInputs(block, definition, availableRefs, knownItemRefs, path, refTypes));
+            errors.push(...this.validateInputs(block, definition, knownItemRefs, refTypes, path));
         }
         // Validate inputs
         if (block.inputs) {
@@ -967,7 +1149,7 @@ class AnalysisFactoryService {
                 if (block.itemRef && availableRefs.has(block.itemRef)) {
                     errors.push(`${path}: itemRef "${block.itemRef}" conflicts with an existing block ref`);
                 }
-                errors.push(...this.validateSubWorkflow(block.subWorkflow, availableRefs, knownItemRefs, `${path}.subWorkflow`));
+                errors.push(...this.validateSubWorkflow(block.subWorkflow, availableRefs, knownItemRefs, `${path}.subWorkflow`, refTypes));
             }
         }
         // IF validation
@@ -979,10 +1161,10 @@ class AnalysisFactoryService {
                 errors.push(`${path}: IF block must have at least "thenWorkflow" or "elseWorkflow"`);
             }
             if (block.thenWorkflow) {
-                errors.push(...this.validateSubWorkflow(block.thenWorkflow, availableRefs, knownItemRefs, `${path}.thenWorkflow`));
+                errors.push(...this.validateSubWorkflow(block.thenWorkflow, availableRefs, knownItemRefs, `${path}.thenWorkflow`, refTypes));
             }
             if (block.elseWorkflow) {
-                errors.push(...this.validateSubWorkflow(block.elseWorkflow, availableRefs, knownItemRefs, `${path}.elseWorkflow`));
+                errors.push(...this.validateSubWorkflow(block.elseWorkflow, availableRefs, knownItemRefs, `${path}.elseWorkflow`, refTypes));
             }
         }
         return errors;
@@ -1029,13 +1211,52 @@ class AnalysisFactoryService {
                 errors.push(`${path}: missing required parameter "${parameter.name}" of ${definition.name}`);
             }
         }
+        errors.push(...this.validateParameterFormats(definition, given, path));
+        return errors;
+    }
+    /**
+     * Checks the static values of the parameters declared with a `format` (IAlgorithmParameter):
+     * a regex that does not compile, bad regex flags, a GET_NODES_BY_PATH path that cannot be
+     * read — refused at save, with the message the block would fail with at every run. A value
+     * given by a block (parameterInputs) is checked when the block runs.
+     */
+    validateParameterFormats(definition, given, path) {
+        const errors = [];
+        // The block's regex is compiled with its static flags, when they are valid.
+        let flags = '';
+        for (const parameter of definition.parameters.filter((candidate) => candidate.format === 'regexFlags')) {
+            const value = given[parameter.name];
+            if (isBlankParameter(value))
+                continue;
+            try {
+                (0, regex_1.checkRegexFlags)(String(value), `${path}: invalid "${parameter.name}"`);
+                flags = String(value);
+            }
+            catch (error) {
+                errors.push(messageOf(error));
+            }
+        }
+        for (const parameter of definition.parameters) {
+            const value = given[parameter.name];
+            if (isBlankParameter(value))
+                continue;
+            try {
+                if (parameter.format === 'regex')
+                    (0, regex_1.compileRegex)(String(value), flags, `${path}: invalid "${parameter.name}"`);
+                if (parameter.format === 'nodePath')
+                    (0, nodePath_1.parseNodePath)(String(value));
+            }
+            catch (error) {
+                errors.push(parameter.format === 'nodePath' ? `${path}: invalid "${parameter.name}": ${messageOf(error)}` : messageOf(error));
+            }
+        }
         return errors;
     }
     /**
      * Validates `parameterInputs`: an object of parameter name → ref, each parameter declared by
      * the block and not static-only (`dynamic: false`), each ref a block, an itemRef or '$node'.
      */
-    validateParameterInputs(block, definition, availableRefs, knownItemRefs, path) {
+    validateParameterInputs(block, definition, availableRefs, knownItemRefs, path, refTypes) {
         const bound = block.parameterInputs;
         if (bound === undefined)
             return [];
@@ -1067,6 +1288,13 @@ class AnalysisFactoryService {
             if (ref !== '$node' && !knownItemRefs.has(ref) && !availableRefs.has(ref)) {
                 errors.push(`${path}: parameterInputs.${name} "${ref}" does not resolve to a known block ref, itemRef, or "$node"` +
                     didYouMean(ref, [...availableRefs, ...knownItemRefs]));
+                continue;
+            }
+            // The run would refuse it (a node is not a parameter value), and so does the builder.
+            const source = this.typeOfRef(ref, knownItemRefs, refTypes);
+            if ((0, flowTypes_1.isNodeFlowType)(source)) {
+                errors.push(`${path}: parameterInputs.${name} "${ref}" gives ${source} — a node or a list of nodes cannot be ` +
+                    'the value of a parameter: read the field you need from it first (e.g. GET_NODE_INFO)');
             }
         }
         return errors;
@@ -1075,7 +1303,7 @@ class AnalysisFactoryService {
      * Validates a sub-workflow (FOREACH subWorkflow, IF thenWorkflow/elseWorkflow).
      * Sub-blocks can reference: local refs, parent refs, and known item refs.
      */
-    validateSubWorkflow(subWorkflow, parentRefs, parentItemRefs, path) {
+    validateSubWorkflow(subWorkflow, parentRefs, parentItemRefs, path, parentTypes) {
         const errors = [];
         if (!subWorkflow.blocks || !Array.isArray(subWorkflow.blocks)) {
             errors.push(`${path}: "blocks" must be an array`);
@@ -1086,6 +1314,8 @@ class AnalysisFactoryService {
         }
         const localRefs = new Set();
         const knownItemRefs = new Set(parentItemRefs);
+        // A local block shadows an outer one of the same ref.
+        const refTypes = new Map(parentTypes);
         // Collect local refs and nested itemRefs
         for (const block of subWorkflow.blocks) {
             if (!block.ref) {
@@ -1096,6 +1326,7 @@ class AnalysisFactoryService {
                 errors.push(`${path}: duplicate block ref "${block.ref}"`);
             }
             localRefs.add(block.ref);
+            refTypes.set(block.ref, this.outputTypeOf(block));
             if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) && block.itemRef) {
                 knownItemRefs.add(block.itemRef);
             }
@@ -1110,7 +1341,7 @@ class AnalysisFactoryService {
         for (const block of subWorkflow.blocks) {
             if (!block.ref)
                 continue;
-            errors.push(...this.validateBlock(block, allRefs, knownItemRefs, `${path}.${block.ref}`));
+            errors.push(...this.validateBlock(block, allRefs, knownItemRefs, `${path}.${block.ref}`, refTypes));
         }
         return errors;
     }

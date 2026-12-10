@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.BOOLEAN_ALGORITHMS = void 0;
 const core_1 = require("./core");
 const utils_1 = require("../../services/utils");
+const regex_1 = require("./regex");
 /** Numeric input types: a number or a numeric string (e.g. a GET_ATTRIBUTE value). */
 const NUMERIC_TYPES = ['number', 'string'];
 /** EXISTS semantics: null / undefined, [] and blank strings are "no value"; anything else is one. */
@@ -276,21 +277,16 @@ exports.BOOLEAN_ALGORITHMS = [
         ],
         outputType: 'boolean',
         parameters: [
-            { name: 'pattern', type: 'string', description: 'The regular expression, e.g. "^Bureau".', required: true },
-            { name: 'flags', type: 'string', description: 'Optional regex flags, e.g. "i".', required: false },
+            { name: 'pattern', type: 'string', format: 'regex', description: 'The regular expression, e.g. "^Bureau".', required: true },
+            { name: 'flags', type: 'string', format: 'regexFlags', description: 'Optional regex flags, e.g. "i".', required: false },
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
             const pattern = params === null || params === void 0 ? void 0 : params.pattern;
             if (typeof pattern !== 'string' || pattern.length === 0) {
                 throw new Error('MATCHES_REGEX requires a non-empty "pattern" parameter');
             }
-            let regex;
-            try {
-                regex = new RegExp(pattern, typeof (params === null || params === void 0 ? void 0 : params.flags) === 'string' ? params.flags : undefined);
-            }
-            catch (error) {
-                throw new Error(`MATCHES_REGEX: invalid pattern /${pattern}/: ${error instanceof Error ? error.message : String(error)}`);
-            }
+            const flags = typeof (params === null || params === void 0 ? void 0 : params.flags) === 'string' ? params.flags : '';
+            const regex = (0, regex_1.parameterRegex)('MATCHES_REGEX', 'pattern', pattern, { parameter: 'flags', value: flags });
             if (input === null || input === undefined)
                 return false;
             if (typeof input === 'object') {

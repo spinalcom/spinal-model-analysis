@@ -18,6 +18,17 @@ import { IConcurrencyConfig } from '../interfaces/IAnalysisConfigJSON';
  */
 export declare function runWithConcurrency<T, R>(items: T[], concurrency: Required<IConcurrencyConfig>, task: (item: T, index: number) => Promise<R>): Promise<R[]>;
 /**
+ * How many nodes of a list load from the hub at once, in a block given a list of nodes
+ * (GET_NODE_CHILDREN, GET_NODE_PARENTS, FIND_IN_CONTEXT, each level of GET_NODES_BY_PATH). A list of
+ * 2 000 equipments would otherwise send 2 000 loads to the hub in the same instant.
+ */
+export declare const NODE_LOAD_CONCURRENCY = 20;
+/**
+ * Runs `load` on every node of a list, NODE_LOAD_CONCURRENCY at a time, and returns the results
+ * in the order of the list.
+ */
+export declare function loadForEachNode<T, R>(nodes: T[], load: (node: T, index: number) => Promise<R>): Promise<R[]>;
+/**
  * Runs `task` once every earlier task with the same `key` has settled (in this process), so
  * tasks sharing a key never interleave. Needed wherever a check-then-write must be atomic while
  * FOREACH iterations run in parallel — e.g. get-or-create a node: two iterations could otherwise

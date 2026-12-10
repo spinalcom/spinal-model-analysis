@@ -204,6 +204,33 @@ export default class AnalysisFactoryService {
      */
     private validateWorkflow;
     /**
+     * What a block outputs, as far as the blocks it feeds are concerned: its algorithm's
+     * outputType — but "any" for a FOREACH / FILTER / IF, whose output depends on what runs inside
+     * (the builder gives their outputs no type either), and for an unknown algorithm.
+     */
+    private outputTypeOf;
+    private isKnownFlowType;
+    /**
+     * Whether an output of type `source` can feed an input taking `targets`: the builder's rule
+     * (areFlowTypesCompatible), with "any" and the types the catalog does not know accepted.
+     */
+    private canFeed;
+    /** The type a ref gives: the work node, an iteration element (unknown), or a block's output. */
+    private typeOfRef;
+    /**
+     * Checks the inputs wired to a block against its algorithm's declaration, so that a block
+     * cannot be saved with an input missing, one too many, or one the builder would refuse to
+     * draw: every required input wired, no more inputs than declared unless the last one takes
+     * several (variadic), and each wired output of a type the input takes.
+     */
+    private validateInputs;
+    /**
+     * The worknode resolver's output: the block its `outputRef` names — a block of the resolver,
+     * not one inside a container — or else the one block no other block uses. Several such
+     * blocks without an `outputRef` are refused: which one gives the work nodes would be a guess.
+     */
+    private validateResolverOutput;
+    /**
      * Validates a single block definition.
      */
     private validateBlock;
@@ -214,6 +241,13 @@ export default class AnalysisFactoryService {
      * choices, text where a number or a boolean is expected.
      */
     private validateParameters;
+    /**
+     * Checks the static values of the parameters declared with a `format` (IAlgorithmParameter):
+     * a regex that does not compile, bad regex flags, a GET_NODES_BY_PATH path that cannot be
+     * read — refused at save, with the message the block would fail with at every run. A value
+     * given by a block (parameterInputs) is checked when the block runs.
+     */
+    private validateParameterFormats;
     /**
      * Validates `parameterInputs`: an object of parameter name → ref, each parameter declared by
      * the block and not static-only (`dynamic: false`), each ref a block, an itemRef or '$node'.

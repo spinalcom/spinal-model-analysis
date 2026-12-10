@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-139 blocks, from spinal-model-analysis 3.4.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+139 blocks, from spinal-model-analysis 3.5.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -23,7 +23,7 @@ Find nodes through the graph, read their info, create and link them.
 - `GET_NODE_CHILD(node: SpinalNode) → SpinalNode` · regex, filterProperty, regexFilter*, ifNotFound — Shortcut for GET_NODE_CHILDREN + FIND_NODE: returns the first child of the input node whose property matches a regex.
 - `GET_NODES_BY_PATH(start: SpinalNode | SpinalNode[]) → SpinalNode[]` · path*, output, contextName, ifNotFound — Goes down (or up) several levels of the graph in one block, following a path: one step per line, each the relation to follow and filters, e.g.
 - `GET_NODE_PARENT(node: SpinalNode) → SpinalNode` · regex, filterProperty, regexFilter*, ifNotFound — Shortcut for GET_NODE_PARENTS + FIND_NODE: returns the first parent of the input node whose property matches a regex.
-- `FILTER_NODE(nodes: SpinalNode | SpinalNode[]) → SpinalNode[]` · filterProperty*, regexFilter* — Filter Nodes based on specified criteria.
+- `FILTER_NODE(nodes: SpinalNode | SpinalNode[]) → SpinalNode[]` · filterProperty*, regexFilter* — Keeps the nodes whose info property "filterProperty" (such as "name") matches the regex "regexFilter".
 - `FIND_NODE(nodes: SpinalNode | SpinalNode[]) → SpinalNode` · filterProperty*, regexFilter*, ifNotFound — Returns the first node matching the specified criteria (like FILTER_NODE but returns a single node).
 - `CREATE_NODE(parent: SpinalNode, name?: string | number) → SpinalNode` · name, type*, relationName*, relationType, contextName, ifExists — Creates a node and links it under a parent node — a node that is not linked into the graph is never saved, so creation always attaches it.
 - `LINK_NODES(parent: SpinalNode, child: SpinalNode | SpinalNode[]) → any` · relationName*, relationType, contextName — Links a child node — or every node of a list — under a parent node through the "relationName" relation (e.g.

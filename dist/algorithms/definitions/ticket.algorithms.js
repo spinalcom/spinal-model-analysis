@@ -127,6 +127,28 @@ function resolveTicketContext(contextName, who) {
     spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(context);
     return context;
 }
+/**
+ * The ticket context and process CREATE_TICKET files a ticket in, found by name: the first
+ * matching context, then the first matching process in it. Once per run (`cache`): a FOREACH
+ * over 500 rows would otherwise search the same context 500 times.
+ */
+function resolveTicketProcess(contextName, processName, cache) {
+    const resolve = () => __awaiter(this, void 0, void 0, function* () {
+        // Resolve + register the ticket context (workflow) by name.
+        const context = resolveTicketContext(contextName, 'CREATE_TICKET');
+        const contextId = context.getId().get();
+        // Resolve the process (domain) by name → first match. Processes are the context's
+        // children; traverse them directly so we don't depend on getGraph() either.
+        const processes = (yield context.getChildrenInContext(context));
+        const process = processes.find((p) => { var _a, _b, _c; return ((_c = (_a = p === null || p === void 0 ? void 0 : p.getName) === null || _a === void 0 ? void 0 : (_b = _a.call(p)).get) === null || _c === void 0 ? void 0 : _c.call(_b)) === processName; });
+        if (!process) {
+            throw new Error(`CREATE_TICKET: process (domain) "${processName}" not found in workflow "${contextName}"`);
+        }
+        spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(process);
+        return { contextId, process, processId: process.getId().get() };
+    });
+    return cache ? cache.get(`CREATE_TICKET process:${JSON.stringify([contextName, processName])}`, resolve) : resolve();
+}
 exports.TICKET_ALGORITHMS = [
     (0, core_1.createAlgorithm)({
         name: 'CREATE_TICKET',
@@ -171,7 +193,7 @@ exports.TICKET_ALGORITHMS = [
             },
         ],
         run: (input, params, runContext) => __awaiter(void 0, void 0, void 0, function* () {
-            var _a;
+            var _a, _b;
             // One wired input → the node; two → [node, ticket]. A ticket input is never a node, which is
             // what tells the pair apart from a list of nodes wired alone.
             const wired = (_a = runContext === null || runContext === void 0 ? void 0 : runContext.inputCount) !== null && _a !== void 0 ? _a : (Array.isArray(input) && input.length === 2 && isSpinalNode(input[0]) && !isSpinalNode(input[1]) ? 2 : 1);
@@ -226,18 +248,8 @@ exports.TICKET_ALGORITHMS = [
                 Object.assign(ticketInfo, extraAttributes);
             }
             const ticketService = getTicketService();
-            // Resolve + register the ticket context (workflow) by name.
-            const context = resolveTicketContext(contextName, 'CREATE_TICKET');
-            const contextId = context.getId().get();
-            // Resolve the process (domain) by name → first match. Processes are the context's
-            // children; traverse them directly so we don't depend on getGraph() either.
-            const processes = (yield context.getChildrenInContext(context));
-            const process = processes.find((p) => { var _a, _b, _c; return ((_c = (_a = p === null || p === void 0 ? void 0 : p.getName) === null || _a === void 0 ? void 0 : (_b = _a.call(p)).get) === null || _c === void 0 ? void 0 : _c.call(_b)) === processName; });
-            if (!process) {
-                throw new Error(`CREATE_TICKET: process (domain) "${processName}" not found in workflow "${contextName}"`);
-            }
-            spinal_env_viewer_graph_service_1.SpinalGraphService._addNode(process);
-            const processId = process.getId().get();
+            // The context (workflow) and the process (domain), by name — once per run.
+            const { contextId, processId } = yield resolveTicketProcess(contextName, processName, (_b = runContext === null || runContext === void 0 ? void 0 : runContext.execution) === null || _b === void 0 ? void 0 : _b.runCache);
             const ticketType = typeof (params === null || params === void 0 ? void 0 : params.ticketType) === 'string' && params.ticketType.trim() !== ''
                 ? params.ticketType
                 : 'Ticket';

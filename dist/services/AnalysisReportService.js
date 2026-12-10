@@ -104,17 +104,19 @@ class AnalysisReportService {
             blockErrors: failures.filter((f) => f.reason === 'error').length,
             skippedBlocks: failures.filter((f) => f.reason === 'skipped').length,
         };
-        const error = input.error !== undefined ? shorten(messageOf(input.error), 2000) : undefined;
+        const error = input.skipped !== undefined
+            ? `skipped: ${input.skipped}`
+            : input.error !== undefined ? shorten(messageOf(input.error), 2000) : undefined;
         const workNode = typeof input.workNode === 'string' ? input.workNode : (_h = (_f = (_e = input.workNode) === null || _e === void 0 ? void 0 : _e.getName) === null || _f === void 0 ? void 0 : (_g = _f.call(_e)).get) === null || _h === void 0 ? void 0 : _h.call(_g);
         const trigger = (_j = result === null || result === void 0 ? void 0 : result.trigger) !== null && _j !== void 0 ? _j : (_k = input.execution) === null || _k === void 0 ? void 0 : _k.trigger;
-        const report = Object.assign(Object.assign(Object.assign(Object.assign({ id: `${finishedAt.toString(36)}${(0, crypto_1.randomBytes)(4).toString('hex')}`, analysisId: analysisNode.getId().get(), analysisName: analysisNode.getName().get(), startedAt: input.startedAt, finishedAt, durationMs: Math.max(0, finishedAt - input.startedAt), referenceTime: (_o = (_l = result === null || result === void 0 ? void 0 : result.referenceTime) !== null && _l !== void 0 ? _l : (_m = input.execution) === null || _m === void 0 ? void 0 : _m.referenceTime) !== null && _o !== void 0 ? _o : input.startedAt, source: input.source }, (trigger && (trigger.id || trigger.type) ? { trigger: { id: trigger.id, type: trigger.type } } : {})), (workNode ? { workNode } : {})), { revision: this.nodeManager.getLastUpdate(analysisNode), moduleVersion: version_1.VERSION, status: statusOf(counts, error), counts }), (error !== undefined ? { error } : {}));
+        const report = Object.assign(Object.assign(Object.assign(Object.assign({ id: `${finishedAt.toString(36)}${(0, crypto_1.randomBytes)(4).toString('hex')}`, analysisId: analysisNode.getId().get(), analysisName: analysisNode.getName().get(), startedAt: input.startedAt, finishedAt, durationMs: Math.max(0, finishedAt - input.startedAt), referenceTime: (_o = (_l = result === null || result === void 0 ? void 0 : result.referenceTime) !== null && _l !== void 0 ? _l : (_m = input.execution) === null || _m === void 0 ? void 0 : _m.referenceTime) !== null && _o !== void 0 ? _o : input.startedAt, source: input.source }, (trigger && (trigger.id || trigger.type) ? { trigger: { id: trigger.id, type: trigger.type } } : {})), (workNode ? { workNode } : {})), { revision: this.nodeManager.getLastUpdate(analysisNode), moduleVersion: version_1.VERSION, status: input.skipped !== undefined ? 'skipped' : statusOf(counts, error), counts }), (error !== undefined ? { error } : {}));
         if (result)
             this.attachResult(report, result);
         return report;
     }
     /**
      * Keeps a report: in the slot of a report that is no longer kept, or a new slot. Kept are
-     * the last `keep` reports and the last `keepFailed` not in success; a report outside both is
+     * the last `keep` reports and the last `keepFailed` in error or partial; a report outside both is
      * not saved (returns false).
      */
     saveReport(analysisNode, report, settings) {
@@ -327,11 +329,13 @@ function isSummary(value) {
     return !!value;
 }
 const newestFirst = (a, b) => b.finishedAt - a.finishedAt || b.startedAt - a.startedAt;
-/** The ids kept among these reports: the newest `keep`, and the newest `keepFailed` not in success. */
+/** A run in error or partial: what `keepFailed` keeps. A skipped run did not fail — nor did it run. */
+const isFailed = (summary) => summary.status === 'error' || summary.status === 'partial';
+/** The ids kept among these reports: the newest `keep`, and the newest `keepFailed` in error or partial. */
 function keptIds(summaries, settings) {
     const sorted = [...summaries].sort(newestFirst);
     const ids = new Set(sorted.slice(0, settings.keep).map((summary) => summary.id));
-    for (const summary of sorted.filter((s) => s.status !== 'success').slice(0, settings.keepFailed)) {
+    for (const summary of sorted.filter(isFailed).slice(0, settings.keepFailed)) {
         ids.add(summary.id);
     }
     return ids;

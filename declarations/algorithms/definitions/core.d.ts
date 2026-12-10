@@ -52,7 +52,28 @@ export interface ExecutionMetadata {
      * have been given — and the history blocks only list their points (see DryRunBehaviour).
      */
     dryRun?: DryRunExecution;
+    /**
+     * Values computed once per run and shared by all its blocks — every work node, every FOREACH
+     * iteration (see RunCache). Set by AnalysisExecutionService for each run; absent when a caller
+     * builds its own metadata, and a block then computes its value each time.
+     */
+    runCache?: RunCache;
 }
+/**
+ * What the blocks of one run compute once and share: e.g. CREATE_TICKET's ticket context and
+ * process, found by name — a FOREACH of 500 rows would otherwise look them up 500 times. A new
+ * cache for each run, so nothing outlives it: a run sees what the graph holds when it starts.
+ */
+export interface RunCache {
+    /**
+     * The value for `key`: computed by `compute` the first time, then shared. Calls made while it is
+     * being computed wait for that computation. A computation that fails is forgotten — the next
+     * call tries again.
+     */
+    get<T>(key: string, compute: () => Promise<T>): Promise<T>;
+}
+/** A new, empty RunCache. */
+export declare function createRunCache(): RunCache;
 /**
  * What a block does in an execution that writes nothing — a dry run, a simulation:
  * - `held`   it does not run: it changes the building's data (an attribute, a current value, a
