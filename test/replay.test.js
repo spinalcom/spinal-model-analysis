@@ -262,7 +262,7 @@ describe('replay: what cannot be replayed', () => {
     replays.planReplay(await createAnalysis(consumptionConfig(floor, `Plan ${JSON.stringify(triggers)}`, triggers)), request);
 
   it('COV triggers: they fire on changes, not on a schedule', async () => {
-    const result = await plan([{ type: 'COV', inputRegister: 'I0' }], { from: BASE - HOUR });
+    const result = await plan([{ type: 'COV', blockRef: '$node' }], { from: BASE - HOUR });
     assert.deepEqual(result.runs, []);
     assert.equal(result.ignoredTriggers.length, 1);
     assert.match(result.problems.join(' '), /only has COV triggers/);

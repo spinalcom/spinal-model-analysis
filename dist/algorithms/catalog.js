@@ -16,7 +16,7 @@ exports.ALGORITHM_CATEGORIES = [
     { id: 'TEXT', label: 'Text & conversion', description: 'Build text from values and convert between types.' },
     { id: 'LIST', label: 'Lists', description: 'Build, read and transform lists.' },
     { id: 'OBJECT', label: 'Objects (JSON)', description: 'Build and read objects — e.g. a JSON response or an Excel row.' },
-    { id: 'FLOW', label: 'Flow & execution', description: 'Loops and conditions, registers, and what triggered the execution.' },
+    { id: 'FLOW', label: 'Flow & execution', description: 'Loops and conditions, and what triggered the execution.' },
     { id: 'TICKET', label: 'Tickets', description: 'Create tickets and move them through their process.' },
     { id: 'EXCEL', label: 'Excel', description: 'Read an Excel document, or fill one into a report.' },
     { id: 'COMMUNICATION', label: 'Mail & network', description: 'Send a mail, call an external service, check that a machine answers.' },
@@ -70,7 +70,9 @@ function getAlgorithmCatalog(locale, definitions = algorithms_1.ALGORITHM_DEFINI
     var _a;
     const translations = (0, localize_1.getCategoryTranslations)(locale);
     const algorithms = {};
-    for (const definition of definitions) {
+    // A deprecated block only still runs in the analyses saved with it: it is not offered.
+    const listed = definitions.filter((definition) => !definition.deprecated);
+    for (const definition of listed) {
         const categoryId = getAlgorithmCategory(definition);
         ((_a = algorithms[categoryId]) !== null && _a !== void 0 ? _a : (algorithms[categoryId] = [])).push(Object.assign(Object.assign({}, (0, localize_1.localizeAlgorithm)(definition, locale)), { category: categoryId }));
     }
@@ -89,7 +91,7 @@ function getAlgorithmCatalog(locale, definitions = algorithms_1.ALGORITHM_DEFINI
     const ordered = {};
     for (const category of categories)
         ordered[category.id] = algorithms[category.id];
-    return { categories, algorithms: ordered, count: definitions.length };
+    return { categories, algorithms: ordered, count: listed.length };
 }
 exports.getAlgorithmCatalog = getAlgorithmCatalog;
 //# sourceMappingURL=catalog.js.map

@@ -185,7 +185,7 @@ exports.NODE_ATTRIBUTES_ALGORITHMS = [
     (0, core_1.createAlgorithm)({
         name: 'GET_ATTRIBUTE_MODEL',
         replay: 'present',
-        description: 'Gets the SpinalAttribute model from a node by category and label. Useful for binding onChange listeners.',
+        description: 'Gets the SpinalAttribute model from a node by category and label. A COV trigger can name this block (blockRef) to react to the attribute\'s changes.',
         inputs: [
             { name: 'node', types: ['SpinalNode'], description: 'The node to read the attribute model from.', required: true },
         ],

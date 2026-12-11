@@ -15,7 +15,12 @@ export interface ExecutionTriggerContext {
     id?: string;
     /** Trigger type (INTERVAL_TIME, CRON, COV, etc.) */
     type?: string;
-    /** For COV triggers: register name that was bound (e.g., I0) */
+    /** For COV triggers: the block whose value was bound (its ref in the execution workflow, or "$node"). */
+    blockRef?: string;
+    /**
+     * For COV triggers: what the organ bound, by its name — the block ref, or the register of an
+     * analysis saved before blockRef (3.11.0). Kept for organs that only know this field.
+     */
     inputRegister?: string;
     /** For COV triggers: optional deadband/threshold */
     threshold?: number;
@@ -269,6 +274,11 @@ export interface AlgorithmDefinition {
     readonly dryRun?: DryRunBehaviour | 'run';
     /** Set on a block that costs far more than its neighbours when it runs (see AlgorithmCost). */
     readonly cost?: AlgorithmCost;
+    /**
+     * Set on a block kept only so that the analyses saved with it still run: what to use instead.
+     * It is not in the catalog, and a save that uses it is refused with this text.
+     */
+    readonly deprecated?: string;
     run: (input: AlgorithmInputValue | AlgorithmInputValue[], params?: AlgorithmParams, context?: AlgorithmRunContext) => AlgorithmRunResult;
 }
 /** The block's replay behaviour for these parameters (and input, when known). */

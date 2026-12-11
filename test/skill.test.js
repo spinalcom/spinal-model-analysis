@@ -162,7 +162,7 @@ describe('skill: the validator script', () => {
     const broken = example('room-temperature-alert');
     broken.executionWorkflow.blocks[2].parameters = { treshold: 26 };
     broken.executionWorkflow.blocks[1].inputs = [];
-    broken.triggers[0].inputRegister = 'I9';
+    broken.triggers[0].blockRef = 'Sensr';
     const file = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'skill-')), 'broken.json');
     fs.writeFileSync(file, JSON.stringify(broken));
     const { code, output } = validate(file);
@@ -170,19 +170,22 @@ describe('skill: the validator script', () => {
     assert.match(output, /error {3}executionWorkflow\.Too hot: unknown parameter "treshold" for GREATER_THAN — did you mean "threshold"\?/);
     // A missing input: refused by the module since 3.5.0 (it was only a warning of the script).
     assert.match(output, /error {3}executionWorkflow\.Temperature: ENDPOINT_NODE_CURRENT_VALUE's input 1 "endpoint" \(SpinalNode\) is not wired/);
-    assert.match(output, /warning triggers\[0\]: COV watches register "I9", which no inputWorkflow block sets/);
+    // What a COV watches: refused by the module since 3.11.0 (a register was only a warning of the script).
+    assert.match(output, /error {3}triggers\[0\]: COV blockRef "Sensr" is not a top-level block of the executionWorkflow — did you mean "Sensor"\?/);
   });
 });
 
 describe('skill: the example analytics do what they say', () => {
-  it('room-temperature-alert: runs on the rooms that have a sensor and writes their state; the registers are set', async () => {
+  it('room-temperature-alert: runs on the rooms that have a sensor and writes their state; its COV binds on each sensor', async () => {
     const result = await run('room-temperature-alert', floor);
     assert.deepEqual(failuresOf(result), []);
     assert.deepEqual(result.results.map((workNode) => workNode.workNodeName).sort(), ['Bureau', 'Serveurs']);
     assert.equal(await attribute(rooms.Bureau, 'Confort', 'État'), 'OK');
     assert.equal(await attribute(rooms.Serveurs, 'Confort', 'État'), 'Trop chaud');
-    const office = result.results.find((workNode) => workNode.workNodeName === 'Bureau');
-    assert.ok(office.inputRegisters.I0 !== undefined && office.inputRegisters.I1 !== undefined, 'both registers are set');
+    const analysis = await H.factory.createFromJSON({ ...example('room-temperature-alert'), analysisName: 'COV bind', anchorNodeId: floor.getId().get() }, graph);
+    const { bindings, skipped } = await H.mod.spinalAnalysisTriggerService.resolveCOVBindings(analysis);
+    assert.deepEqual(skipped, []);
+    assert.deepEqual(bindings.map((binding) => binding.workNode.getName().get()).sort(), ['Bureau', 'Serveurs']);
   });
 
   it('floor-average-temperature: averages the rooms that have a sensor, on each floor', async () => {

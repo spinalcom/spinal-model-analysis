@@ -14,18 +14,14 @@
  *       { "ref": "kids",  "algorithmName": "GET_NODE_CHILDREN", "inputs": ["$node"], "parameters": { "regex": "hasSensor" } }
  *     ]
  *   },
- *   "inputWorkflow": {
- *     "blocks": [
- *       { "ref": "temp",  "algorithmName": "GET_NODE_CHILDREN", "inputs": ["$node"], "parameters": { "regex": "hasEndpoint" } },
- *       { "ref": "setI0", "algorithmName": "SET_INPUT_REGISTER", "inputs": ["temp"], "registerAs": "I0" }
- *     ]
- *   },
  *   "executionWorkflow": {
  *     "blocks": [
- *       { "ref": "i0",   "algorithmName": "FETCH_INPUT_REGISTER", "parameters": { "registerName": "I0" } },
- *       { "ref": "sum",  "algorithmName": "SUM_NUMBERS", "inputs": ["i0"] }
+ *       { "ref": "ep",    "algorithmName": "GET_NODE_CHILD", "inputs": ["$node"], "parameters": { "regex": "hasBmsEndpoint", "filterProperty": "name", "regexFilter": "Température" } },
+ *       { "ref": "value", "algorithmName": "ENDPOINT_NODE_CURRENT_VALUE", "inputs": ["ep"] },
+ *       { "ref": "hot",   "algorithmName": "GREATER_THAN", "inputs": ["value"], "parameters": { "threshold": 26 } }
  *     ]
- *   }
+ *   },
+ *   "triggers": [{ "type": "COV", "blockRef": "ep", "threshold": 0.5 }]
  * }
  * ```
  */
@@ -50,7 +46,10 @@ export interface IAnalysisConfigJSON {
     anchorNodeId?: string;
     /** Worknode resolver workflow (optional — if omitted, defaults to working on anchor itself) */
     worknodeResolver?: IWorkflowConfigJSON;
-    /** Input workflow (optional — if omitted, no input registers are set) */
+    /**
+     * Deprecated since 3.11.0: refused at save when it has blocks. The blocks of an analysis saved
+     * before still run, before the execution workflow; the migration check moves them into it.
+     */
     inputWorkflow?: IWorkflowConfigJSON;
     /** Execution workflow (optional — if omitted, nothing is executed) */
     executionWorkflow?: IWorkflowConfigJSON;
@@ -154,7 +153,15 @@ export interface ITriggerConfigJSON {
      */
     cronExpression?: string;
     /**
-     * For COV triggers only: name of the input register to bind on (e.g., I0).
+     * For COV triggers only: the block whose value is watched — the ref of a top-level block of the
+     * executionWorkflow, or "$node" for the work node. It gives a bindable value: an endpoint node
+     * (its current value is watched), ENDPOINT_NODE_CURRENT_VALUE_MODEL or GET_ATTRIBUTE_MODEL. To
+     * bind, the organ runs only that block and the blocks it depends on, writing nothing.
+     */
+    blockRef?: string;
+    /**
+     * Deprecated since 3.11.0 (refused at save, see blockRef): for COV triggers, the input register
+     * to bind on (e.g., I0). An analysis saved before still binds on it.
      */
     inputRegister?: string;
     /**
@@ -243,8 +250,8 @@ export interface IBlockConfigJSON {
      */
     concurrency?: IConcurrencyConfig;
     /**
-     * Register the output as a named variable (for input workflow).
-     * e.g., "I0", "I1"
+     * Deprecated since 3.11.0 (refused at save): registers the output as a named variable, read
+     * with FETCH_INPUT_REGISTER. An analysis saved before still runs with it.
      */
     registerAs?: string;
     /** Optional display name (defaults to algorithmName) */

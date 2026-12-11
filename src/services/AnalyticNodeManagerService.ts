@@ -567,6 +567,7 @@ export default class AnalyticNodeManagerService {
       if (t.id != null) clean.id = t.id;
       if (t.intervalTimeMs != null) clean.intervalTimeMs = t.intervalTimeMs;
       if (t.cronExpression != null) clean.cronExpression = t.cronExpression;
+      if (t.blockRef != null) clean.blockRef = t.blockRef;
       if (t.inputRegister != null) clean.inputRegister = t.inputRegister;
       if (t.threshold != null) clean.threshold = t.threshold;
       return clean;

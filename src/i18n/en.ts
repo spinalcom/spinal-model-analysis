@@ -74,6 +74,7 @@ export const EN: LocaleTranslations = {
   GET_CURRENT_DATE: { label: 'Current Date' },
   GET_EXECUTION_TRIGGER_TYPE: { label: 'Trigger Type' },
   GET_EXECUTION_TRIGGER_ID: { label: 'Trigger ID' },
+  GET_EXECUTION_TRIGGER_BLOCK: { label: 'Trigger Block' },
   GET_EXECUTION_TRIGGER_INPUT_REGISTER: { label: 'Trigger Input Register' },
   GET_EXECUTION_TRIGGER_THRESHOLD: { label: 'Trigger Threshold' },
   SET_INPUT_REGISTER: { label: 'Set Input Register' },

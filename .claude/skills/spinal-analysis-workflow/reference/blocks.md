@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-162 blocks, from spinal-model-analysis 3.10.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+160 blocks, from spinal-model-analysis 3.11.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -184,7 +184,7 @@ Build and read objects — e.g. a JSON response or an Excel row.
 
 ## Flow & execution — `blocks/FLOW.md`
 
-Loops and conditions, registers, and what triggered the execution.
+Loops and conditions, and what triggered the execution.
 
 - `DELAY(value: any) → any` · durationMs* — Waits for the given duration, then returns its input unchanged.
 - `IF(predicate: boolean, payload?: any) → any` — Conditional branching block.
@@ -193,10 +193,8 @@ Loops and conditions, registers, and what triggered the execution.
 - `GET_CURRENT_DATE() → number` — Returns the current date and time (epoch ms).
 - `GET_EXECUTION_TRIGGER_TYPE() → string` — Returns the trigger type that initiated this execution (e.g., INTERVAL_TIME, CRON, COV).
 - `GET_EXECUTION_TRIGGER_ID() → string` — Returns the optional trigger identifier (e.g., Trigger1) that initiated this execution.
-- `GET_EXECUTION_TRIGGER_INPUT_REGISTER() → string` — For COV executions, returns the input register name that was bound (e.g., I0).
+- `GET_EXECUTION_TRIGGER_BLOCK() → string` — For COV executions, returns the ref of the block whose value changed (the trigger's blockRef, or "$node" for the work node).
 - `GET_EXECUTION_TRIGGER_THRESHOLD() → number` — For COV executions with deadband, returns the threshold value.
-- `SET_INPUT_REGISTER(value: any) → any` — Passes through the input value unchanged.
-- `FETCH_INPUT_REGISTER() → any` · registerName* — Fetches a named input variable (e.g., I0, I1) that was set during the input workflow.
 - `ELEMENT() → any` — Source block for FOREACH sub-workflows.
 - `FOREACH(items: any[]) → any[]` — Higher-order block that takes an array input and runs its sub-workflow once per element, with the current element available to sub-blocks under the block's "itemRef" name.
 - `FILTER(items: any[]) → any[]` — Keeps the elements of an array input for which a predicate sub-workflow returns true.

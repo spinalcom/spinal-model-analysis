@@ -1,13 +1,13 @@
 {
   "contextName": "Confort",
   "analysisName": "Alerte température pièce",
-  "description": "Anchor: a floor. Work nodes: its rooms that have a temperature endpoint. Each time a room's temperature changes by more than 0.5, writes the attribute Confort / État of the room: « Trop chaud » above 26, else « OK ». Pattern: a resolver that keeps only the nodes the analytic can work on (FILTER + EXISTS), a COV trigger on an input register, IF.",
+  "description": "Anchor: a floor. Work nodes: its rooms that have a temperature endpoint. Each time a room's temperature changes by more than 0.5, writes the attribute Confort / État of the room: « Trop chaud » above 26, else « OK ». Pattern: a resolver that keeps only the nodes the analytic can work on (FILTER + EXISTS), a COV trigger on the block that gives the endpoint (blockRef), IF.",
   "status": "Inactive",
   "triggers": [
     {
       "id": "TemperatureChange",
       "type": "COV",
-      "inputRegister": "I0",
+      "blockRef": "Sensor",
       "threshold": 0.5
     }
   ],
@@ -57,7 +57,7 @@
       }
     ]
   },
-  "inputWorkflow": {
+  "executionWorkflow": {
     "blocks": [
       {
         "ref": "Sensor",
@@ -68,40 +68,6 @@
         "parameters": {
           "regex": "^hasBmsEndpoint$",
           "regexFilter": "Temp"
-        }
-      },
-      {
-        "ref": "Temperature model",
-        "algorithmName": "ENDPOINT_NODE_CURRENT_VALUE_MODEL",
-        "inputs": [
-          "Sensor"
-        ]
-      },
-      {
-        "ref": "Watch temperature",
-        "algorithmName": "SET_INPUT_REGISTER",
-        "inputs": [
-          "Temperature model"
-        ],
-        "registerAs": "I0"
-      },
-      {
-        "ref": "Keep sensor",
-        "algorithmName": "SET_INPUT_REGISTER",
-        "inputs": [
-          "Sensor"
-        ],
-        "registerAs": "I1"
-      }
-    ]
-  },
-  "executionWorkflow": {
-    "blocks": [
-      {
-        "ref": "Sensor",
-        "algorithmName": "FETCH_INPUT_REGISTER",
-        "parameters": {
-          "registerName": "I1"
         }
       },
       {

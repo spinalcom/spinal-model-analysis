@@ -9,12 +9,15 @@ const { attributeService } = require('spinal-env-viewer-plugin-documentation-ser
  * Registers set by containers: `registerAs` on a FOREACH / FILTER / IF stores its output, like on
  * any other block; a register set inside an IF branch is still there after the IF; one set inside
  * a FOREACH iteration stays in that iteration.
+ *
+ * A save refuses registers since 3.11.0: these analyses are saved as an older module did, to check
+ * that they keep running until they are migrated.
  */
 
 const registry = H.makeRegistry({
   GET_NODE_CHILDREN: H.fakeAlgorithm('GET_NODE_CHILDREN', async () => [1, 5, 8]),
 });
-const factory = H.makeFactory(registry);
+const factory = H.makeLegacyFactory(registry);
 const executions = new H.AnalysisExecutionService(H.manager, registry);
 const graph = new H.SpinalGraph('registers');
 const anchor = H.createAnchor('Room');
@@ -28,7 +31,7 @@ async function run(inputBlocks, executionBlocks) {
     inputWorkflow: { blocks: inputBlocks },
     executionWorkflow: { blocks: executionBlocks },
   };
-  assert.deepEqual(factory.validateConfig(config), []);
+  assert.notDeepEqual(H.makeFactory(registry).validateConfig(config), [], 'refused by a save since 3.11.0');
   const node = await factory.createFromJSON(config, graph);
   const [result] = (await executions.executeAnalysis(node)).results;
   return result;
@@ -84,7 +87,7 @@ describe('registers set by FOREACH / FILTER / IF', () => {
     const roomId = SpinalGraphService.createNode({ name: 'Room COV', type: 'geographicRoom' }, undefined);
     const room = SpinalGraphService.getRealNode(roomId);
     await attributeService.createOrUpdateAttrsAndCategories(room, 'default', { step: 'Ouvert' });
-    const analysis = await H.factory.createFromJSON({
+    const analysis = await H.makeLegacyFactory().createFromJSON({
       contextName: 'Ctx registers', analysisName: `registers ${++count}`, anchorNodeId: roomId,
       triggers: [{ type: 'COV', id: 'step', inputRegister: 'STEP' }],
       inputWorkflow: { blocks: [

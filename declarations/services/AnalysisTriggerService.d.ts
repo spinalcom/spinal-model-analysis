@@ -11,6 +11,12 @@ export interface IResolvedTrigger {
     type: TRIGGER_TYPE;
     intervalTimeMs?: number;
     cronExpression?: string;
+    /** COV: the block watched (see ITriggerConfigJSON.blockRef). */
+    blockRef?: string;
+    /**
+     * COV: the name the organ binds under — the blockRef, or the register of an analysis saved
+     * before 3.11.0 (which has no blockRef). An organ that only knows this field keeps working.
+     */
     inputRegister?: string;
     threshold?: number;
 }
@@ -23,7 +29,9 @@ export interface ICOVBindingResult {
     workNode: SpinalNode<any>;
     /** Trigger id if provided in config */
     triggerId?: string;
-    /** Register name bound for this COV trigger */
+    /** The block watched (absent for a trigger saved with a register, before 3.11.0) */
+    blockRef?: string;
+    /** The name this binding is under: the trigger's blockRef, or its register (see IResolvedTrigger) */
     inputRegister: string;
     /** Optional deadband/threshold from trigger config */
     threshold?: number;
@@ -34,7 +42,7 @@ export interface ICOVBindingResult {
 export interface ICOVBindingSkip {
     workNode: SpinalNode<any>;
     triggerId?: string;
-    /** The register of the trigger that could not be bound; absent when the whole input workflow failed. */
+    /** The name of the trigger that could not be bound (see IResolvedTrigger); absent when the whole input workflow failed. */
     inputRegister?: string;
     reason: string;
 }
@@ -49,7 +57,8 @@ export interface ICOVBindingResolution {
  * Trigger configs are stored as a JSON attribute on the analysis trigger node.
  * The orchestrator program uses this service to:
  * 1. Load trigger configurations for an analysis
- * 2. For COV triggers, resolve the input register models to bind on
+ * 2. For COV triggers, resolve the models to bind on: what the block each trigger names gives
+ *    (or, for an analysis saved before 3.11.0, the register its input workflow sets)
  */
 export default class AnalysisTriggerService {
     private readonly nodeManager;
@@ -89,15 +98,23 @@ export default class AnalysisTriggerService {
      */
     resolveCOVWorkNodes(analysisNode: SpinalNode<any>): Promise<SpinalNode<any>[]>;
     /**
-     * Runs the input workflow on work nodes to get the models their COV triggers bind on: one
-     * binding per (work node, COV trigger). A work node whose input workflow fails, or that does
-     * not produce a trigger's register, is reported in `skipped` (not thrown) — the others still
-     * bind. Nothing is logged: the caller decides how to report skips.
+     * The models the COV triggers of each work node bind on: one binding per (work node, COV
+     * trigger). A trigger that names a block (blockRef) binds on what that block gives, computed by
+     * running only it and the blocks it depends on, writing nothing; one saved with a register
+     * (before 3.11.0) on what the input workflow puts in it. A work node that does not give a
+     * trigger its model is reported in `skipped` (not thrown) — the others still bind. Nothing is
+     * logged: the caller decides how to report skips.
      *
      * @param workNodes - Only these work nodes (e.g. the new ones since the last pass); default:
      *                    all current work nodes (resolveCOVWorkNodes).
      */
     resolveCOVBindings(analysisNode: SpinalNode<any>, workNodes?: SpinalNode<any>[]): Promise<ICOVBindingResolution>;
+    /**
+     * Binds the triggers that name a block, on one work node: runs the blocks they need (`cone`),
+     * writing nothing — a block that writes or acts does not run, and what depends on it gets no
+     * value — then takes the model of what each named block gave.
+     */
+    private bindBlockTriggers;
     private resolveWorkNodes;
     private executeInputWorkflow;
     private normalizeTriggerConfig;

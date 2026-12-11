@@ -16,6 +16,7 @@ const AnalysisFactoryService_1 = require("./AnalysisFactoryService");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
 const version_1 = require("../version");
+const registerMigration_1 = require("./registerMigration");
 /**
  * The migration check: which analytics saved by an older module would be refused the next time
  * they are saved (AnalysisFactoryService.validateConfig has grown stricter: input types, extra
@@ -120,6 +121,8 @@ class AnalysisMigrationService {
         const fixed = clone(config);
         const fixes = [];
         const fix = (path, kind, effect, text) => fixes.push({ path, kind, effect, description: text[locale] });
+        // First off the input workflow and registers (3.11.0): the blocks are then fixed where they now are.
+        (0, registerMigration_1.migrateRegisters)(fixed, fix);
         if (fixed.worknodeResolver) {
             this.fixWorkflow(fixed.worknodeResolver, 'worknodeResolver', undefined, fix);
             this.fixResolverOutput(fixed.worknodeResolver, fix);

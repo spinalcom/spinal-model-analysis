@@ -22,6 +22,19 @@ const wired = (cfg) => {
   return cfg;
 };
 
+/**
+ * The fixture is a builder export from before 3.11.0, with an input workflow and registers, which a
+ * save refuses since. These tests are about nested refs: they drop the input workflow and its COV
+ * trigger, and the value the execution read from the register comes from a constant instead.
+ */
+const withoutRegisters = (cfg) => {
+  delete cfg.inputWorkflow;
+  cfg.triggers = [];
+  const read = cfg.executionWorkflow.blocks.find((b) => b.ref === '_COMMAND_LIGHT Value');
+  Object.assign(read, { algorithmName: 'CONSTANT_NUMBER', parameters: { value: 0.5 } });
+  return cfg;
+};
+
 // Stand-ins: graph reads return deterministic building data; the writer records its calls.
 let calls = [];
 const overrides = {
@@ -60,7 +73,7 @@ const run = (dag, registers) => H.runDag(executor, dag, { registers });
 
 const graph = new H.SpinalGraph('nested-refs');
 const anchor = H.createAnchor();
-const config = () => wired({ ...H.clone(fixture), anchorNodeId: anchor.id });
+const config = () => wired(withoutRegisters({ ...H.clone(fixture), anchorNodeId: anchor.id }));
 
 // The same config with a cycle the validator cannot see (a sub-block reading its own container):
 // only the builder rejects it, so it exercises the rollback paths.
@@ -123,7 +136,7 @@ describe('a sub-block may read a block from any enclosing scope', () => {
 
   it('runs: the top-level block executes before the outer container, and the innermost block sees its value', async () => {
     calls = [];
-    await run(top, [['_COMMAND_LIGHT Value', 0.5]]);
+    await run(top);
     const multiplyAt = calls.indexOf('MULTIPLY_PARAM -> 50');
     const firstIterationAt = calls.findIndex((c) => c.startsWith('BimObject Endpoints'));
     assert.ok(multiplyAt >= 0 && multiplyAt < firstIterationAt, `expected MULTIPLY_PARAM before any iteration, got ${JSON.stringify(calls)}`);
@@ -137,7 +150,7 @@ describe('a sub-block may read a block from any enclosing scope', () => {
   });
 
   it('the fixture as written is refused: SET_ATTRIBUTE takes [node, value], it was given the value alone', async () => {
-    const asWritten = { ...H.clone(fixture), anchorNodeId: anchor.id };
+    const asWritten = withoutRegisters({ ...H.clone(fixture), anchorNodeId: anchor.id });
     const where = 'executionWorkflow.Foreach Luminaire.subWorkflow.Foreach LightCmd.subWorkflow.Update controlValue attribute';
     assert.deepEqual(H.factory.validateConfig(asWritten), [
       `${where}: SET_ATTRIBUTE's input 2 "value" (any) is not wired`,

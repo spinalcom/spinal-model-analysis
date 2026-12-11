@@ -15,8 +15,8 @@ const core_1 = require("./core");
 /**
  * Algorithms used by the DAG execution engine for:
  * - Bridging the execution context into the DAG (CURRENT_NODE)
- * - Registering named variables in the input workflow (SET_INPUT_REGISTER)
- * - Fetching named variables in the execution workflow (FETCH_INPUT_REGISTER)
+ * - Registers (SET_INPUT_REGISTER / FETCH_INPUT_REGISTER): deprecated since 3.11.0, kept so that
+ *   the analyses saved with an input workflow still run until they are migrated
  * - Source block for FOREACH sub-workflows (ELEMENT)
  * - Higher-order iteration block (FOREACH)
  *
@@ -85,14 +85,29 @@ exports.REGISTER_ALGORITHMS = [
         }),
     }),
     (0, core_1.createAlgorithm)({
-        name: 'GET_EXECUTION_TRIGGER_INPUT_REGISTER',
-        description: 'For COV executions, returns the input register name that was bound (e.g., I0).',
+        name: 'GET_EXECUTION_TRIGGER_BLOCK',
+        description: 'For COV executions, returns the ref of the block whose value changed (the trigger\'s blockRef, ' +
+            'or "$node" for the work node). Several COV triggers can tell which one fired this way, or by their id.',
         inputs: [],
         outputType: 'string',
         parameters: [],
         run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
             var _g, _h;
-            return (_h = (_g = context === null || context === void 0 ? void 0 : context.execution) === null || _g === void 0 ? void 0 : _g.trigger) === null || _h === void 0 ? void 0 : _h.inputRegister;
+            const trigger = (_g = context === null || context === void 0 ? void 0 : context.execution) === null || _g === void 0 ? void 0 : _g.trigger;
+            return (_h = trigger === null || trigger === void 0 ? void 0 : trigger.blockRef) !== null && _h !== void 0 ? _h : trigger === null || trigger === void 0 ? void 0 : trigger.inputRegister;
+        }),
+    }),
+    (0, core_1.createAlgorithm)({
+        name: 'GET_EXECUTION_TRIGGER_INPUT_REGISTER',
+        deprecated: 'COV triggers name a block now (blockRef), not a register: use GET_EXECUTION_TRIGGER_BLOCK, ' +
+            'or GET_EXECUTION_TRIGGER_ID.',
+        description: 'For COV executions of an analysis saved before 3.11.0, returns the input register name that was bound (e.g., I0).',
+        inputs: [],
+        outputType: 'string',
+        parameters: [],
+        run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
+            var _j, _k;
+            return (_k = (_j = context === null || context === void 0 ? void 0 : context.execution) === null || _j === void 0 ? void 0 : _j.trigger) === null || _k === void 0 ? void 0 : _k.inputRegister;
         }),
     }),
     (0, core_1.createAlgorithm)({
@@ -102,12 +117,14 @@ exports.REGISTER_ALGORITHMS = [
         outputType: 'number',
         parameters: [],
         run: (_input, _params, context) => __awaiter(void 0, void 0, void 0, function* () {
-            var _j, _k;
-            return (_k = (_j = context === null || context === void 0 ? void 0 : context.execution) === null || _j === void 0 ? void 0 : _j.trigger) === null || _k === void 0 ? void 0 : _k.threshold;
+            var _l, _m;
+            return (_m = (_l = context === null || context === void 0 ? void 0 : context.execution) === null || _l === void 0 ? void 0 : _l.trigger) === null || _m === void 0 ? void 0 : _m.threshold;
         }),
     }),
     (0, core_1.createAlgorithm)({
         name: 'SET_INPUT_REGISTER',
+        deprecated: 'registers are gone: link the block that gives the value straight to the blocks that use it, and ' +
+            'make a COV trigger name that block (blockRef).',
         description: 'Passes through the input value unchanged. The DAG executor uses the block\'s ' +
             'registerAs property to store this value as a named variable (e.g., I0, I1) ' +
             'for later use in the execution workflow.',
@@ -123,6 +140,7 @@ exports.REGISTER_ALGORITHMS = [
     }),
     (0, core_1.createAlgorithm)({
         name: 'FETCH_INPUT_REGISTER',
+        deprecated: 'registers are gone: link the block that gives the value straight to the blocks that use it.',
         description: 'Fetches a named input variable (e.g., I0, I1) that was set during the input workflow. ' +
             'Handled by the DAG executor — the run() function is never called directly.',
         inputs: [],

@@ -40,7 +40,7 @@ export const FR_CATEGORIES: CategoryTranslations = {
   TEXT: { label: 'Texte et conversion', description: 'Construire du texte à partir de valeurs et convertir entre types.' },
   LIST: { label: 'Listes', description: 'Construire, lire et transformer des listes.' },
   OBJECT: { label: 'Objets (JSON)', description: 'Construire et lire des objets — ex. une réponse JSON ou une ligne Excel.' },
-  FLOW: { label: 'Flux et exécution', description: 'Boucles et conditions, registres, et ce qui a déclenché l\'exécution.' },
+  FLOW: { label: 'Flux et exécution', description: 'Boucles et conditions, et ce qui a déclenché l\'exécution.' },
   TICKET: { label: 'Tickets', description: 'Créer des tickets et les faire avancer dans leur processus.' },
   EXCEL: { label: 'Excel', description: 'Lire un document Excel, ou en remplir un pour produire un rapport.' },
   COMMUNICATION: { label: 'Mail et réseau', description: 'Envoyer un mail, appeler un service externe, vérifier qu\'une machine répond.' },
@@ -293,7 +293,7 @@ export const FR: LocaleTranslations = {
   },
   ENDPOINT_NODE_CURRENT_VALUE_MODEL: {
     label: 'Valeur courante d\'un endpoint (modèle)',
-    description: 'Pour un nœud représentant un endpoint, renvoie le MODÈLE de la valeur courante (et non la valeur primitive), sur lequel on peut se lier. À utiliser pour alimenter un registre d\'entrée sur lequel un déclencheur COV peut se lier afin de réagir aux changements de valeur.',
+    description: 'Pour un nœud représentant un endpoint, renvoie le MODÈLE de la valeur courante (et non la valeur primitive), sur lequel on peut se lier. Un déclencheur COV peut nommer ce bloc (blockRef) pour réagir aux changements de valeur ; nommer directement le bloc qui donne l\'endpoint suffit aussi.',
     inputs: { endpoint: 'Le nœud endpoint dont on veut le modèle de valeur courante.' },
   },
   SET_ENDPOINT_VALUE: {
@@ -404,7 +404,7 @@ export const FR: LocaleTranslations = {
   },
   GET_ATTRIBUTE_MODEL: {
     label: 'Lire un attribut (modèle)',
-    description: 'Renvoie le modèle SpinalAttribute d\'un nœud par catégorie et libellé. Utile pour se lier à ses changements (onChange).',
+    description: 'Renvoie le modèle SpinalAttribute d\'un nœud par catégorie et libellé. Un déclencheur COV peut nommer ce bloc (blockRef) pour réagir aux changements de l\'attribut.',
     inputs: { node: 'Le nœud dont on lit le modèle d\'attribut.' },
     parameters: { categoryName: 'Nom de la catégorie de l\'attribut.', label: 'Libellé de l\'attribut.' },
   },
@@ -458,9 +458,13 @@ export const FR: LocaleTranslations = {
     label: 'ID du déclencheur',
     description: 'Renvoie l\'identifiant optionnel du déclencheur (ex. Trigger1) ayant initié cette exécution.',
   },
+  GET_EXECUTION_TRIGGER_BLOCK: {
+    label: 'Bloc du déclencheur',
+    description: 'Pour les exécutions COV, renvoie la ref du bloc dont la valeur a changé (le blockRef du déclencheur, ou « $node » pour le nœud de travail). Permet de savoir quel déclencheur COV a lancé le run, comme son id.',
+  },
   GET_EXECUTION_TRIGGER_INPUT_REGISTER: {
     label: 'Registre d\'entrée du déclencheur',
-    description: 'Pour les exécutions COV, renvoie le nom du registre d\'entrée qui a été lié (ex. I0).',
+    description: 'Pour les exécutions COV d\'une analyse enregistrée avant la 3.11.0, renvoie le nom du registre d\'entrée qui a été lié (ex. I0).',
   },
   GET_EXECUTION_TRIGGER_THRESHOLD: {
     label: 'Seuil du déclencheur',

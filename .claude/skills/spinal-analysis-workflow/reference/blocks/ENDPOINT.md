@@ -24,7 +24,7 @@ Endpoint Current Value (Model) · French label in the builder: « Valeur courant
 
 `ENDPOINT_NODE_CURRENT_VALUE_MODEL(endpoint: SpinalNode) → any`
 
-For a node representing an endpoint, returns the bindable currentValue MODEL (not the primitive value). Use this to populate an input register that a COV trigger can bind on to react to value changes.
+For a node representing an endpoint, returns the bindable currentValue MODEL (not the primitive value). A COV trigger can name this block (blockRef) to react to value changes; naming the block that gives the endpoint node does the same.
 
 Inputs, in this order:
 1. `endpoint` (SpinalNode) — The endpoint node whose current value model to return.
