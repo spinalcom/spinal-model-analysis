@@ -47,6 +47,7 @@ const FAMILY_CATEGORIES = [
     [algorithms_1.MAIL_ALGORITHMS, 'COMMUNICATION'],
     [algorithms_1.HTTP_ALGORITHMS, 'COMMUNICATION'],
     [algorithms_1.NETWORK_ALGORITHMS, 'COMMUNICATION'],
+    [algorithms_1.NOTIFICATION_ALGORITHMS, 'COMMUNICATION'],
 ];
 const KNOWN_CATEGORY_IDS = new Set(exports.ALGORITHM_CATEGORIES.map((category) => category.id));
 const CATEGORY_BY_NAME = new Map();

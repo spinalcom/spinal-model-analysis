@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-158 blocks, from spinal-model-analysis 3.8.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+161 blocks, from spinal-model-analysis 3.9.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -199,6 +199,8 @@ Loops and conditions, registers, and what triggered the execution.
 - `ELEMENT() → any` — Source block for FOREACH sub-workflows.
 - `FOREACH(items: any[]) → any[]` — Higher-order block that takes an array input and runs its sub-workflow once per element, with the current element available to sub-blocks under the block's "itemRef" name.
 - `FILTER(items: any[]) → any[]` — Keeps the elements of an array input for which a predicate sub-workflow returns true.
+- `ALERT_DEBOUNCE(condition: boolean, node: SpinalNode) → boolean` · alertName*, categoryName, raiseAfter, clearAfter, notifyOnClear, cooldown, repeatEvery — Anti-bounce for alerts: says when to notify (true) instead of at every run while a condition holds.
+- `ALERT_STATE(node: SpinalNode) → object` · alertName*, categoryName — The state of an alert kept by ALERT_DEBOUNCE, for the notification's text: { active, since, event, lastNotified, postponed }.
 
 ## Tickets — `blocks/TICKET.md`
 
@@ -237,3 +239,4 @@ Send a mail, call an external service, check that a machine answers.
 - `CURL_REQUEST(curl?: string) → string` · curl, timeoutMs — Parses a curl command and performs the HTTP request, returning the response body as a string (JSON responses are stringified so they can be fed to GET_PROPERTY / PARSE_NUMBER).
 - `SEND_MAIL(to: string | string[], ...values?: any) → any` · subject*, body*, format, cc, bcc, dryRun — Sends an email from the organ's mail account — the company no-reply address, configured on the organ, never in the analytic.
 - `PING(host?: string) → boolean` · host, port, timeoutMs, attempts — Checks that a machine answers on the network, seen from the machine the analytic runs on (the analysis organ): returns true if it answers, false if not.
+- `SEND_WEBHOOK(...values?: any) → object` · url*, format, message, textField, method, headers, timeoutMs, dryRun — Sends a notification to a webhook: a chat channel (Teams, Slack, Mattermost, Google Chat — "format" text sends { "text": message }) or any service taking JSON ("format" json).

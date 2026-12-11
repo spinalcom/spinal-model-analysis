@@ -60,3 +60,26 @@ Parameters:
 - `attempts` (number, optional, default 3) — Attempts before the host counts as unreachable (default 3, at most 10).
 
 In a replay: not run — it acts outside (mail, HTTP call, ticket, network check).
+
+## SEND_WEBHOOK
+
+Send webhook · French label in the builder: « Envoyer un webhook »
+
+`SEND_WEBHOOK(...values?: any) → object`
+
+Sends a notification to a webhook: a chat channel (Teams, Slack, Mattermost, Google Chat — "format" text sends { "text": message }) or any service taking JSON ("format" json). {0} in "message" is replaced by the first wired input, {1} by the second, and so on; in json, each value is written as JSON (text in quotes), and without "message" the first input is the body. POST by default. The webhook URL usually holds its secret: it is kept in the analytic, readable by whoever can open it. Fails on a network error or an answer other than 2xx. Put it behind ALERT_DEBOUNCE so it does not post at every run; set "dryRun" to build the request without sending it. Returns { sent, status, response }.
+
+Inputs, in this order:
+1. `values` (any, optional, one or more) — Values for {0}, {1}, … in the message, in wiring order — or, in json without a message, the body.
+
+Parameters:
+- `url` (string, required) — The webhook's URL (https://…), given by the chat or the service.
+- `format` (string, optional, one of "text", "json", default "text") — "text" (default): { "text": message }, for chats. "json": the message is a JSON template, or the first input is the body.
+- `message` (string, optional) — The message, e.g. "Surchauffe dans {0} : {1} °C". In json, a JSON template: {"room": {0}, "value": {1}}.
+- `textField` (string, optional, default "text") — In text, the field holding the message (default "text"; "content" for Discord).
+- `method` (string, optional, one of "POST", "PUT", default "POST") — POST (default) or PUT.
+- `headers` (string, optional) — Extra headers, one "Name: value" per line (e.g. an Authorization the service asks for).
+- `timeoutMs` (number, optional, default 10000) — How long to wait for the answer, in milliseconds (default 10000).
+- `dryRun` (boolean, optional, default false) — Build the request without sending it (default false) — returns what would be sent.
+
+In a replay: not run — it acts outside (mail, HTTP call, ticket, network check).

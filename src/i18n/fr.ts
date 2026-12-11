@@ -1490,4 +1490,46 @@ export const FR: LocaleTranslations = {
     inputs: { workbook: 'Le classeur rempli.' },
     parameters: { preserveCharts: 'Si vrai, restaure les graphiques du modèle d\'origine qu\'ExcelJS supprimerait sinon (par défaut : faux).' },
   },
+  // ── alertes et notifications ──
+  ALERT_DEBOUNCE: {
+    label: 'Anti-rebond d\'alerte',
+    description: 'Anti-rebond des alertes : dit quand notifier (vrai) au lieu de notifier à chaque run tant qu\'une condition dure. Câblez la condition (vrai = la condition d\'alerte est remplie), puis le nœud concerné (en général $node) ; branchez la sortie sur un IF dont la branche crée le ticket, envoie le mail ou appelle le webhook. Vrai quand l\'alerte se lève — après « raiseAfter » runs de suite avec la condition vraie ; quand elle retombe — après « clearAfter » runs avec la condition fausse, si « notifyOnClear » ; et tous les « repeatEvery » tant qu\'elle dure, si réglé. « cooldown » est le délai minimal entre deux notifications : une condition qui oscille ne notifie qu\'une fois, et une levée qu\'il retarde est notifiée à la fin du délai, si l\'alerte tient toujours. L\'état est gardé dans un attribut du nœud (écrit seulement quand il change). Une simulation calcule à partir de l\'état gardé sans rien écrire ; un rejeu n\'exécute pas le bloc. ALERT_STATE donne l\'état de l\'alerte et ce qui a été notifié, pour le message.',
+    inputs: {
+      condition: 'Si la condition d\'alerte est remplie à ce run (par ex. sortie de GREATER_THAN).',
+      node: 'Le nœud concerné par l\'alerte — son état est gardé dessus. En général le nœud de travail ($node), ou un élément de FOREACH.',
+    },
+    parameters: {
+      alertName: 'Le nom de l\'alerte — son état est gardé dans un attribut du nœud sous ce nom, par ex. « Surchauffe ». Utilisez le même nom dans ALERT_STATE ; donnez un nom à chaque alerte d\'un nœud.',
+      categoryName: 'La catégorie d\'attributs où sont gardés les états d\'alerte. Par défaut « Alertes analytiques ».',
+      raiseAfter: 'Runs de suite avec la condition vraie avant que l\'alerte se lève (1 par défaut : tout de suite).',
+      clearAfter: 'Runs de suite avec la condition fausse avant que l\'alerte retombe (1 par défaut).',
+      notifyOnClear: 'Vrai aussi quand l\'alerte retombe (faux par défaut) — ALERT_STATE dit lequel.',
+      cooldown: 'Délai minimal entre deux notifications de l\'alerte, par ex. « 1h » (aucun par défaut).',
+      repeatEvery: 'Tant que l\'alerte dure, notifier de nouveau à cet intervalle, par ex. « 1d » (jamais par défaut).',
+    },
+  },
+  ALERT_STATE: {
+    label: 'État d\'une alerte',
+    description: 'L\'état d\'une alerte gardé par ALERT_DEBOUNCE, pour le texte de la notification : { active, since, event, lastNotified, postponed }. « event » est ce qu\'ALERT_DEBOUNCE a notifié à ce run — « raised », « cleared », « reminder » — ou null ; « since » est l\'heure où l\'alerte s\'est levée (ou est retombée), en ms. Exécutez-le après ALERT_DEBOUNCE (câblé dans « après », ou lu dans le IF que l\'alerte ouvre), avec le même nœud et le même alertName ; en simulation, il donne ce qu\'ALERT_DEBOUNCE a calculé. Une alerte jamais levée donne { active: false, since: null }.',
+    inputs: { node: 'Le nœud concerné par l\'alerte — celui donné à ALERT_DEBOUNCE.' },
+    parameters: {
+      alertName: 'Le nom de l\'alerte, le même que dans ALERT_DEBOUNCE.',
+      categoryName: 'La catégorie d\'attributs où sont gardés les états d\'alerte. Par défaut « Alertes analytiques ».',
+    },
+  },
+  SEND_WEBHOOK: {
+    label: 'Envoyer un webhook',
+    description: 'Envoie une notification à un webhook : un canal de discussion (Teams, Slack, Mattermost, Google Chat — « format » text envoie { "text": message }) ou tout service qui reçoit du JSON (« format » json). {0} dans « message » est remplacé par la première entrée câblée, {1} par la deuxième, etc. ; en json, chaque valeur est écrite en JSON (le texte entre guillemets), et sans « message » la première entrée est le corps. POST par défaut. L\'URL du webhook contient en général son secret : elle est gardée dans l\'analytique, lisible par qui peut l\'ouvrir. Échoue sur une erreur réseau ou une réponse autre que 2xx. Placez-le derrière ALERT_DEBOUNCE pour qu\'il ne poste pas à chaque run ; activez « dryRun » pour construire la requête sans l\'envoyer. Renvoie { sent, status, response }.',
+    inputs: { values: 'Valeurs de {0}, {1}, … dans le message, dans l\'ordre de câblage — ou, en json sans message, le corps.' },
+    parameters: {
+      url: 'L\'URL du webhook (https://…), donnée par la messagerie ou le service.',
+      format: '« text » (par défaut) : { "text": message }, pour les messageries. « json » : le message est un modèle JSON, ou la première entrée est le corps.',
+      message: 'Le message, par ex. « Surchauffe dans {0} : {1} °C ». En json, un modèle JSON : {"room": {0}, "value": {1}}.',
+      textField: 'En text, le champ qui porte le message (« text » par défaut ; « content » pour Discord).',
+      method: 'POST (par défaut) ou PUT.',
+      headers: 'En-têtes en plus, un « Nom: valeur » par ligne (par ex. un Authorization que le service demande).',
+      timeoutMs: 'Temps d\'attente de la réponse, en millisecondes (10000 par défaut).',
+      dryRun: 'Construire la requête sans l\'envoyer (faux par défaut) — renvoie ce qui aurait été envoyé.',
+    },
+  },
 };

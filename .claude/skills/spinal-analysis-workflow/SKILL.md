@@ -301,12 +301,21 @@ builder — the method is the same, with these differences:
 
 SET_ATTRIBUTE, SET_ENDPOINT_VALUE, SET_NODE_INFO, CREATE_NODE, LINK_NODES, UNLINK_NODES, SHARE_VALUE,
 CREATE_TICKET, MOVE_TICKET_TO_NEXT_STEP, INSERT_TIMESERIES, PUSH_ENDPOINT_VALUE, SAVE_EXCEL_TO_NODE,
-SEND_MAIL and CURL_REQUEST (and their `_PARAM` forms) change the real building or reach the outside. An
-analytic runs again at every trigger, on every work node, so:
+SEND_MAIL, SEND_WEBHOOK and CURL_REQUEST (and their `_PARAM` forms) change the real building or reach
+the outside. An analytic runs again at every trigger, on every work node, so:
 
 - Say what will be written, and where, before the user saves.
 - Make every write safe to repeat: CREATE_NODE and CREATE_TICKET have `ifExists`; setting the same
   value twice is harmless; a mail or a ticket per run is not — put it behind an IF.
+- **Notify once, not at every run.** An IF on the condition alone sends a mail, a ticket or a webhook at
+  every run while it holds. Put ALERT_DEBOUNCE between them: `[condition, node]` → true only when the
+  alert is raised (after `raiseAfter` runs in a row), clears (`notifyOnClear`, after `clearAfter`), or
+  as a reminder (`repeatEvery`); `cooldown` stops a flapping condition. Its state is kept per node in
+  the attribute « Alertes analytiques » / `alertName` — one name per alert. ALERT_STATE, inside the IF,
+  gives `event` ("raised", "cleared", "reminder") and `since` for the message. SEND_WEBHOOK posts
+  `{"text": message}` to a Teams / Slack / Mattermost / Google Chat webhook (or JSON to any service);
+  ask the user for the URL, which is a secret kept in the analytic. See
+  `reference/examples/room-overheat-alert-once.json`.
 - **Moving a node into another group.** LINK_NODES adds a link and keeps the others: unlike the BOS
   group panel, it does not take an element out of the group it was in. Follow it with UNLINK_NODES —
   `parent`: the groups it must leave (every group of the category: GET_NODE_CHILDREN of the category,

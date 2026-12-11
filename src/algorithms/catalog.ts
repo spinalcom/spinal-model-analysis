@@ -21,6 +21,7 @@ import {
   NETWORK_ALGORITHMS,
   PREDICTIVE_ALGORITHMS,
   IPMVP_ALGORITHMS,
+  NOTIFICATION_ALGORITHMS,
 } from './algorithms';
 import { LocalizedAlgorithm, getCategoryTranslations, localizeAlgorithm } from '../i18n/localize';
 
@@ -88,6 +89,7 @@ const FAMILY_CATEGORIES: readonly [readonly AlgorithmDefinition[], string][] = [
   [MAIL_ALGORITHMS, 'COMMUNICATION'],
   [HTTP_ALGORITHMS, 'COMMUNICATION'],
   [NETWORK_ALGORITHMS, 'COMMUNICATION'],
+  [NOTIFICATION_ALGORITHMS, 'COMMUNICATION'],
 ];
 
 const KNOWN_CATEGORY_IDS = new Set(ALGORITHM_CATEGORIES.map((category) => category.id));
