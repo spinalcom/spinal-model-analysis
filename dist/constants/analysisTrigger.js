@@ -63,13 +63,16 @@ exports.TRIGGER_TYPE_DEFINITIONS = [
     },
     {
         type: TRIGGER_TYPE.COV,
-        description: 'Change-of-value: binds on an input register model and fires when its value changes.',
+        description: 'Change-of-value: watches what a block of the execution workflow gives, and runs the work node ' +
+            'whose value changed.',
         fields: [
             TRIGGER_ID_FIELD,
             {
-                name: 'inputRegister',
+                name: 'blockRef',
                 type: 'string',
-                description: 'Name of the input register to bind on (e.g. "I0"). Must be produced by the input workflow.',
+                description: 'The block whose value is watched: a top-level block of the execution workflow that gives an ' +
+                    'endpoint node, ENDPOINT_NODE_CURRENT_VALUE_MODEL or GET_ATTRIBUTE_MODEL — or "$node" for the ' +
+                    'work node itself.',
                 required: true,
             },
             {
