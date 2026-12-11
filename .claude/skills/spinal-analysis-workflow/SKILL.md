@@ -240,6 +240,23 @@ this status shows it without a label, with that text.)
   each step kept: the first step at 0 is the line to fix.
 - **The order of a block's inputs** is the order of its `inputs`. A right-click on a link shows
   « Entrée n° … », its place among the inputs of the block it enters, and moves it.
+- **Port colours are types.** Each port is coloured by what it gives or takes — Nombre, Booléen, Texte,
+  Nœud, Nœuds, Série temporelle (`SpinalDateValue[]`), Objet, Classeur Excel, Liste; a port that takes
+  several types shows each colour. The legend, bottom left, lists the canvas's types; a port's tooltip
+  names them. A link between two colours that do not fit is greyed out while drawn and refused.
+- **After a run, « Pas à pas »** in the recap walks the blocks in the order they ran, for the work
+  node chosen in the recap's list (« Premier nœud en erreur » jumps to the first that failed): each
+  block marked on the canvas, with what it received from each input and what it gave, or its error.
+  Read a failing analytic this way before changing it.
+- **Macros, not copies.** To repeat a chain of blocks (one per tank, per meter), select it, right-click
+  → « Enregistrer comme macro… », then « Macros » → « Insérer… » under an instance's name: the blocks
+  come in with « Citerne 2 · Delta » refs (not `_COPY_COPY`), wired to the blocks chosen for the macro's
+  inputs, grouped under that name. A macro is a builder shortcut: the analytic holds plain blocks, and
+  changing the macro later does not change the copies already inserted. In a pasted JSON, give the
+  repeated blocks such refs yourself.
+- **« Contrôle de migration »** on the analyses page (builder and module 3.8.0 or later) lists the
+  saved analytics that the save would now refuse, why, and the fix proposed; a banner says how many.
+  « Appliquer la correction » changes the analytic in the builder only: the user checks it, then saves.
 
 ## Replaying the past (« Rejouer »)
 
