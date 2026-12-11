@@ -673,7 +673,7 @@ export default class WorkflowExecutionService {
         // input and parameters (an HTTP command can be wired: a GET reads, a POST acts).
         if (context.execution?.replay) {
             const behaviour = replayBehaviourOf(algorithm, parameters, algInput);
-            if (behaviour && isHeldBackInReplay(behaviour)) return { reason: 'replay', replay: behaviour };
+            if (behaviour && isHeldBackInReplay(behaviour, context.execution.replay.mode)) return { reason: 'replay', replay: behaviour };
         }
         if (context.execution?.dryRun) {
             const behaviour = dryRunBehaviourOf(algorithm, parameters, algInput);

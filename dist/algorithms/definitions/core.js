@@ -35,8 +35,11 @@ exports.DEFAULT_TRACE_MAX_RUNS = 50;
 /** The block's replay behaviour for these parameters (and input, when known). */
 const replayBehaviourOf = (algorithm, params = {}, input) => typeof algorithm.replay === 'function' ? algorithm.replay(params, input) : algorithm.replay;
 exports.replayBehaviourOf = replayBehaviourOf;
-/** A block that changes the present or acts outside never runs in a replay. */
-const isHeldBackInReplay = (behaviour) => behaviour === 'state' || behaviour === 'external';
+/**
+ * A block that changes the present or acts outside never runs in a replay; one that keeps what the
+ * runs learned runs in a catch-up only.
+ */
+const isHeldBackInReplay = (behaviour, mode) => behaviour === 'state' || behaviour === 'external' || (behaviour === 'learn' && mode !== 'write');
 exports.isHeldBackInReplay = isHeldBackInReplay;
 /**
  * The block's behaviour in an execution that writes nothing, for these parameters (and input,
@@ -46,7 +49,7 @@ const dryRunBehaviourOf = (algorithm, params = {}, input) => {
     if (algorithm.dryRun !== undefined)
         return algorithm.dryRun === 'run' ? undefined : algorithm.dryRun;
     const replay = (0, exports.replayBehaviourOf)(algorithm, params, input);
-    if (replay === 'state' || replay === 'external')
+    if (replay === 'state' || replay === 'external' || replay === 'learn')
         return 'held';
     if (replay === 'history')
         return 'listed';

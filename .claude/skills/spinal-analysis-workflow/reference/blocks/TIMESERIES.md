@@ -84,6 +84,22 @@ Inputs, in this order:
 Parameters:
 - `defaultOnEmpty` (number, optional) — Value to return when the series is empty (e.g. a dysfunctional endpoint with no data, so it contributes this value to a downstream sum). If omitted, the block throws on an empty series.
 
+## TIMESERIES_FILTER_RANGE
+
+Filter Timeseries by Range · French label in the builder: « Filtrer une série par plage »
+
+`TIMESERIES_FILTER_RANGE(series: SpinalDateValue[]) → SpinalDateValue[]`
+
+Keeps the points of a timeseries ({ date, value }[]) whose value is within a range ("min" and / or "max", both included) — or outside it, with "keep" outside. For a measure that means something only part of the time: a filter's pressure drop while its fan runs (above 20 Pa, say), a flow while a pump runs, a temperature while a room is heated. Without it, the readings of a stopped machine (nights, weekends) pull a daily mean down and break a trend. A value that is not a number is dropped. Output sorted by date.
+
+Inputs, in this order:
+1. `series` (SpinalDateValue[]) — The timeseries ({ date, value }[]) to filter.
+
+Parameters:
+- `min` (number, optional) — Lowest value kept (included). Empty: no lower bound.
+- `max` (number, optional) — Highest value kept (included). Empty: no upper bound.
+- `keep` (string, optional, one of "inside", "outside", default "inside") — "inside" (default): the points within [min, max]; "outside": the others.
+
 ## TIMESERIES_DESPIKE
 
 Despike Timeseries · French label in the builder: « Nettoyer les pics »

@@ -80,6 +80,17 @@ describe('TIMESERIES_RESAMPLE', () => {
   });
 });
 
+describe('TIMESERIES_FILTER_RANGE', () => {
+  const points = [{ date: 3, value: 2 }, { date: 1, value: 140 }, { date: 4, value: 260 }, { date: 5, value: 20 }];
+  it('keeps the points within [min, max], or outside; sorted by date', async () => {
+    assert.deepEqual(await run('TIMESERIES_FILTER_RANGE', points, { min: 20 }), [{ date: 1, value: 140 }, { date: 4, value: 260 }, { date: 5, value: 20 }]);
+    assert.deepEqual(await run('TIMESERIES_FILTER_RANGE', points, { min: 20, max: 200 }), [{ date: 1, value: 140 }, { date: 5, value: 20 }]);
+    assert.deepEqual(await run('TIMESERIES_FILTER_RANGE', points, { max: 200, keep: 'outside' }), [{ date: 4, value: 260 }]);
+    await assert.rejects(() => run('TIMESERIES_FILTER_RANGE', points, {}), /give "min", "max" or both/);
+    await assert.rejects(() => run('TIMESERIES_FILTER_RANGE', points, { min: 5, max: 1 }), /is above "max"/);
+  });
+});
+
 describe('trend, forecast and time before a limit', () => {
   // A filter's pressure drop: 100 Pa, +5 Pa a day, a reading an hour for 20 days.
   const start = MONDAY;
@@ -317,11 +328,13 @@ describe('LOAD_PREDICTIVE_MODEL and SAVE_PREDICTIVE_MODEL: the model in an attri
     await assert.rejects(run('LOAD_PREDICTIVE_MODEL', node, { label: 'Abîmé' }), /not valid JSON/);
   });
 
-  it('a simulation does not save; a replay neither, and reads today\'s model', () => {
+  it('a simulation and a replay preview do not save; a catch-up does, run after run; a replay reads today\'s model', () => {
     const catalog = H.mod.getAlgorithmCatalog('en').algorithms.PREDICTIVE;
     const entry = (name) => catalog.find((a) => a.name === name);
     assert.equal(entry('SAVE_PREDICTIVE_MODEL').dryRun, 'held');
-    assert.equal(entry('SAVE_PREDICTIVE_MODEL').replay, 'state');
+    assert.equal(entry('SAVE_PREDICTIVE_MODEL').replay, 'learn');
+    assert.equal(H.core.isHeldBackInReplay('learn', 'preview'), true);
+    assert.equal(H.core.isHeldBackInReplay('learn', 'write'), false);
     assert.equal(entry('LOAD_PREDICTIVE_MODEL').replay, 'present');
     assert.equal(entry('LEARN_BASELINE').dryRun, undefined, 'learning only computes');
   });

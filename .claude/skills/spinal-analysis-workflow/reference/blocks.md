@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-161 blocks, from spinal-model-analysis 3.9.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+162 blocks, from spinal-model-analysis 3.10.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -61,6 +61,7 @@ Fetch, clean, aggregate and inject timeseries.
 - `TIMESERIES_FIRST(series: SpinalDateValue[]) → number` · defaultOnEmpty — Returns the value of the first (earliest) point of a timeseries ({ date, value }[]).
 - `TIMESERIES_LAST(series: SpinalDateValue[]) → number` · defaultOnEmpty — Returns the value of the last (latest) point of a timeseries ({ date, value }[]).
 - `TIMESERIES_DELTA(series: SpinalDateValue[]) → number` · defaultOnEmpty — Returns the difference between the last and first values of a timeseries (last − first).
+- `TIMESERIES_FILTER_RANGE(series: SpinalDateValue[]) → SpinalDateValue[]` · min, max, keep — Keeps the points of a timeseries ({ date, value }[]) whose value is within a range ("min" and / or "max", both included) — or outside it, with "keep" outside.
 - `TIMESERIES_DESPIKE(series: SpinalDateValue[]) → SpinalDateValue[]` · action, maxDelta, factor, cleanEdges — Removes transient spikes/dropouts from a timeseries ({ date, value }[]) — e.g.
 - `TIMESERIES_TIME_WEIGHTED_AVERAGE(series: SpinalDateValue[]) → number` · defaultOnEmpty — Computes the time-weighted average of a timeseries ({ date, value }[]) with a zero-order hold: each value is weighted by the time until the next point (a flat-line/step model, the right model for s…
 - `TIMESERIES_MIN(series: SpinalDateValue[]) → number` · defaultOnEmpty — Returns the minimum value of a timeseries ({ date, value }[]).

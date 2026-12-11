@@ -433,6 +433,49 @@ export const TIMESERIES_ALGORITHMS: AlgorithmDefinition[] = [
   }),
 
   createAlgorithm({
+    name: 'TIMESERIES_FILTER_RANGE',
+    description:
+      'Keeps the points of a timeseries ({ date, value }[]) whose value is within a range ("min" and / or "max", ' +
+      'both included) — or outside it, with "keep" outside. For a measure that means something only part of the ' +
+      'time: a filter\'s pressure drop while its fan runs (above 20 Pa, say), a flow while a pump runs, a ' +
+      'temperature while a room is heated. Without it, the readings of a stopped machine (nights, weekends) pull a ' +
+      'daily mean down and break a trend. A value that is not a number is dropped. Output sorted by date.',
+    inputs: [
+      { name: 'series', types: ['SpinalDateValue[]'], description: 'The timeseries ({ date, value }[]) to filter.', required: true },
+    ],
+    outputType: 'SpinalDateValue[]',
+    parameters: [
+      { name: 'min', type: 'number', description: 'Lowest value kept (included). Empty: no lower bound.', required: false },
+      { name: 'max', type: 'number', description: 'Highest value kept (included). Empty: no upper bound.', required: false },
+      { name: 'keep', type: 'string', description: '"inside" (default): the points within [min, max]; "outside": the others.', options: ['inside', 'outside'], default: 'inside', required: false },
+    ],
+    keywords: ['filtrer', 'filter', 'plage', 'range', 'seuil', 'garder', 'keep', 'en marche', 'running', 'fonctionnement', 'arrêt', 'nuit', 'week-end'],
+    run: async (input, params): AlgorithmRunResult => {
+      const name = 'TIMESERIES_FILTER_RANGE';
+      const series = asSeries(input, name);
+      const bound = (value: unknown, label: string): number | undefined => {
+        if (value === undefined || value === null || String(value).trim() === '') return undefined;
+        const n = Number(value);
+        if (!Number.isFinite(n)) throw new Error(`${name}: "${label}" must be a number, got ${JSON.stringify(value)}`);
+        return n;
+      };
+      const min = bound(params?.min, 'min');
+      const max = bound(params?.max, 'max');
+      if (min === undefined && max === undefined) throw new Error(`${name}: give "min", "max" or both`);
+      if (min !== undefined && max !== undefined && min > max) throw new Error(`${name}: "min" (${min}) is above "max" (${max})`);
+      const outside = String(params?.keep ?? 'inside').trim().toLowerCase() === 'outside';
+      return series
+        .filter((point) => {
+          const value = Number(point.value);
+          if (!Number.isFinite(value)) return false;
+          const inside = (min === undefined || value >= min) && (max === undefined || value <= max);
+          return outside ? !inside : inside;
+        })
+        .sort((a, b) => a.date - b.date) as any;
+    },
+  }),
+
+  createAlgorithm({
     name: 'TIMESERIES_DESPIKE',
     description:
       'Removes transient spikes/dropouts from a timeseries ({ date, value }[]) — e.g. a cumulative ' +

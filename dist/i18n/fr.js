@@ -814,6 +814,16 @@ exports.FR = {
             timezone: '« local » (minuit heure locale du serveur, par défaut) ou « utc » (minuit UTC) pour le début du jour.',
         },
     },
+    TIMESERIES_FILTER_RANGE: {
+        label: 'Filtrer une série par plage',
+        description: 'Garde les points d\'une série temporelle ({ date, value }[]) dont la valeur est dans une plage (« min » et / ou « max », inclus) — ou hors de la plage, avec « keep » outside. Pour une mesure qui n\'a de sens qu\'une partie du temps : la perte de charge d\'un filtre quand son ventilateur tourne (au-dessus de 20 Pa par ex.), un débit quand une pompe tourne, une température quand une pièce est chauffée. Sans lui, les relevés d\'une machine arrêtée (nuits, week-ends) font baisser une moyenne journalière et cassent une tendance. Une valeur qui n\'est pas un nombre est écartée. Sortie triée par date.',
+        inputs: { series: 'La série temporelle ({ date, value }[]) à filtrer.' },
+        parameters: {
+            min: 'Valeur la plus basse gardée (incluse). Vide : pas de borne basse.',
+            max: 'Valeur la plus haute gardée (incluse). Vide : pas de borne haute.',
+            keep: '« inside » (par défaut) : les points dans [min, max] ; « outside » : les autres.',
+        },
+    },
     TIMESERIES_DESPIKE: {
         label: 'Nettoyer les pics',
         description: 'Supprime les pics/décrochages transitoires d\'une série temporelle ({ date, value }[]) — par ex. un ' +
@@ -952,7 +962,8 @@ exports.FR = {
             'Apprendre et enregistrer à chaque run tient le modèle à jour ; un modèle fait quelques ko au plus (un ' +
             'comportement normal par heure de la semaine, c\'est 168 valeurs). Il garde aussi une situation de référence ' +
             'IPMVP et un registre d\'économies (environ 13 ko par an d\'intervalles journaliers). Une simulation ne ' +
-            'l\'enregistre pas, un rejeu non plus. Renvoie le modèle.',
+            'l\'enregistre pas, ni l\'aperçu d\'un rejeu ; un rattrapage (« Rejouer » → « Rattrapage ») l\'enregistre run ' +
+            'après run : un modèle apprend ainsi de l\'historique que le bâtiment a déjà. Renvoie le modèle.',
         inputs: {
             node: 'Le nœud où garder le modèle — en général l\'équipement.',
             model: 'Le modèle, issu de LEARN_BASELINE, LEARN_REGRESSION ou IPMVP_LEARN_BASELINE — ou un registre issu de IPMVP_TRACK_SAVINGS.',

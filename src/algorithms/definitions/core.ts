@@ -178,10 +178,15 @@ export const DEFAULT_TRACE_MAX_RUNS = 50;
  *              GET): it runs, but every past run gets today's value.
  * - `rewind`   reads an endpoint's current value; in a replay, the value it had at the run's time,
  *              from its timeseries.
+ * - `learn`    keeps what the runs learned (a model, a savings ledger) that each run only adds to:
+ *              the intervals not learned yet, rows keyed by interval. A catch-up runs it, run after
+ *              run in time order, so it ends where the runs it catches up would have left it — the
+ *              way to learn from the history a building already has. A preview holds it (it writes),
+ *              and so does a dry run.
  *
  * A block without one only computes, or already follows the run's reference time.
  */
-export type ReplayBehaviour = 'history' | 'state' | 'external' | 'present' | 'rewind';
+export type ReplayBehaviour = 'history' | 'state' | 'external' | 'present' | 'rewind' | 'learn';
 
 /** 'preview': nothing is written, the points a catch-up would write are listed. 'write': the catch-up. */
 export type ReplayMode = 'preview' | 'write';
@@ -321,9 +326,12 @@ export const replayBehaviourOf = (
 ): ReplayBehaviour | undefined =>
   typeof algorithm.replay === 'function' ? algorithm.replay(params, input) : algorithm.replay;
 
-/** A block that changes the present or acts outside never runs in a replay. */
-export const isHeldBackInReplay = (behaviour: ReplayBehaviour | undefined): boolean =>
-  behaviour === 'state' || behaviour === 'external';
+/**
+ * A block that changes the present or acts outside never runs in a replay; one that keeps what the
+ * runs learned runs in a catch-up only.
+ */
+export const isHeldBackInReplay = (behaviour: ReplayBehaviour | undefined, mode?: ReplayMode): boolean =>
+  behaviour === 'state' || behaviour === 'external' || (behaviour === 'learn' && mode !== 'write');
 
 /**
  * The block's behaviour in an execution that writes nothing, for these parameters (and input,
@@ -336,7 +344,7 @@ export const dryRunBehaviourOf = (
 ): DryRunBehaviour | undefined => {
   if (algorithm.dryRun !== undefined) return algorithm.dryRun === 'run' ? undefined : algorithm.dryRun;
   const replay = replayBehaviourOf(algorithm, params, input);
-  if (replay === 'state' || replay === 'external') return 'held';
+  if (replay === 'state' || replay === 'external' || replay === 'learn') return 'held';
   if (replay === 'history') return 'listed';
   return undefined;
 };

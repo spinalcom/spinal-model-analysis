@@ -140,10 +140,15 @@ export declare const DEFAULT_TRACE_MAX_RUNS = 50;
  *              GET): it runs, but every past run gets today's value.
  * - `rewind`   reads an endpoint's current value; in a replay, the value it had at the run's time,
  *              from its timeseries.
+ * - `learn`    keeps what the runs learned (a model, a savings ledger) that each run only adds to:
+ *              the intervals not learned yet, rows keyed by interval. A catch-up runs it, run after
+ *              run in time order, so it ends where the runs it catches up would have left it — the
+ *              way to learn from the history a building already has. A preview holds it (it writes),
+ *              and so does a dry run.
  *
  * A block without one only computes, or already follows the run's reference time.
  */
-export type ReplayBehaviour = 'history' | 'state' | 'external' | 'present' | 'rewind';
+export type ReplayBehaviour = 'history' | 'state' | 'external' | 'present' | 'rewind' | 'learn';
 /** 'preview': nothing is written, the points a catch-up would write are listed. 'write': the catch-up. */
 export type ReplayMode = 'preview' | 'write';
 /** A dated value a history block wrote during a replay — or, in a preview, would have written. */
@@ -268,8 +273,11 @@ export interface AlgorithmDefinition {
 }
 /** The block's replay behaviour for these parameters (and input, when known). */
 export declare const replayBehaviourOf: (algorithm: AlgorithmDefinition, params?: AlgorithmParams, input?: unknown) => ReplayBehaviour | undefined;
-/** A block that changes the present or acts outside never runs in a replay. */
-export declare const isHeldBackInReplay: (behaviour: ReplayBehaviour | undefined) => boolean;
+/**
+ * A block that changes the present or acts outside never runs in a replay; one that keeps what the
+ * runs learned runs in a catch-up only.
+ */
+export declare const isHeldBackInReplay: (behaviour: ReplayBehaviour | undefined, mode?: ReplayMode) => boolean;
 /**
  * The block's behaviour in an execution that writes nothing, for these parameters (and input,
  * when known): its own `dryRun`, else what its replay behaviour implies.

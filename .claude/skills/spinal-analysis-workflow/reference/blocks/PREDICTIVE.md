@@ -96,7 +96,7 @@ Save Model · French label in the builder: « Enregistrer un modèle »
 
 `SAVE_PREDICTIVE_MODEL(node: SpinalNode, model: object | string) → object`
 
-Keeps a model in an attribute of a node, as JSON (created when missing) — written only when it changed. Learning again and saving every run keeps the model up to date; a model is a few kB at most (a baseline per hour of the week is 168 values). It also keeps an IPMVP baseline and a savings ledger (about 13 kB a year of daily intervals). A simulation does not save it, and neither does a replay. Returns the model.
+Keeps a model in an attribute of a node, as JSON (created when missing) — written only when it changed. Learning again and saving every run keeps the model up to date; a model is a few kB at most (a baseline per hour of the week is 168 values). It also keeps an IPMVP baseline and a savings ledger (about 13 kB a year of daily intervals). A simulation does not save it, nor does a replay preview; a catch-up (« Rejouer » → « Rattrapage ») saves it run after run, so a model learns from the history the building already has. Returns the model.
 
 Inputs, in this order:
 1. `node` (SpinalNode) — The node to keep the model on — usually the equipment.
@@ -106,7 +106,7 @@ Parameters:
 - `categoryName` (string, optional, default "Maintenance prédictive") — The attribute category the model is kept in. Default « Maintenance prédictive ».
 - `label` (string, required) — The attribute holding the model — one per model, e.g. « Modèle température de soufflage ».
 
-In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
+In a replay: undefined
 
 ## LEARN_BASELINE
 

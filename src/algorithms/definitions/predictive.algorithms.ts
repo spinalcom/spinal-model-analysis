@@ -370,12 +370,16 @@ export const PREDICTIVE_ALGORITHMS: AlgorithmDefinition[] = [
 
   createAlgorithm({
     name: 'SAVE_PREDICTIVE_MODEL',
-    replay: 'state',
+    // What the learning blocks keep only grows (intervals not learned yet, ledger rows by interval):
+    // a catch-up replay saves it run after run, and so learns from the building's history.
+    replay: 'learn',
     description:
       'Keeps a model in an attribute of a node, as JSON (created when missing) — written only when it changed. ' +
       'Learning again and saving every run keeps the model up to date; a model is a few kB at most (a baseline per ' +
       'hour of the week is 168 values). It also keeps an IPMVP baseline and a savings ledger (about 13 kB a year of ' +
-      'daily intervals). A simulation does not save it, and neither does a replay. Returns the model.',
+      'daily intervals). A simulation does not save it, nor does a replay preview; a catch-up (« Rejouer » → ' +
+      '« Rattrapage ») saves it run after run, so a model learns from the history the building already has. Returns ' +
+      'the model.',
     inputs: [
       { name: 'node', types: ['SpinalNode'], description: 'The node to keep the model on — usually the equipment.', required: true },
       { name: 'model', types: ['object', 'string'], description: 'The model, from LEARN_BASELINE, LEARN_REGRESSION or IPMVP_LEARN_BASELINE — or a ledger from IPMVP_TRACK_SAVINGS.', required: true },

@@ -159,6 +159,7 @@ exports.EN = {
     ALERT_STATE: { label: 'Alert state' },
     SEND_WEBHOOK: { label: 'Send webhook' },
     GENERATE_TIMESTAMPS: { label: 'Generate Timestamps' },
+    TIMESERIES_FILTER_RANGE: { label: 'Filter Timeseries by Range' },
     TIMESERIES_DESPIKE: { label: 'Despike Timeseries' },
     // ── http ──
     CURL_REQUEST: { label: 'cURL Request' },
