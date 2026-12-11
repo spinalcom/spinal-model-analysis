@@ -53,6 +53,17 @@ types, it checks:
 An analysis saved by an older version that breaks one of these rules keeps running as before; it is
 refused when it is saved again, with the reason. The migration check (below) lists them beforehand.
 
+## COV triggers: what they watch
+
+Since 3.11.0 a COV trigger names the block whose value it watches — `{ "type": "COV", "blockRef":
+"Sensor", "threshold": 0.5 }` — instead of an input register: a top-level block of the execution
+workflow (or `"$node"`) that gives an endpoint node (its current value is watched),
+ENDPOINT_NODE_CURRENT_VALUE_MODEL or GET_ATTRIBUTE_MODEL. To bind each work node, the organ runs only
+that block and the blocks it depends on, writing nothing; a save refuses a block that depends on one
+that writes or acts, or that gives a value that cannot be watched (a number, a list…). The input
+workflow and its registers are gone with it: an analysis saved with them still runs and binds, and the
+migration check below moves it to one execution workflow.
+
 ## Migration check
 
 Which stored analytics a save would now refuse, and the change that makes each one pass — before
@@ -82,9 +93,14 @@ exactly as before) or `check` (the block may now receive something else):
 | Several last blocks in the resolver, no `outputRef` | `outputRef` = the last of them, the one the runs used | none |
 | `outputRef` on the input / execution workflow | removed (ignored by the runs) | none |
 | A trigger number written as text (`"30000"`) | the number | none |
+| An input workflow (refused since 3.11.0) | its blocks go first in the execution workflow (a ref both have is renamed in the input blocks) | none |
+| A register read (FETCH_INPUT_REGISTER), set (SET_INPUT_REGISTER, `registerAs`) | a direct link from what the register held; SET_INPUT_REGISTER replaced by its input; `registerAs` removed | none |
+| A COV trigger on a register (`inputRegister`) | `blockRef` = the block whose value the register was given | none |
+| GET_EXECUTION_TRIGGER_INPUT_REGISTER | GET_EXECUTION_TRIGGER_BLOCK (gives the watched block's ref) | check |
 
 Anything else — a required input of the wrong type, a block that no longer exists, a required
-parameter left empty — is left to a person. On BOS-DEMO (3.7.0): « Test CurL » (the work node wired
+parameter left empty, a register set inside a FOREACH / IF and read after it, or set in two places —
+is left to a person. On BOS-DEMO (3.7.0): « Test CurL » (the work node wired
 into CURL_REQUEST) and « Building Excel Report » (LOAD_EXCEL_TEMPLATE) are `fixable`, the 8 others `ok`.
 
 FILTER_NODE, FIND_NODE, GET_NODE_CHILD, GET_NODE_PARENT and FIND_IN_CONTEXT match a number or a
@@ -195,8 +211,8 @@ value. In the JSON config, `parameterInputs` maps a parameter name to a ref, the
   applies. A required parameter given by a block may be left out of `parameters`.
 - **Order.** The block runs after the blocks that give its parameters, and is skipped when one of
   them failed, as for an input.
-- **Static only.** A parameter declared with `dynamic: false` cannot be given by a block: today only
-  FETCH_INPUT_REGISTER's `registerName`, which a COV trigger reads before any run.
+- **Static only.** A parameter declared with `dynamic: false` cannot be given by a block: one read
+  before any run (FETCH_INPUT_REGISTER's `registerName`, for the analyses saved before 3.11.0).
 
 In the graph, the sources are stored on the block node as `parameterBlockIds`, and
 `getAnalyticDetails` gives `parameterInputs` back.

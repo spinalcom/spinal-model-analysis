@@ -16,13 +16,15 @@ const WorkflowExecutionService_1 = require("./WorkflowExecutionService");
 const core_1 = require("../algorithms/definitions/core");
 const analysisAnchor_1 = require("../constants/analysisAnchor");
 const workNodes_1 = require("./workNodes");
+const covTarget_1 = require("./covTarget");
 /**
  * Service responsible for managing trigger configurations on analysis nodes.
  *
  * Trigger configs are stored as a JSON attribute on the analysis trigger node.
  * The orchestrator program uses this service to:
  * 1. Load trigger configurations for an analysis
- * 2. For COV triggers, resolve the input register models to bind on
+ * 2. For COV triggers, resolve the models to bind on: what the block each trigger names gives
+ *    (or, for an analysis saved before 3.11.0, the register its input workflow sets)
  */
 class AnalysisTriggerService {
     constructor(nodeManager, registry) {
@@ -110,10 +112,12 @@ class AnalysisTriggerService {
         });
     }
     /**
-     * Runs the input workflow on work nodes to get the models their COV triggers bind on: one
-     * binding per (work node, COV trigger). A work node whose input workflow fails, or that does
-     * not produce a trigger's register, is reported in `skipped` (not thrown) — the others still
-     * bind. Nothing is logged: the caller decides how to report skips.
+     * The models the COV triggers of each work node bind on: one binding per (work node, COV
+     * trigger). A trigger that names a block (blockRef) binds on what that block gives, computed by
+     * running only it and the blocks it depends on, writing nothing; one saved with a register
+     * (before 3.11.0) on what the input workflow puts in it. A work node that does not give a
+     * trigger its model is reported in `skipped` (not thrown) — the others still bind. Nothing is
+     * logged: the caller decides how to report skips.
      *
      * @param workNodes - Only these work nodes (e.g. the new ones since the last pass); default:
      *                    all current work nodes (resolveCOVWorkNodes).
@@ -124,11 +128,32 @@ class AnalysisTriggerService {
             const covTriggers = triggers.filter((t) => t.type === analysisTrigger_1.TRIGGER_TYPE.COV);
             if (covTriggers.length === 0)
                 return { bindings: [], skipped: [] };
-            // A missing inputRegister is a config error, not work-node specific: fail loudly.
+            // A trigger that names nothing is a config error, not work-node specific: fail loudly.
             for (const trigger of covTriggers) {
-                if (!trigger.inputRegister) {
-                    throw new Error(`COV trigger${trigger.id ? ` "${trigger.id}"` : ''} is missing inputRegister`);
+                if (!trigger.blockRef && !trigger.inputRegister) {
+                    throw new Error(`COV trigger${trigger.id ? ` "${trigger.id}"` : ''} names no block (blockRef)`);
                 }
+            }
+            const blockTriggers = covTriggers.filter((t) => t.blockRef);
+            const registerTriggers = covTriggers.filter((t) => !t.blockRef);
+            // The blocks to run for the triggers that name one: theirs and those they depend on, once.
+            let cone = { blocks: [] };
+            const targetIds = new Map();
+            const namedBlocks = blockTriggers.filter((t) => t.blockRef !== covTarget_1.COV_WORK_NODE_REF);
+            if (namedBlocks.length > 0) {
+                const executionDAG = yield this.blockManager.loadWorkflowDAG(yield this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode));
+                const needed = new Set();
+                for (const trigger of namedBlocks) {
+                    const target = executionDAG.blocks.find((block) => block.name === trigger.blockRef);
+                    if (!target) {
+                        throw new Error(`COV trigger${trigger.id ? ` "${trigger.id}"` : ''}: blockRef "${trigger.blockRef}" ` +
+                            'is not a top-level block of the execution workflow');
+                    }
+                    targetIds.set(trigger.blockRef, target.id);
+                    for (const block of (0, covTarget_1.upstreamBlocks)(executionDAG.blocks, target.id))
+                        needed.add(block.id);
+                }
+                cone = { blocks: executionDAG.blocks.filter((block) => needed.has(block.id)) };
             }
             const nodes = workNodes !== null && workNodes !== void 0 ? workNodes : (yield this.resolveCOVWorkNodes(analysisNode));
             const bindings = [];
@@ -136,10 +161,17 @@ class AnalysisTriggerService {
             if (nodes.length === 0)
                 return { bindings, skipped };
             // Read once and run on every work node, rather than read again for each of them.
-            const inputDAG = yield this.blockManager.loadWorkflowDAG(yield this.nodeManager.getAnalysisInputNode(analysisNode));
+            const inputDAG = registerTriggers.length > 0
+                ? yield this.blockManager.loadWorkflowDAG(yield this.nodeManager.getAnalysisInputNode(analysisNode))
+                : undefined;
             // One pass over the work nodes is one run, as far as what the blocks compute once goes.
             const runCache = (0, core_1.createRunCache)();
             for (const workNode of nodes) {
+                if (blockTriggers.length > 0) {
+                    yield this.bindBlockTriggers(blockTriggers, cone, targetIds, workNode, runCache, bindings, skipped);
+                }
+                if (!inputDAG)
+                    continue;
                 let inputRegisters;
                 try {
                     inputRegisters = yield this.executeInputWorkflow(inputDAG, workNode, runCache);
@@ -149,7 +181,7 @@ class AnalysisTriggerService {
                     skipped.push({ workNode, reason: `input workflow failed: ${message}` });
                     continue;
                 }
-                for (const trigger of covTriggers) {
+                for (const trigger of registerTriggers) {
                     const register = trigger.inputRegister;
                     if (!inputRegisters.has(register)) {
                         skipped.push({
@@ -172,6 +204,67 @@ class AnalysisTriggerService {
                 }
             }
             return { bindings, skipped };
+        });
+    }
+    /**
+     * Binds the triggers that name a block, on one work node: runs the blocks they need (`cone`),
+     * writing nothing — a block that writes or acts does not run, and what depends on it gets no
+     * value — then takes the model of what each named block gave.
+     */
+    bindBlockTriggers(triggers, cone, targetIds, workNode, runCache, bindings, skipped) {
+        var _a;
+        return __awaiter(this, void 0, void 0, function* () {
+            const failures = [];
+            const context = {
+                workNode,
+                inputRegisters: new Map(),
+                blockOutputs: new Map(),
+                failures,
+                execution: Object.assign(Object.assign({}, this.getDefaultExecutionMetadata()), { runCache, errorPolicy: 'continue', dryRun: { journal: { write: () => undefined } } }),
+            };
+            if (cone.blocks.length > 0) {
+                try {
+                    yield this.executor.executeDAG(cone, context);
+                }
+                catch (error) {
+                    const message = error instanceof Error ? error.message : String(error);
+                    for (const trigger of triggers) {
+                        skipped.push({ workNode, triggerId: trigger.id, inputRegister: trigger.inputRegister, reason: `the blocks before it failed: ${message}` });
+                    }
+                    return;
+                }
+            }
+            for (const trigger of triggers) {
+                const ref = trigger.blockRef;
+                const name = (_a = trigger.inputRegister) !== null && _a !== void 0 ? _a : ref;
+                const skip = (reason) => skipped.push({ workNode, triggerId: trigger.id, inputRegister: name, reason: `block "${ref}": ${reason}` });
+                const value = ref === covTarget_1.COV_WORK_NODE_REF ? workNode : context.blockOutputs.get(targetIds.get(ref));
+                if (ref !== covTarget_1.COV_WORK_NODE_REF && !context.blockOutputs.has(targetIds.get(ref))) {
+                    const failure = rootFailure(failures, targetIds.get(ref));
+                    skip(failure ? `it gave nothing (${describeFailure(failure)})` : 'it gave nothing');
+                    continue;
+                }
+                let found;
+                try {
+                    found = yield (0, covTarget_1.bindableModelOf)(value);
+                }
+                catch (error) {
+                    skip(error instanceof Error ? error.message : String(error));
+                    continue;
+                }
+                if ('reason' in found) {
+                    skip(found.reason);
+                    continue;
+                }
+                bindings.push({
+                    workNode,
+                    triggerId: trigger.id,
+                    blockRef: ref,
+                    inputRegister: name,
+                    threshold: trigger.threshold,
+                    model: found.model,
+                });
+            }
         });
     }
     // ─────────────────────────────────────────────────────
@@ -214,6 +307,7 @@ class AnalysisTriggerService {
         });
     }
     normalizeTriggerConfig(trigger) {
+        var _a;
         if (trigger.type === analysisTrigger_1.TRIGGER_TYPE.INTERVAL_TIME) {
             const interval = typeof trigger.intervalTimeMs === 'number'
                 ? trigger.intervalTimeMs
@@ -238,12 +332,8 @@ class AnalysisTriggerService {
                 cronExpression: cron,
             };
         }
-        return {
-            id: trigger.id,
-            type: analysisTrigger_1.TRIGGER_TYPE.COV,
-            inputRegister: trigger.inputRegister,
-            threshold: trigger.threshold,
-        };
+        const blockRef = typeof trigger.blockRef === 'string' && trigger.blockRef.trim() ? trigger.blockRef : undefined;
+        return Object.assign(Object.assign({ id: trigger.id, type: analysisTrigger_1.TRIGGER_TYPE.COV }, (blockRef ? { blockRef } : {})), { inputRegister: (_a = trigger.inputRegister) !== null && _a !== void 0 ? _a : blockRef, threshold: trigger.threshold });
     }
     getDefaultExecutionMetadata() {
         return {
@@ -252,4 +342,27 @@ class AnalysisTriggerService {
     }
 }
 exports.default = AnalysisTriggerService;
+/** The failure that kept a block from giving its value: its own, or the one it waited on, and so on. */
+function rootFailure(failures, blockId) {
+    let failure = failures.find((f) => f.blockId === blockId);
+    const seen = new Set();
+    while ((failure === null || failure === void 0 ? void 0 : failure.reason) === 'skipped' && failure.blockedBy && !seen.has(failure.blockedBy)) {
+        seen.add(failure.blockedBy);
+        const next = failures.find((f) => f.blockId === failure.blockedBy);
+        if (!next)
+            break;
+        failure = next;
+    }
+    return failure;
+}
+/** Why a block of a COV's blocks gave nothing, for the skip's reason. */
+function describeFailure(failure) {
+    if (failure.reason === 'dryRun')
+        return `"${failure.blockName}" writes or acts, and does not run while binding`;
+    if (failure.reason === 'skipped')
+        return `"${failure.blockName}" did not run: a block before it gave nothing`;
+    if (failure.reason === 'error')
+        return `"${failure.blockName}" failed: ${failure.error}`;
+    return `"${failure.blockName}" did not run`;
+}
 //# sourceMappingURL=AnalysisTriggerService.js.map

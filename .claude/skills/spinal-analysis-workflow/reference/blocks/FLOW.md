@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Flow & execution (FLOW)
 
-Loops and conditions, registers, and what triggered the execution.
+Loops and conditions, and what triggered the execution.
 
 ## DELAY
 
@@ -95,13 +95,13 @@ Inputs: none.
 
 Parameters: none.
 
-## GET_EXECUTION_TRIGGER_INPUT_REGISTER
+## GET_EXECUTION_TRIGGER_BLOCK
 
-Trigger Input Register · French label in the builder: « Registre d'entrée du déclencheur »
+Trigger Block · French label in the builder: « Bloc du déclencheur »
 
-`GET_EXECUTION_TRIGGER_INPUT_REGISTER() → string`
+`GET_EXECUTION_TRIGGER_BLOCK() → string`
 
-For COV executions, returns the input register name that was bound (e.g., I0).
+For COV executions, returns the ref of the block whose value changed (the trigger's blockRef, or "$node" for the work node). Several COV triggers can tell which one fired this way, or by their id.
 
 Inputs: none.
 
@@ -118,32 +118,6 @@ For COV executions with deadband, returns the threshold value.
 Inputs: none.
 
 Parameters: none.
-
-## SET_INPUT_REGISTER
-
-Set Input Register · French label in the builder: « Définir un registre d'entrée »
-
-`SET_INPUT_REGISTER(value: any) → any`
-
-Passes through the input value unchanged. The DAG executor uses the block's registerAs property to store this value as a named variable (e.g., I0, I1) for later use in the execution workflow.
-
-Inputs, in this order:
-1. `value` (any) — The value to register under the block's registerAs name.
-
-Parameters: none.
-
-## FETCH_INPUT_REGISTER
-
-Fetch Input Register · French label in the builder: « Récupérer un registre d'entrée »
-
-`FETCH_INPUT_REGISTER() → any`
-
-Fetches a named input variable (e.g., I0, I1) that was set during the input workflow. Handled by the DAG executor — the run() function is never called directly.
-
-Inputs: none.
-
-Parameters:
-- `registerName` (string, required) — Name of the register to fetch (e.g., I0)
 
 ## ELEMENT
 

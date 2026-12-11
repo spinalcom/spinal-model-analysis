@@ -169,7 +169,7 @@ describe('traced execution: the blocks inside FOREACH / FILTER / IF', () => {
     assert.equal(run.outputs.Name, 'Salle A');
   });
 
-  it('the input workflow\'s loops are traced too, marked as such', async () => {
+  it('the input workflow\'s loops (an analysis saved before 3.11.0) are traced too, marked as such', async () => {
     const config = {
       contextName: 'Ctx trace', analysisName: `trace ${++count}`, anchorNodeId: anchor.id,
       inputWorkflow: { blocks: [
@@ -181,8 +181,8 @@ describe('traced execution: the blocks inside FOREACH / FILTER / IF', () => {
       ] },
       executionWorkflow: { blocks: [{ ref: 'Read', algorithmName: 'FETCH_INPUT_REGISTER', parameters: { registerName: 'I0' } }] },
     };
-    assert.deepEqual(factory.validateConfig(config), []);
-    const node = await factory.createFromJSON(config, graph);
+    // Refused by a save since 3.11.0: saved as an older module did; it still runs, traced.
+    const node = await H.makeLegacyFactory(registry).createFromJSON(config, graph);
     const [result] = (await executions.executeAnalysis(node, { trace: true })).results;
     assert.deepEqual(result.subWorkflows.map((trace) => [trace.blockName, trace.workflow]), [['Twice', 'input']]);
     assert.deepEqual(result.executionOutputs.Read, [2, 10, 16]);

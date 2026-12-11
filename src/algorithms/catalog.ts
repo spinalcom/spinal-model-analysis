@@ -56,7 +56,7 @@ export const ALGORITHM_CATEGORIES: readonly IAlgorithmCategory[] = [
   { id: 'TEXT', label: 'Text & conversion', description: 'Build text from values and convert between types.' },
   { id: 'LIST', label: 'Lists', description: 'Build, read and transform lists.' },
   { id: 'OBJECT', label: 'Objects (JSON)', description: 'Build and read objects — e.g. a JSON response or an Excel row.' },
-  { id: 'FLOW', label: 'Flow & execution', description: 'Loops and conditions, registers, and what triggered the execution.' },
+  { id: 'FLOW', label: 'Flow & execution', description: 'Loops and conditions, and what triggered the execution.' },
   { id: 'TICKET', label: 'Tickets', description: 'Create tickets and move them through their process.' },
   { id: 'EXCEL', label: 'Excel', description: 'Read an Excel document, or fill one into a report.' },
   { id: 'COMMUNICATION', label: 'Mail & network', description: 'Send a mail, call an external service, check that a machine answers.' },
@@ -128,7 +128,9 @@ export function getAlgorithmCatalog(
 ): IAlgorithmCatalog {
   const translations = getCategoryTranslations(locale);
   const algorithms: Record<string, ICatalogAlgorithm[]> = {};
-  for (const definition of definitions) {
+  // A deprecated block only still runs in the analyses saved with it: it is not offered.
+  const listed = definitions.filter((definition) => !definition.deprecated);
+  for (const definition of listed) {
     const categoryId = getAlgorithmCategory(definition);
     (algorithms[categoryId] ??= []).push({ ...localizeAlgorithm(definition, locale), category: categoryId });
   }
@@ -145,5 +147,5 @@ export function getAlgorithmCatalog(
   // Keys in display order, so a client that only reads the map still lists them sensibly.
   const ordered: Record<string, ICatalogAlgorithm[]> = {};
   for (const category of categories) ordered[category.id] = algorithms[category.id];
-  return { categories, algorithms: ordered, count: definitions.length };
+  return { categories, algorithms: ordered, count: listed.length };
 }

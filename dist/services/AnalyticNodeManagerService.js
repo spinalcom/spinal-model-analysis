@@ -506,6 +506,8 @@ class AnalyticNodeManagerService {
                     clean.intervalTimeMs = t.intervalTimeMs;
                 if (t.cronExpression != null)
                     clean.cronExpression = t.cronExpression;
+                if (t.blockRef != null)
+                    clean.blockRef = t.blockRef;
                 if (t.inputRegister != null)
                     clean.inputRegister = t.inputRegister;
                 if (t.threshold != null)

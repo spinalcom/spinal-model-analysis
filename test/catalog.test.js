@@ -9,10 +9,14 @@ const names = (list) => list.map((algorithm) => algorithm.name);
 describe('block catalog', () => {
   const catalog = mod.getAlgorithmCatalog();
 
-  it('lists every algorithm once, under a known category, in the declared category order', () => {
+  it('lists every algorithm once, under a known category, in the declared category order — the deprecated ones aside', () => {
     const listed = Object.values(catalog.algorithms).flatMap(names);
-    assert.deepEqual([...listed].sort(), names(mod.ALGORITHM_DEFINITIONS).sort());
-    assert.equal(catalog.count, mod.ALGORITHM_DEFINITIONS.length);
+    const offered = mod.ALGORITHM_DEFINITIONS.filter((algorithm) => !algorithm.deprecated);
+    assert.deepEqual([...listed].sort(), names(offered).sort());
+    assert.equal(catalog.count, offered.length);
+    assert.deepEqual(names(mod.ALGORITHM_DEFINITIONS.filter((algorithm) => algorithm.deprecated)).sort(), [
+      'FETCH_INPUT_REGISTER', 'GET_EXECUTION_TRIGGER_INPUT_REGISTER', 'SET_INPUT_REGISTER',
+    ], 'kept to run the analyses saved with them (before 3.11.0), not offered');
 
     const order = mod.ALGORITHM_CATEGORIES.map((category) => category.id);
     const ids = catalog.categories.map((category) => category.id);

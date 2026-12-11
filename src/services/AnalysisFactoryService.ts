@@ -28,7 +28,8 @@ import {
 import { WORK_NODE_RESERVED_ID, foreachItemVirtualId } from './WorkflowExecutionService';
 import { logMessage } from './utils';
 import { ALGORITHM_REGISTRY } from '../algorithms/algorithms';
-import { AlgorithmDefinition, AlgorithmRegistry } from '../algorithms/definitions/core';
+import { AlgorithmDefinition, AlgorithmRegistry, dryRunBehaviourOf } from '../algorithms/definitions/core';
+import { COV_WORK_NODE_REF, allBlocks, upstreamRefs } from './covTarget';
 import { compileRegex, checkRegexFlags } from '../algorithms/definitions/regex';
 import { parseNodePath } from '../algorithms/definitions/nodePath';
 import { areFlowTypesCompatible, flowTypeKey, isNodeFlowType } from './flowTypes';
@@ -187,7 +188,15 @@ export default class AnalysisFactoryService {
             errors.push(...this.validateWorkflow(config.worknodeResolver, 'worknodeResolver', new Set()));
             errors.push(...this.validateResolverOutput(config.worknodeResolver));
         }
-        for (const name of ['inputWorkflow', 'executionWorkflow'] as const) {
+        // Since 3.11.0 an analysis has one workflow after the resolver: the input workflow's blocks
+        // belong in the execution workflow. One saved before still runs (the migration check moves them).
+        if (Array.isArray(config.inputWorkflow?.blocks) && config.inputWorkflow!.blocks.length > 0) {
+            errors.push(
+                'inputWorkflow: no longer accepted (3.11.0): its blocks belong at the start of the executionWorkflow, ' +
+                'linked straight to the blocks that read their registers — the migration check moves them'
+            );
+        }
+        for (const name of ['executionWorkflow'] as const) {
             const workflow = config[name];
             if (!workflow) continue;
             errors.push(...this.validateWorkflow(workflow, name, new Set()));
@@ -196,7 +205,7 @@ export default class AnalysisFactoryService {
             }
         }
         if (config.triggers) {
-            errors.push(...this.validateTriggers(config.triggers));
+            errors.push(...this.validateTriggers(config.triggers, config));
         }
         if (config.concurrency !== undefined) {
             errors.push(...this.validateConcurrency(config.concurrency));
@@ -1381,11 +1390,20 @@ export default class AnalysisFactoryService {
         } else if (!this.registry.has(block.algorithmName)) {
             const known = this.registry.list().map((algorithm) => algorithm.name);
             errors.push(`${path}: unknown algorithm "${block.algorithmName}"${didYouMean(block.algorithmName, known)}`);
+        } else if (this.registry.get(block.algorithmName).deprecated) {
+            errors.push(`${path}: ${block.algorithmName} is no longer accepted: ${this.registry.get(block.algorithmName).deprecated}`);
         } else {
             const definition = this.registry.get(block.algorithmName);
             errors.push(...this.validateParameters(block, definition, path));
             errors.push(...this.validateParameterInputs(block, definition, availableRefs, knownItemRefs, path, refTypes));
             errors.push(...this.validateInputs(block, definition, knownItemRefs, refTypes, path));
+        }
+
+        if (block.registerAs !== undefined) {
+            errors.push(
+                `${path}: "registerAs" is no longer accepted (3.11.0): registers are gone — link the block straight to ` +
+                'the blocks that use its output, and name it in a COV trigger with "blockRef"'
+            );
         }
 
         // Validate inputs
@@ -1685,7 +1703,7 @@ export default class AnalysisFactoryService {
     /**
      * Validates trigger configurations.
      */
-    private validateTriggers(triggers: ITriggerConfigJSON[]): string[] {
+    private validateTriggers(triggers: ITriggerConfigJSON[], config: IAnalysisConfigJSON): string[] {
         const errors: string[] = [];
 
         for (let i = 0; i < triggers.length; i++) {
@@ -1722,15 +1740,72 @@ export default class AnalysisFactoryService {
             }
 
             if (trigger.type === 'COV') {
-                if (typeof trigger.inputRegister !== 'string' || trigger.inputRegister.trim().length === 0) {
-                    errors.push(`${path}: COV requires non-empty "inputRegister"`);
-                }
+                errors.push(...this.validateCOVTarget(trigger, config, path));
                 if (trigger.threshold !== undefined && typeof trigger.threshold !== 'number') {
                     errors.push(`${path}: COV "threshold" must be a number when provided`);
                 }
             }
         }
 
+        return errors;
+    }
+
+    /**
+     * What a COV trigger watches: `blockRef`, "$node" or a top-level block of the execution workflow
+     * that gives a value that can be watched (an endpoint node, ENDPOINT_NODE_CURRENT_VALUE_MODEL,
+     * GET_ATTRIBUTE_MODEL), and whose blocks before it write nothing — the organ runs them, writing
+     * nothing, to get the value to bind. A register (`inputRegister`) is refused since 3.11.0.
+     */
+    private validateCOVTarget(trigger: ITriggerConfigJSON, config: IAnalysisConfigJSON, path: string): string[] {
+        const hasRegister = typeof trigger.inputRegister === 'string' && trigger.inputRegister.trim().length > 0;
+        if (trigger.blockRef === undefined) {
+            return [hasRegister
+                ? `${path}: COV "inputRegister" is no longer accepted (3.11.0): registers are gone — name the watched block with "blockRef"`
+                : `${path}: COV requires "blockRef" (the block whose value is watched, or "$node")`];
+        }
+        if (typeof trigger.blockRef !== 'string' || trigger.blockRef.trim().length === 0) {
+            return [`${path}: COV "blockRef" must be the ref of a block (or "$node")`];
+        }
+        const errors: string[] = [];
+        if (trigger.inputRegister !== undefined) {
+            errors.push(`${path}: COV takes "blockRef" only: remove "inputRegister"`);
+        }
+        const ref = trigger.blockRef;
+        if (ref === COV_WORK_NODE_REF) return errors;
+
+        const blocks = Array.isArray(config.executionWorkflow?.blocks) ? config.executionWorkflow!.blocks : [];
+        const target = blocks.find((block) => block.ref === ref);
+        if (!target) {
+            const refs = blocks.map((block) => block.ref).filter((r): r is string => typeof r === 'string');
+            errors.push(`${path}: COV blockRef "${ref}" is not a top-level block of the executionWorkflow${didYouMean(ref, refs)}`);
+            return errors;
+        }
+        if (isIterationBlock(target.algorithmName) || target.algorithmName === 'IF') {
+            errors.push(
+                `${path}: COV blockRef "${ref}" is a ${target.algorithmName}: name the block that gives the endpoint ` +
+                '(or ENDPOINT_NODE_CURRENT_VALUE_MODEL / GET_ATTRIBUTE_MODEL)'
+            );
+            return errors;
+        }
+        const type = this.outputTypeOf(target);
+        if (this.isKnownFlowType(type) && !['any', 'spinalnode', 'spinalattribute'].includes(flowTypeKey(type))) {
+            errors.push(
+                `${path}: COV blockRef "${ref}" gives ${type}, which cannot be watched — name the block that gives the ` +
+                'endpoint node, or ENDPOINT_NODE_CURRENT_VALUE_MODEL / GET_ATTRIBUTE_MODEL'
+            );
+        }
+        // To bind, the organ runs the blocks before the target writing nothing: one that writes or
+        // acts would not run, and the target would get nothing.
+        const writers = allBlocks(upstreamRefs(blocks, ref))
+            .filter((block) => typeof block.algorithmName === 'string' && this.registry.has(block.algorithmName))
+            .filter((block) => dryRunBehaviourOf(this.registry.get(block.algorithmName), (block.parameters ?? {}) as any) === 'held')
+            .map((block) => `"${block.ref}" (${block.algorithmName})`);
+        if (writers.length > 0) {
+            errors.push(
+                `${path}: COV blockRef "${ref}" depends on ${writers.join(', ')}, which write(s) or act(s): to bind, the ` +
+                `blocks before "${ref}" run writing nothing, so it would get no value — make it depend on blocks that only read`
+            );
+        }
         return errors;
     }
 

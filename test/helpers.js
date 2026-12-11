@@ -68,6 +68,17 @@ function makeFactory(registry) {
   return new AnalysisFactoryService(manager, blockManager, registry);
 }
 
+/**
+ * A factory that saves without checking, as a module before 3.11.0 saved what it then accepted —
+ * an input workflow, registers, a COV trigger on a register — to check that such an analysis still
+ * runs and binds.
+ */
+function makeLegacyFactory(registry = mod.ALGORITHM_REGISTRY) {
+  const legacy = new AnalysisFactoryService(manager, blockManager, registry);
+  legacy.validateConfig = () => [];
+  return legacy;
+}
+
 function makeExecutor(registry) {
   return new WorkflowExecution.default(registry);
 }
@@ -121,6 +132,7 @@ module.exports = {
   fakeAlgorithm,
   makeRegistry,
   makeFactory,
+  makeLegacyFactory,
   makeExecutor,
   runDag,
   blockByName,

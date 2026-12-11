@@ -2,6 +2,7 @@ import { SpinalGraph, SpinalNode } from 'spinal-env-viewer-graph-service';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import { AlgorithmRegistry } from '../algorithms/definitions/core';
 import { IAnalysisConfigJSON } from '../interfaces/IAnalysisConfigJSON';
+import { RegisterFixKind } from './registerMigration';
 /**
  * The migration check: which analytics saved by an older module would be refused the next time
  * they are saved (AnalysisFactoryService.validateConfig has grown stricter: input types, extra
@@ -21,7 +22,7 @@ import { IAnalysisConfigJSON } from '../interfaces/IAnalysisConfigJSON';
  * block takes the same inputs and parameters and gives the same output.
  */
 export declare const RENAMED_ALGORITHMS: Readonly<Record<string, string>>;
-export type MigrationFixKind = 'renameAlgorithm' | 'renameParameter' | 'removeParameter' | 'unbindParameter' | 'inputToAfter' | 'removeInput' | 'resolverOutputRef' | 'removeOutputRef' | 'triggerNumber';
+export type MigrationFixKind = 'renameAlgorithm' | 'renameParameter' | 'removeParameter' | 'unbindParameter' | 'inputToAfter' | 'removeInput' | 'resolverOutputRef' | 'removeOutputRef' | 'triggerNumber' | RegisterFixKind;
 /** "none": runs exactly as before; "check": the block may get something else than before. */
 export type MigrationFixEffect = 'none' | 'check';
 export interface IMigrationFix {

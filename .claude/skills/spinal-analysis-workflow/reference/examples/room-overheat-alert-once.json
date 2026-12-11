@@ -56,7 +56,7 @@
       }
     ]
   },
-  "inputWorkflow": {
+  "executionWorkflow": {
     "blocks": [
       {
         "ref": "Sensor",
@@ -67,25 +67,6 @@
         "parameters": {
           "regex": "^hasBmsEndpoint$",
           "regexFilter": "Temp"
-        }
-      },
-      {
-        "ref": "Keep sensor",
-        "algorithmName": "SET_INPUT_REGISTER",
-        "inputs": [
-          "Sensor"
-        ],
-        "registerAs": "I1"
-      }
-    ]
-  },
-  "executionWorkflow": {
-    "blocks": [
-      {
-        "ref": "Sensor",
-        "algorithmName": "FETCH_INPUT_REGISTER",
-        "parameters": {
-          "registerName": "I1"
         }
       },
       {

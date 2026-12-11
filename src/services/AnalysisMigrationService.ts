@@ -7,6 +7,7 @@ import { AlgorithmDefinition, AlgorithmRegistry } from '../algorithms/definition
 import { IAnalysisConfigJSON, IBlockConfigJSON, IWorkflowConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import { isIterationBlock } from '../constants/analysisWorkflowBlock';
 import { VERSION } from '../version';
+import { RegisterFixKind, migrateRegisters } from './registerMigration';
 
 /**
  * The migration check: which analytics saved by an older module would be refused the next time
@@ -49,7 +50,8 @@ export type MigrationFixKind =
     | 'removeInput'
     | 'resolverOutputRef'
     | 'removeOutputRef'
-    | 'triggerNumber';
+    | 'triggerNumber'
+    | RegisterFixKind;
 
 /** "none": runs exactly as before; "check": the block may get something else than before. */
 export type MigrationFixEffect = 'none' | 'check';
@@ -201,6 +203,8 @@ export default class AnalysisMigrationService {
         const fix = (path: string, kind: MigrationFixKind, effect: MigrationFixEffect, text: Record<Locale, string>) =>
             fixes.push({ path, kind, effect, description: text[locale] });
 
+        // First off the input workflow and registers (3.11.0): the blocks are then fixed where they now are.
+        migrateRegisters(fixed, fix);
         if (fixed.worknodeResolver) {
             this.fixWorkflow(fixed.worknodeResolver, 'worknodeResolver', undefined, fix);
             this.fixResolverOutput(fixed.worknodeResolver, fix);

@@ -132,6 +132,7 @@ exports.ALGORITHM_KEYWORDS = {
     GET_EXECUTION_REFERENCE_TIME: ['maintenant', 'now', 'heure', 'time', 'timestamp'],
     GET_EXECUTION_TRIGGER_TYPE: ['cov', 'cron', 'interval'],
     GET_EXECUTION_TRIGGER_ID: ['cov', 'cron', 'interval'],
+    GET_EXECUTION_TRIGGER_BLOCK: ['cov', 'déclencheur', 'trigger', 'bloc', 'block'],
     // ── communication ──
     CURL_REQUEST: ['http', 'api', 'rest', 'get', 'post', 'webhook', 'requête', 'url', 'fetch'],
     SEND_MAIL: ['email', 'e-mail', 'courriel', 'notification', 'alerte', 'alert', 'message', 'smtp'],

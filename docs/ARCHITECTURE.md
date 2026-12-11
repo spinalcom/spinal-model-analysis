@@ -15,10 +15,12 @@ a JSON config, stored in the SpinalCom graph as nodes, and run as DAGs of blocks
 1. An analysis **anchors** to one node of the building graph (a building, a floor, a context…).
 2. Its **worknode resolver** runs once from the anchor and gives the **work nodes** (every room of
    the floor…). Without a resolver, the anchor is the only work node.
-3. For each work node, the **input workflow** runs (it stores values in named registers, `I0`…),
-   then the **execution workflow** (it reads, computes, decides and writes).
-4. **Triggers** say when it runs: an interval, a CRON schedule, or a change of value (COV) of a
-   register. They are run by the analysis organ (`spinal-organ-analysis`), a separate process.
+3. For each work node, the **execution workflow** runs (it reads, computes, decides and writes). An
+   analysis saved before 3.11.0 may also have an **input workflow**, run just before it, whose named
+   registers (`I0`…) it reads; a save refuses both since, and the migration check (§6) merges them.
+4. **Triggers** say when it runs: an interval, a CRON schedule, or a change of value (COV) of what a
+   block of the execution workflow gives (`blockRef`). They are run by the analysis organ
+   (`spinal-organ-analysis`), a separate process.
 
 Every workflow is a DAG of **blocks**; a block runs an **algorithm** of the registry (150 today, see
 §11) on the outputs of the blocks wired to its inputs. FOREACH, FILTER and IF are **containers**:
@@ -47,7 +49,7 @@ executeAnalysis(analysisNode, options)                       AnalysisExecutionSe
      ├─ input + execution DAGs, read once for the whole run
      └─ runWithConcurrency(work nodes, analysis concurrency)   (BOUNDED 10 by default)
           └─ per work node:
-               input workflow     → registers (I0, I1, …)
+               input workflow     → registers (I0, I1, …)   (analyses saved before 3.11.0 only)
                execution workflow → outputs, keyed by block name
                failures (errorPolicy "continue"): blockFailures, each with its place (`within`)
 ```
@@ -151,7 +153,7 @@ A block is a node of type `workflowBlockNode`. Its info:
 | `inputBlockIds` | JSON array: the block ids wired to its inputs, by slot. `__WORK_NODE__` for `$node`, `__ITEM_<itemRef>__` for an iteration element. A container also lists, after its slot 0, the outer blocks its sub-workflow reads (ordering only). |
 | `orderBlockIds` | JSON array: `after` — blocks to wait for, no data. |
 | `parameterBlockIds` | JSON object: parameter name → the block whose output gives it (`parameterInputs`). |
-| `registerAs` | The register the block's output is stored under. |
+| `registerAs` | The register the block's output is stored under (saved before 3.11.0 only). |
 | `foreachItemRef`, `foreachConcurrency`, `foreachOutputBlockId` | FOREACH / FILTER. |
 | `ifThenOutputBlockId`, `ifElseOutputBlockId` | IF. |
 
@@ -174,7 +176,6 @@ relation per slot (`foreachHas…`, `ifThenHas…`, `ifElseHas…`). Edges never
   "reports": { "keep": 5, "keepFailed": 5, "detailed": false },
   "triggers": [{ "id": "hourly", "type": "CRON", "cronExpression": "0 * * * *" }],
   "worknodeResolver": { "outputRef": "Floors", "blocks": [ … ] },
-  "inputWorkflow": { "blocks": [ … ] },
   "executionWorkflow": { "blocks": [ … ] }
 }
 ```
@@ -189,7 +190,7 @@ A block:
 | `parameters` | Static values, by exact name. |
 | `parameterInputs` | Parameter name → ref whose output gives it at each run; the static value is the fallback when it gives nothing. Not for a parameter declared `dynamic: false`. |
 | `after` | Refs to wait for, without data. |
-| `registerAs` | Store the output in a register (input workflow; any block, containers included). |
+| `registerAs` | Refused since 3.11.0 (registers are gone: wire blocks directly). An analysis saved before still stores the output in a register. |
 | `itemRef`, `subWorkflow { outputRef, blocks }`, `concurrency` | FOREACH / FILTER (FILTER's output block gives a boolean). A FOREACH runs SEQUENTIAL unless its `concurrency` says otherwise. |
 | `thenWorkflow`, `elseWorkflow` `{ outputRef, blocks }` | IF, on the boolean of its first input. |
 
@@ -241,7 +242,9 @@ an analysis saved before keeps running until someone saves it again — then it 
 `checkConfig` runs `validateConfig` on a stored config and proposes fixes that keep the runs as they
 were (`effect: "none"`) or say what to look at (`"check"`): a renamed block (`RENAMED_ALGORITHMS` —
 add the old name there when a block is renamed), inputs a block never read moved to `after`, unknown
-parameters removed, the resolver's `outputRef` set to the block the runs used. It walks the workflows
+parameters removed, the resolver's `outputRef` set to the block the runs used, and (3.11.0) the input
+workflow merged into the execution workflow, registers replaced by links, a COV on a register moved
+to the block it held (`registerMigration.ts`, run first). It walks the workflows
 with the scope `validateConfig` uses (its `outputTypeOf` / `canFeed` are public for it), then
 validates the fixed config: what remains is left to a person. `scripts/check-analytics.cjs` runs it
 from the command line on a BOS's API.
@@ -260,7 +263,8 @@ from the command line on a BOS's API.
   block's concurrency, results in input order), IF one branch. A run gets a copy of the outputs
   and registers so far; a register set in an IF branch is kept after it, one set in an iteration is
   not. Failures inside are passed up with their place (`within`: element index and label, branch).
-- **Registers**: `registerAs` stores an output; FETCH_INPUT_REGISTER reads one.
+- **Registers** (analyses saved before 3.11.0): `registerAs` stores an output; FETCH_INPUT_REGISTER
+  reads one.
 - **parameterInputs**: `resolveParameters` converts the source block's output to the parameter's
   type (`coerceParameterValue`); no value keeps the static one.
 - **Replay and dry run hold-backs**: a block whose behaviour is `state` / `external` does not run
@@ -311,8 +315,12 @@ in input order. GET_NODES_BY_PATH loads only the named relations of the nodes ke
 
 ## 8. Triggers
 
-`TRIGGER_TYPE`: `INTERVAL_TIME` (`intervalTimeMs`), `CRON` (`cronExpression`), `COV` (`inputRegister`,
-optional `threshold`); `id` is a label. They are stored as JSON on the Trigger node;
+`TRIGGER_TYPE`: `INTERVAL_TIME` (`intervalTimeMs`), `CRON` (`cronExpression`), `COV` (`blockRef`,
+optional `threshold`); `id` is a label. A COV's `blockRef` is a top-level block of the execution
+workflow, or `$node`, that gives an endpoint node (its current value is watched), a value model or an
+attribute model; the blocks it depends on must only read (checked on save). A COV saved before 3.11.0
+names an input register (`inputRegister`) instead; `getTriggerConfig` gives a `blockRef` trigger an
+`inputRegister` equal to it, so an organ that only reads that field keeps binding. They are stored as JSON on the Trigger node;
 `TRIGGER_TYPE_DEFINITIONS` describes their fields for a builder form.
 
 The organ (spinal-organ-analysis, not in this repository) syncs every `UPDATE_ANALYTIC_QUEUE_TIMER`:
@@ -321,10 +329,12 @@ their `lastUpdate` changes, and stops the others. Per trigger:
 - INTERVAL_TIME: `setInterval` → `executeAnalysis`;
 - CRON: a `cron` job → `executeAnalysis`, its reference time the slot it fired for
   (`cronScheduledTime`), so a replay of the slot lands on the same point;
-- COV: `resolveCOVWorkNodes` (anchor → resolver), then `resolveCOVBindings` runs the input workflow
-  of each work node to get the model in the register, and the organ binds it; a change beyond the
-  threshold runs `executeAnalysisForWorkNode` on that work node. Each sync binds new work nodes
-  and unbinds the ones gone.
+- COV: `resolveCOVWorkNodes` (anchor → resolver), then `resolveCOVBindings` runs, on each work node,
+  only the named block and the blocks it depends on (`upstreamBlocks`, in `covTarget.ts`), writing
+  nothing (a dry run), and takes the model of what it gave (`bindableModelOf`: an endpoint node's
+  current value, or the model given); the organ binds it. A trigger saved with a register runs the
+  input workflow instead. A change beyond the threshold runs `executeAnalysisForWorkNode` on that
+  work node. Each sync binds new work nodes and unbinds the ones gone.
 
 ## 9. Runs that write nothing, and replays
 
@@ -368,7 +378,7 @@ also traces the organ's runs. A dry run and a replay keep nothing.
   per category from the built catalog, and the list below.
 
 <!-- catalog:start — generated by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
-162 blocks in 15 categories, spinal-model-analysis 3.10.0:
+160 blocks in 15 categories, spinal-model-analysis 3.11.0:
 
 | Category | Blocks |
 |---|---|
@@ -383,15 +393,17 @@ also traces the organ's runs. A dry run and a replay keep nothing.
 | Text & conversion (`TEXT`) | `PARSE_NUMBER`, `BOOLEAN_TO_NUMBER`, `NUMBER_TO_BOOLEAN`, `FORMAT_STRING` |
 | Lists (`LIST`) | `CREATE_LIST`, `LIST_PUSH`, `LIST_PUSH_PARAM`, `LIST_POP`, `LIST_SHIFT`, `LIST_UNSHIFT`, `LIST_CONCAT`, `LIST_GET`, `LIST_LENGTH`, `LIST_INCLUDES`, `LIST_INDEX_OF`, `LIST_SLICE`, `LIST_REVERSE`, `LIST_FLATTEN`, `LIST_UNIQUE`, `COUNT` |
 | Objects (JSON) (`OBJECT`) | `CREATE_OBJECT`, `GET_PROPERTY`, `SET_PROPERTY`, `SET_PROPERTY_DYNAMIC`, `DELETE_PROPERTY`, `MERGE_OBJECTS`, `HAS_PROPERTY`, `GET_KEYS` |
-| Flow & execution (`FLOW`) | `DELAY`, `IF`, `LOG`, `GET_EXECUTION_REFERENCE_TIME`, `GET_CURRENT_DATE`, `GET_EXECUTION_TRIGGER_TYPE`, `GET_EXECUTION_TRIGGER_ID`, `GET_EXECUTION_TRIGGER_INPUT_REGISTER`, `GET_EXECUTION_TRIGGER_THRESHOLD`, `SET_INPUT_REGISTER`, `FETCH_INPUT_REGISTER`, `ELEMENT`, `FOREACH`, `FILTER`, `ALERT_DEBOUNCE`, `ALERT_STATE` |
+| Flow & execution (`FLOW`) | `DELAY`, `IF`, `LOG`, `GET_EXECUTION_REFERENCE_TIME`, `GET_CURRENT_DATE`, `GET_EXECUTION_TRIGGER_TYPE`, `GET_EXECUTION_TRIGGER_ID`, `GET_EXECUTION_TRIGGER_BLOCK`, `GET_EXECUTION_TRIGGER_THRESHOLD`, `ELEMENT`, `FOREACH`, `FILTER`, `ALERT_DEBOUNCE`, `ALERT_STATE` |
 | Tickets (`TICKET`) | `CREATE_TICKET`, `GET_TICKETS_FROM_NODE`, `MOVE_TICKET_TO_NEXT_STEP` |
 | Excel (`EXCEL`) | `LOAD_EXCEL`, `GET_EXCEL_VARIABLES`, `GET_EXCEL_SHEETS`, `GET_EXCEL_CELL`, `GET_EXCEL_COLUMN`, `GET_EXCEL_RANGE`, `GET_EXCEL_ROWS`, `COLUMNS_TO_TIMESERIES`, `SET_EXCEL_VARIABLES`, `SET_EXCEL_CELLS`, `SET_EXCEL_RANGE`, `SET_EXCEL_COMMENTS`, `ADD_EXCEL_SHEET`, `RENAME_EXCEL_SHEET`, `DELETE_EXCEL_SHEET`, `SAVE_EXCEL_TO_NODE`, `EXCEL_TO_BASE64` |
 | Mail & network (`COMMUNICATION`) | `CURL_REQUEST`, `SEND_MAIL`, `PING`, `SEND_WEBHOOK` |
 <!-- catalog:end -->
 
-Blocks the executor runs itself: FETCH_INPUT_REGISTER (reads a register), FOREACH, FILTER and IF
-(containers). SET_INPUT_REGISTER passes its input on (`registerAs` stores it); CURRENT_NODE and
-ELEMENT remain for old configs (`$node` and the `itemRef` replace them).
+Blocks the executor runs itself: FOREACH, FILTER and IF (containers), and FETCH_INPUT_REGISTER (reads a
+register). A block with `deprecated` is not in the catalog and a save refuses it, but the analyses
+saved with it still run: SET_INPUT_REGISTER (passes its input on, `registerAs` stores it),
+FETCH_INPUT_REGISTER and GET_EXECUTION_TRIGGER_INPUT_REGISTER (registers, gone in 3.11.0).
+CURRENT_NODE and ELEMENT remain for old configs (`$node` and the `itemRef` replace them).
 
 ### Adding a block
 

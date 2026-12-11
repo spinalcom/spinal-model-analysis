@@ -59,24 +59,7 @@ function* walk(blocks, at) {
 
 function warningsOf(config) {
   const warnings = [];
-  const registers = new Set();
-  for (const [block] of walk(config.inputWorkflow?.blocks, 'inputWorkflow')) if (block.registerAs) registers.add(block.registerAs);
-
-  for (const name of ['worknodeResolver', 'inputWorkflow', 'executionWorkflow']) {
-    for (const [block, where] of walk(config[name]?.blocks, name)) {
-      // The inputs (how many, of which type) are checked by the module itself.
-      if (!registry.has(block.algorithmName)) continue;
-      if (block.algorithmName === 'FETCH_INPUT_REGISTER' && !registers.has(String(block.parameters?.registerName))) {
-        warnings.push(`${where}: register "${block.parameters?.registerName}" is never set — no inputWorkflow block has "registerAs": "${block.parameters?.registerName}"`);
-      }
-      if (block.registerAs && name !== 'inputWorkflow') warnings.push(`${where}: "registerAs" only works in the inputWorkflow`);
-    }
-  }
-  for (const [index, trigger] of (config.triggers ?? []).entries()) {
-    if (trigger.type === 'COV' && !registers.has(trigger.inputRegister)) {
-      warnings.push(`triggers[${index}]: COV watches register "${trigger.inputRegister}", which no inputWorkflow block sets ("registerAs")`);
-    }
-  }
+  // Registers, the input workflow and COV triggers (what they watch) are checked by the module itself.
   // A resolver with several last blocks and no "outputRef" is refused by the module itself.
   if (!config.triggers?.length) warnings.push('no trigger: the analytic only runs when it is executed by hand');
   if (!config.anchorNodeId) warnings.push('no "anchorNodeId": the entity the analytic starts from must be chosen in the builder before saving');

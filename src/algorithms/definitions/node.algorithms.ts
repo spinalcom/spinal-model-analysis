@@ -1046,8 +1046,8 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
     category: 'ENDPOINT',
     description:
       'For a node representing an endpoint, returns the bindable currentValue MODEL ' +
-      '(not the primitive value). Use this to populate an input register that a COV ' +
-      'trigger can bind on to react to value changes.',
+      '(not the primitive value). A COV trigger can name this block (blockRef) to react to value ' +
+      'changes; naming the block that gives the endpoint node does the same.',
     inputs: [
       { name: 'endpoint', types: ['SpinalNode'], description: 'The endpoint node whose current value model to return.', required: true },
     ],

@@ -38,7 +38,8 @@ async function countLoads(run) {
 describe('workflows are read once per run, whatever the number of work nodes', () => {
   let analysis;
   before(async () => {
-    analysis = await H.factory.createFromJSON({
+    // With an input workflow, as saved before 3.11.0 (a save refuses it since): it is still read once per run.
+    analysis = await H.makeLegacyFactory().createFromJSON({
       contextName: 'Ctx workflow-load',
       analysisName: 'Room names',
       anchorNodeId: floor.getId().get(),

@@ -15,12 +15,11 @@ by clicking blocks and dragging wires in the browser: it is slow, and the builde
 2. The **worknodeResolver** runs once, from the anchor, and returns the **work nodes**: the nodes the
    analytic works on (e.g. every room of the floor) — the output of its last block, the one no other
    block uses. Without a resolver the anchor is the only work node.
-3. For **each work node**, the **inputWorkflow** runs first (it stores values in named registers), then
-   the **executionWorkflow** (it reads, computes, decides and acts).
+3. For **each work node**, the **executionWorkflow** runs (it reads, computes, decides and acts).
 4. **Triggers** say when all this happens: on a schedule, or when a watched value changes.
 
 In every workflow `$node` is the node it works on: the anchor in the resolver, the current work node
-in the other two.
+in the executionWorkflow.
 
 ## The config
 
@@ -33,7 +32,6 @@ in the other two.
   "status": "Inactive",
   "triggers": [{ "id": "EveryHour", "type": "CRON", "cronExpression": "0 * * * *" }],
   "worknodeResolver": { "blocks": [ … ] },
-  "inputWorkflow": { "blocks": [ … ] },
   "executionWorkflow": { "blocks": [ … ] }
 }
 ```
@@ -46,15 +44,18 @@ in the other two.
 - `triggers` — any number of:
   - `{ "type": "INTERVAL_TIME", "intervalTimeMs": 60000 }`
   - `{ "type": "CRON", "cronExpression": "0 * * * *" }`
-  - `{ "type": "COV", "inputRegister": "I0", "threshold": 0.5 }` — runs when the value held by that
-    register changes (by more than `threshold`, optional). `id` is an optional label on any trigger.
+  - `{ "type": "COV", "blockRef": "Sensor", "threshold": 0.5 }` — runs on a work node when the value
+    the block gives changes (by more than `threshold`, optional); see "COV triggers" below. `id` is an
+    optional label on any trigger.
 - `errorPolicy` — `"continue"` (default: a failed block skips only what depends on it) or `"stop"`.
 - `concurrency` — `{ "mode": "BOUNDED", "limit": 10 }` (default), `"FULL"` or `"SEQUENTIAL"`: how many
   work nodes run at once.
 - `reports` — `{ "keep": 5, "keepFailed": 5, "detailed": false }` (default): the execution reports kept —
   the last runs, and the last runs in error or partial. `detailed` also keeps, for the organ's runs, what
   the blocks inside loops gave. Leave it out unless the user asks.
-- The three workflows are optional; an analytic that does something has an `executionWorkflow`.
+- Both workflows are optional; an analytic that does something has an `executionWorkflow`. There is no
+  `inputWorkflow` any more (refused since 3.11.0), nor registers (`registerAs`, SET_INPUT_REGISTER,
+  FETCH_INPUT_REGISTER): wire blocks to each other directly.
 - `worknodeResolver.outputRef` — the ref of the resolver block whose output is the work nodes, as a
   sub-workflow names its output. Needed only when several blocks of the resolver are used by no other
   block: such a resolver is refused on save without it. Prefer a resolver that ends on one block — a
@@ -78,7 +79,7 @@ in the other two.
   parameter's type and checked against its choices. Same refs as `inputs`. The static value in
   `parameters` stays as the fallback when the output is null or blank; a required parameter given this
   way may be left out of `parameters`. Use it when a setting comes from data (an Excel column, an
-  attribute, a computed text): any parameter of any block, except FETCH_INPUT_REGISTER's `registerName`.
+  attribute, a computed text): any parameter of any block.
 - `after` — refs that must run before this block when no data flows between them (rare).
 
 A block whose name ends in `_PARAM` takes its value from a parameter; the same name without it takes
@@ -103,18 +104,19 @@ the value from a wire (SET_ATTRIBUTE_PARAM writes a fixed text, SET_ATTRIBUTE wr
 - Blocks inside a container can wire to any block outside it and to the `itemRef` of every enclosing
   loop. An `itemRef` must differ from every block ref. Containers nest.
 
-### Registers (inputWorkflow)
+### COV triggers
 
-A block with `"registerAs": "I0"` in the inputWorkflow stores its input under that name (use
-SET_INPUT_REGISTER for it). The executionWorkflow reads it with FETCH_INPUT_REGISTER
-(`"parameters": { "registerName": "I0" }`). They exist for COV triggers — the trigger watches the
-register — so an analytic on a schedule usually needs no inputWorkflow: read from `$node` directly.
-A COV register must hold a **value model**, not a value: wire ENDPOINT_NODE_CURRENT_VALUE_MODEL or
-GET_ATTRIBUTE_MODEL into it.
+A COV trigger watches a value and runs the analytic on the work node whose value changed. `blockRef`
+names a **top-level block of the executionWorkflow** that gives what to watch:
 
-`registerAs` works on any block, FOREACH / FILTER / IF included: it stores the block's output. A
-register set inside an IF branch still exists after the IF. A register set inside a FOREACH / FILTER
-iteration does not leave that iteration: put `registerAs` on the FOREACH to keep the list of results.
+- the **endpoint node** (e.g. a GET_NODE_CHILD that finds the sensor): its current value is watched;
+- ENDPOINT_NODE_CURRENT_VALUE_MODEL or GET_ATTRIBUTE_MODEL (an attribute's changes);
+- `"$node"` when the work nodes are the endpoints themselves.
+
+To bind, the organ runs only that block and the blocks it depends on, writing nothing: they must only
+read (a block before it that writes is refused on save). The same blocks run again in each COV run, so
+the rest of the workflow wires to them as usual. Several COV triggers can tell which one fired with
+GET_EXECUTION_TRIGGER_ID (their `id`) or GET_EXECUTION_TRIGGER_BLOCK.
 
 ## Method
 

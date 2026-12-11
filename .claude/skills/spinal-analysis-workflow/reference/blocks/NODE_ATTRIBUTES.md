@@ -82,7 +82,7 @@ Get Attribute (Model) · French label in the builder: « Lire un attribut (modè
 
 `GET_ATTRIBUTE_MODEL(node: SpinalNode) → SpinalAttribute`
 
-Gets the SpinalAttribute model from a node by category and label. Useful for binding onChange listeners.
+Gets the SpinalAttribute model from a node by category and label. A COV trigger can name this block (blockRef) to react to the attribute's changes.
 
 Inputs, in this order:
 1. `node` (SpinalNode) — The node to read the attribute model from.

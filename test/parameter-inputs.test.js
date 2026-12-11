@@ -28,7 +28,16 @@ const VALUE = H.core.createAlgorithm({
 });
 const FAILS = H.fakeAlgorithm('FAILS', async () => { throw new Error('boom'); });
 
-const registry = H.makeRegistry({ ECHO_PARAMS: ECHO, VALUE, FAILS });
+// A parameter read before the run (as FETCH_INPUT_REGISTER's register name was): it cannot come from a block.
+const STATIC_ONLY = H.core.createAlgorithm({
+  name: 'STATIC_ONLY',
+  description: 'test stand-in',
+  inputs: [],
+  outputType: 'any',
+  parameters: [{ name: 'key', type: 'string', description: '', required: true, dynamic: false }],
+  run: async (_input, params) => params.key,
+});
+const registry = H.makeRegistry({ ECHO_PARAMS: ECHO, VALUE, FAILS, STATIC_ONLY });
 const factory = H.makeFactory(registry);
 const executor = H.makeExecutor(registry);
 const graph = new H.SpinalGraph('parameter-inputs');
@@ -135,14 +144,14 @@ describe('parameters given by blocks (parameterInputs)', () => {
     const errors = factory.validateConfig(config('refused', [
       value('Label', 'x'),
       { ref: 'Echo', algorithmName: 'ECHO_PARAMS', parameterInputs: { lable: 'Label', count: 'Nope', label: 'Echo' } },
-      { ref: 'Fetch', algorithmName: 'FETCH_INPUT_REGISTER', parameterInputs: { registerName: 'Label' } },
+      { ref: 'Static', algorithmName: 'STATIC_ONLY', parameterInputs: { key: 'Label' } },
     ]));
     assert.deepEqual(errors, [
       'executionWorkflow.Echo: parameterInputs names an unknown parameter "lable" of ECHO_PARAMS — did you mean "label"? (its parameters: label, count, flag, mode)',
       'executionWorkflow.Echo: parameterInputs.count "Nope" does not resolve to a known block ref, itemRef, or "$node"',
       'executionWorkflow.Echo: parameterInputs.label references the block itself',
-      'executionWorkflow.Fetch: missing required parameter "registerName" of FETCH_INPUT_REGISTER',
-      'executionWorkflow.Fetch: parameter "registerName" of FETCH_INPUT_REGISTER must stay static — it cannot be given by a block',
+      'executionWorkflow.Static: missing required parameter "key" of STATIC_ONLY',
+      'executionWorkflow.Static: parameter "key" of STATIC_ONLY must stay static — it cannot be given by a block',
     ]);
   });
 });

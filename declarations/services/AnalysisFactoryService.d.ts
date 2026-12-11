@@ -265,6 +265,13 @@ export default class AnalysisFactoryService {
      */
     private validateTriggers;
     /**
+     * What a COV trigger watches: `blockRef`, "$node" or a top-level block of the execution workflow
+     * that gives a value that can be watched (an endpoint node, ENDPOINT_NODE_CURRENT_VALUE_MODEL,
+     * GET_ATTRIBUTE_MODEL), and whose blocks before it write nothing — the organ runs them, writing
+     * nothing, to get the value to bind. A register (`inputRegister`) is refused since 3.11.0.
+     */
+    private validateCOVTarget;
+    /**
      * Stores trigger configurations as an attribute on the analysis trigger node.
      */
     private storeTriggerConfig;
