@@ -313,6 +313,10 @@ replayed over the last 3 days, writes the 72 points it would have written.
   - `external`: mail, HTTP other than GET, tickets, PING. Never runs, and neither do its dependents.
   - `present`: reads something with no history, so every past run gets today's value. A warning.
   - `rewind`: `ENDPOINT_NODE_CURRENT_VALUE` reads the endpoint's timeseries at the run's time.
+  - `learn`: `SAVE_PREDICTIVE_MODEL` keeps what the runs learned (a model, an IPMVP ledger), which each
+    run only adds to. A catch-up runs it, run after run in time order, so a model created today
+    learns from the history the building already has; a preview holds it.
+    [docs/VALIDATION.md](docs/VALIDATION.md): a year of IPMVP baseline learned in one catch-up.
 - **Live points.** The organ stamps a CRON run with the time it was scheduled for
   (`cronScheduledTime`), not the moment its timer fired, so a catch-up of the same slot overwrites
   the same point. A point written before that change (a few ms after its slot) is found within ±30 s
@@ -332,6 +336,9 @@ The api-server serves it at `/api/v1/analysis/analytics/:id/replay` (`plan`, sta
 the builder's « Rejouer » button, next to « Exécuter », drives it.
 
 ## Predictive maintenance
+
+Validated on months of realistic history with a known truth, replayed: see
+[docs/VALIDATION.md](docs/VALIDATION.md).
 
 The « Maintenance prédictive » category (`PREDICTIVE`) holds blocks that tell, from the history of a
 measure, what comes next. They are plain TypeScript, with no machine-learning library: a run costs what

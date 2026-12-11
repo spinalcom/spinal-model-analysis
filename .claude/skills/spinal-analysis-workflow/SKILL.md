@@ -256,8 +256,9 @@ before activating it.
   GET_EXECUTION_REFERENCE_TIME. GET_CURRENT_DATE, attributes and files give today's value to every
   past run. Each block's reference says what it does in a replay.
 - **What never runs in a replay:** blocks that change the present or act outside (SET_*, CREATE_NODE,
-  LINK_NODES, UNLINK_NODES, SHARE_VALUE, tickets, SEND_MAIL, PING, any HTTP call but a GET), nor what
-  depends on them.
+  LINK_NODES, UNLINK_NODES, SHARE_VALUE, tickets, SEND_MAIL, SEND_WEBHOOK, ALERT_DEBOUNCE, PING, any
+  HTTP call but a GET), nor what depends on them. SAVE_PREDICTIVE_MODEL runs in a catch-up only: a
+  model learns from the past run after run.
 - **History has a limit:** a point keeps only its "timeSeries maxDay" days (attribute, category
   « default »; 2 by default). Older points are not written, and the dialog says so.
 - **COV triggers cannot be replayed:** they fire on changes, not on a schedule.
@@ -330,8 +331,10 @@ measure says about what comes next. Pick the pattern that fits the question:
 
 - **"How long before it reaches a limit?"** (a filter clogging, a counter reaching its service
   interval): GET_ENDPOINT_TIMESERIES over weeks → TIMESERIES_RESAMPLE `1d` → TIMESERIES_TIME_TO_THRESHOLD
-  → LESS_THAN → IF. The endpoint must keep that much history (its `default / timeSeries maxDay`
-  attribute, 2 days unless set): say so to the user. Example: `filter-clogging-forecast.json`.
+  → LESS_THAN → IF. A measure that means something only while a machine runs (a filter's pressure
+  drop reads a few Pa when its fan stops at night) goes through TIMESERIES_FILTER_RANGE first, or the
+  daily mean breaks the trend. The endpoint must keep that much history (its `default / timeSeries
+  maxDay` attribute, 2 days unless set): say so to the user. Example: `filter-clogging-forecast.json`.
 - **"Is it behaving unusually?"** for a measure with a daily or weekly rhythm: a learned baseline. One
   analytic learns every night (LOAD_PREDICTIVE_MODEL → LEARN_BASELINE → SAVE_PREDICTIVE_MODEL), another
   scores every 15 minutes (LOAD_PREDICTIVE_MODEL → MODEL_ANOMALY_SCORE → ABS → GREATER_THAN). Examples:
@@ -345,6 +348,12 @@ A model is kept in an attribute (`label` names it): use the same `label` to load
 measure or per model. A score is 0 until the model has learned enough (2 to 3 weeks with
 `hourOfWeek` at 15 minutes): tell the user. Learning takes only what it has not learned yet, so a
 learning analytic may read an overlapping window (the last 2 days, every night).
+
+**A building that already has history learns it at once:** after saving the learning analytic,
+« Rejouer » → « Rattrapage » over the past (from the first day the endpoints keep) runs it night after
+night and saves the model at each run (SAVE_PREDICTIVE_MODEL runs in a catch-up, not in a preview).
+The same goes for an IPMVP baseline and its ledger: a year of baseline in one catch-up. What the
+catch-up does not write (attributes) the next nightly run writes.
 
 ## Energy savings (IPMVP)
 

@@ -1,7 +1,7 @@
 {
   "contextName": "Maintenance prédictive",
   "analysisName": "Encrassement des filtres — jours restants",
-  "description": "Anchor: a group of air handling units. Work nodes: the « Perte de charge filtre » endpoint of each unit (in Pa). Every morning at 06:00, fits the trend of the daily mean pressure drop over the last 30 days and writes on the endpoint the attribute Maintenance prédictive / Jours avant colmatage: the days before the trend reaches 250 Pa (0 once reached, 365 when it does not rise, or rises too irregularly to trust: R² below 0.5), and État filtre: « À remplacer sous 14 jours » below 14 days, else « OK ». The endpoint must keep 30 days of history: its attribute default / timeSeries maxDay (2 days unless set). Pattern: remaining useful life — GET_ENDPOINT_TIMESERIES → TIMESERIES_RESAMPLE per day → TIMESERIES_TIME_TO_THRESHOLD → LESS_THAN → IF.",
+  "description": "Anchor: a group of air handling units. Work nodes: the « Perte de charge filtre » endpoint of each unit (in Pa). Every morning at 06:00, fits the trend of the daily mean pressure drop over the last 30 days, counting only the readings taken while the fan runs (above 20 Pa: a stopped fan reads a few Pa at night and on weekends) and writes on the endpoint the attribute Maintenance prédictive / Jours avant colmatage: the days before the trend reaches 250 Pa (0 once reached, 365 when it does not rise, or rises too irregularly to trust: R² below 0.5), and État filtre: « À remplacer sous 14 jours » below 14 days, else « OK ». The endpoint must keep 30 days of history: its attribute default / timeSeries maxDay (2 days unless set). Pattern: remaining useful life — GET_ENDPOINT_TIMESERIES → TIMESERIES_FILTER_RANGE (the fan running) → TIMESERIES_RESAMPLE per day → TIMESERIES_TIME_TO_THRESHOLD → LESS_THAN → IF.",
   "status": "Inactive",
   "triggers": [
     {
@@ -37,10 +37,20 @@
         }
       },
       {
+        "ref": "Ventilateur en marche",
+        "algorithmName": "TIMESERIES_FILTER_RANGE",
+        "inputs": [
+          "Trente jours"
+        ],
+        "parameters": {
+          "min": 20
+        }
+      },
+      {
         "ref": "Moyenne par jour",
         "algorithmName": "TIMESERIES_RESAMPLE",
         "inputs": [
-          "Trente jours"
+          "Ventilateur en marche"
         ],
         "parameters": {
           "interval": "1d",

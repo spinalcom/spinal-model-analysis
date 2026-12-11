@@ -467,7 +467,7 @@ class WorkflowExecutionService {
             // input and parameters (an HTTP command can be wired: a GET reads, a POST acts).
             if ((_a = context.execution) === null || _a === void 0 ? void 0 : _a.replay) {
                 const behaviour = (0, core_1.replayBehaviourOf)(algorithm, parameters, algInput);
-                if (behaviour && (0, core_1.isHeldBackInReplay)(behaviour))
+                if (behaviour && (0, core_1.isHeldBackInReplay)(behaviour, context.execution.replay.mode))
                     return { reason: 'replay', replay: behaviour };
             }
             if ((_b = context.execution) === null || _b === void 0 ? void 0 : _b.dryRun) {
