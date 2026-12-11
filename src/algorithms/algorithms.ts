@@ -33,6 +33,7 @@ import { MAIL_ALGORITHMS } from './definitions/mail.algorithms';
 import { NETWORK_ALGORITHMS } from './definitions/network.algorithms';
 import { PREDICTIVE_ALGORITHMS } from './definitions/predictive.algorithms';
 import { IPMVP_ALGORITHMS } from './definitions/ipmvp.algorithms';
+import { NOTIFICATION_ALGORITHMS } from './definitions/notification.algorithms';
 
 export {
   NUMBER_ALGORITHMS,
@@ -53,6 +54,7 @@ export {
   NETWORK_ALGORITHMS,
   PREDICTIVE_ALGORITHMS,
   IPMVP_ALGORITHMS,
+  NOTIFICATION_ALGORITHMS,
 };
 
 export const ALGORITHM_DEFINITIONS: AlgorithmDefinition[] = [
@@ -74,6 +76,7 @@ export const ALGORITHM_DEFINITIONS: AlgorithmDefinition[] = [
   ...EXCEL_ALGORITHMS,
   ...MAIL_ALGORITHMS,
   ...NETWORK_ALGORITHMS,
+  ...NOTIFICATION_ALGORITHMS,
 ];
 
 export const ALGORITHM_REGISTRY = new AlgorithmRegistry(

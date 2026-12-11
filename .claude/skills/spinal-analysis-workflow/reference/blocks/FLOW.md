@@ -182,3 +182,43 @@ Inputs, in this order:
 1. `items` (any[]) — The array to filter.
 
 Parameters: none.
+
+## ALERT_DEBOUNCE
+
+Alert debounce · French label in the builder: « Anti-rebond d'alerte »
+
+`ALERT_DEBOUNCE(condition: boolean, node: SpinalNode) → boolean`
+
+Anti-bounce for alerts: says when to notify (true) instead of at every run while a condition holds. Wire the condition (true = the alert condition is met), then the node the alert is about (usually $node); put the output into an IF whose branch creates the ticket, sends the mail or calls the webhook. True when the alert is raised — after "raiseAfter" runs in a row with the condition true; when it clears — after "clearAfter" runs with it false, if "notifyOnClear"; and every "repeatEvery" while it lasts, if set. "cooldown" is the least time between two notifications: a condition that flaps notifies once, and a raise it postpones is notified when the cooldown is over, if the alert still holds. The state is kept in an attribute of the node (written only when it changes). A simulation computes from the stored state without storing anything; a replay does not run the block. ALERT_STATE gives the alert's state and what was notified, for the message.
+
+Inputs, in this order:
+1. `condition` (boolean) — Whether the alert condition is met at this run (e.g. from GREATER_THAN).
+2. `node` (SpinalNode) — The node the alert is about — its state is kept on it. Usually the work node ($node), or a FOREACH element.
+
+Parameters:
+- `alertName` (string, required) — The alert's name — its state is kept in an attribute of the node under this name, e.g. « Surchauffe ». Use the same name in ALERT_STATE; give each alert of a node its own.
+- `categoryName` (string, optional, default "Alertes analytiques") — The attribute category the alert states are kept in. Default « Alertes analytiques ».
+- `raiseAfter` (number, optional, default 1) — Runs in a row with the condition true before the alert is raised (default 1: at once).
+- `clearAfter` (number, optional, default 1) — Runs in a row with the condition false before the alert clears (default 1).
+- `notifyOnClear` (boolean, optional, default false) — Also true when the alert clears (default false) — ALERT_STATE says which.
+- `cooldown` (string, optional) — Least time between two notifications of the alert, e.g. "1h" (default none).
+- `repeatEvery` (string, optional) — While the alert lasts, notify again every so often, e.g. "1d" (default never).
+
+In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
+
+## ALERT_STATE
+
+Alert state · French label in the builder: « État d'une alerte »
+
+`ALERT_STATE(node: SpinalNode) → object`
+
+The state of an alert kept by ALERT_DEBOUNCE, for the notification's text: { active, since, event, lastNotified, postponed }. "event" is what ALERT_DEBOUNCE notified at this run — "raised", "cleared", "reminder" — or null; "since" is when the alert was raised (or cleared), in ms. Run it after ALERT_DEBOUNCE (wire it in "after", or read it inside the IF the alert opens), with the same node and alertName; in a simulation it gives what ALERT_DEBOUNCE computed. An alert never raised gives { active: false, since: null }.
+
+Inputs, in this order:
+1. `node` (SpinalNode) — The node the alert is about — the one given to ALERT_DEBOUNCE.
+
+Parameters:
+- `alertName` (string, required) — The alert's name — its state is kept in an attribute of the node under this name, e.g. « Surchauffe ». Use the same name in ALERT_STATE; give each alert of a node its own.
+- `categoryName` (string, optional, default "Alertes analytiques") — The attribute category the alert states are kept in. Default « Alertes analytiques ».
+
+In a replay: runs, but reads today's value for every past run — it has no history.

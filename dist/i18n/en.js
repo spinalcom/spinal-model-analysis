@@ -155,6 +155,9 @@ exports.EN = {
     IPMVP_ADJUSTED_BASELINE: { label: 'Adjusted Baseline (IPMVP)' },
     IPMVP_TRACK_SAVINGS: { label: 'Track Savings (IPMVP)' },
     IPMVP_SAVINGS: { label: 'Savings (IPMVP)' },
+    ALERT_DEBOUNCE: { label: 'Alert debounce' },
+    ALERT_STATE: { label: 'Alert state' },
+    SEND_WEBHOOK: { label: 'Send webhook' },
     GENERATE_TIMESTAMPS: { label: 'Generate Timestamps' },
     TIMESERIES_DESPIKE: { label: 'Despike Timeseries' },
     // ── http ──

@@ -27,7 +27,9 @@ describe('block catalog', () => {
       'SET_ENDPOINT_VALUE', 'SET_ENDPOINT_VALUE_PARAM',
     ]);
     assert.ok(names(catalog.algorithms.NODE).includes('CURRENT_NODE'));
-    assert.deepEqual(names(catalog.algorithms.COMMUNICATION).sort(), ['CURL_REQUEST', 'PING', 'SEND_MAIL']);
+    assert.deepEqual(names(catalog.algorithms.COMMUNICATION).sort(), ['CURL_REQUEST', 'PING', 'SEND_MAIL', 'SEND_WEBHOOK']);
+    // The alert blocks of the notification family are listed with the flow blocks (their own `category`).
+    assert.ok(['ALERT_DEBOUNCE', 'ALERT_STATE'].every((name) => names(catalog.algorithms.FLOW).includes(name)));
     assert.equal(mod.getAlgorithmCategory({ name: 'X', category: 'NOPE' }), 'OTHER');
   });
 

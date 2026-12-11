@@ -232,7 +232,10 @@ export {
   EXCEL_ALGORITHMS,
   MAIL_ALGORITHMS,
   NETWORK_ALGORITHMS,
+  NOTIFICATION_ALGORITHMS,
 } from './algorithms/algorithms';
+export { stepAlert, buildWebhookRequest, DEFAULT_ALERT_CATEGORY } from './algorithms/definitions/notification.algorithms';
+export type { AlertState, AlertSettings, AlertStep, AlertEvent, WebhookRequest } from './algorithms/definitions/notification.algorithms';
 
 export {
   AlgorithmDefinition,

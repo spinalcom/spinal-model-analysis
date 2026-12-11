@@ -117,6 +117,30 @@ node. The skipped run's report has the status `skipped` and the error
 `skipped: the previous run is still in progress`; `executeAnalysis` throws `AnalysisRunSkippedError`
 with that message. Dry runs and replays are never skipped, and do not hold back other runs.
 
+## Alerts that notify once
+
+An analytic runs at every trigger: an IF on a condition that holds sends its mail, ticket or webhook
+at every run. `ALERT_DEBOUNCE` `[condition, node]` keeps, per node and alert, whether the alert is
+raised, and is true only when to notify:
+
+- **raised** — after `raiseAfter` runs in a row with the condition true (default 1);
+- **cleared** — after `clearAfter` runs with it false, when `notifyOnClear` (and only if the raise was
+  notified);
+- **reminder** — every `repeatEvery` (`"1d"`) while it lasts;
+- `cooldown` (`"1h"`) — the least time between two notifications: a flapping condition notifies once,
+  and a raise it postpones is notified when it is over, if the alert still holds.
+
+The state is a small JSON in an attribute of the node (« Alertes analytiques » / `alertName`), written
+only when it changes. A simulation or a dry run computes from the stored state and writes nothing; a
+replay does not run the block (`replay: "state"`, `dryRun: "run"`). `ALERT_STATE` gives
+`{ active, since, event, lastNotified }`, `event` being what this run notified — also in a simulation.
+The logic is `stepAlert` (pure, exported).
+
+`SEND_WEBHOOK` posts to a chat webhook (`format` text: `{"text": message}` — Teams, Slack, Mattermost,
+Google Chat; `textField` "content" for Discord) or JSON to any service (`format` json: a JSON template
+filled with JSON values, or the first input as the body). Errors and dry runs never show the URL past
+its host (it holds the webhook's secret). Example: the skill's `room-overheat-alert-once.json`.
+
 ## Going down several levels
 
 GET_NODES_BY_PATH reaches nodes several levels away in one block, following a path, one step per line:
