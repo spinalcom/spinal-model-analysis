@@ -8,6 +8,7 @@ import AnalysisTriggerService from './services/AnalysisTriggerService';
 import AnalysisReplayService from './services/AnalysisReplayService';
 import AnalysisReportService from './services/AnalysisReportService';
 import AnalysisSimulationService from './services/AnalysisSimulationService';
+import AnalysisMigrationService from './services/AnalysisMigrationService';
 declare const spinalAnalyticNodeManagerService: AnalyticNodeManagerService;
 declare const spinalWorkflowBlockManagerService: WorkflowBlockManagerService;
 declare const spinalWorkflowExecutionService: WorkflowExecutionService;
@@ -20,8 +21,12 @@ declare const spinalAnalysisTriggerService: AnalysisTriggerService;
 declare const spinalAnalysisSimulationService: AnalysisSimulationService;
 /** Replays an analysis at past times — a preview, or a catch-up that writes the history. */
 declare const spinalAnalysisReplayService: AnalysisReplayService;
-export { spinalAnalyticNodeManagerService, spinalWorkflowBlockManagerService, spinalWorkflowExecutionService, spinalAnalysisExecutionService, spinalAnalysisFactoryService, spinalAnalysisTriggerService, spinalAnalysisReplayService, spinalAnalysisReportService, spinalAnalysisSimulationService, VERSION };
-export { AnalyticNodeManagerService, WorkflowBlockManagerService, WorkflowExecutionService, AnalysisExecutionService, AnalysisFactoryService, AnalysisTriggerService, AnalysisReplayService, };
+/** The migration check: the stored analytics a save would now refuse, and the fixes proposed. */
+declare const spinalAnalysisMigrationService: AnalysisMigrationService;
+export { spinalAnalyticNodeManagerService, spinalWorkflowBlockManagerService, spinalWorkflowExecutionService, spinalAnalysisExecutionService, spinalAnalysisFactoryService, spinalAnalysisTriggerService, spinalAnalysisReplayService, spinalAnalysisReportService, spinalAnalysisSimulationService, spinalAnalysisMigrationService, VERSION };
+export { AnalyticNodeManagerService, WorkflowBlockManagerService, WorkflowExecutionService, AnalysisExecutionService, AnalysisFactoryService, AnalysisTriggerService, AnalysisReplayService, AnalysisMigrationService, };
+export { RENAMED_ALGORITHMS, buildReport as buildMigrationReport } from './services/AnalysisMigrationService';
+export type { IMigrationCheck, IMigrationFix, IMigrationReport, IStoredAnalyticCheck, MigrationCheckOptions, MigrationFixEffect, MigrationFixKind, MigrationVerdict, } from './services/AnalysisMigrationService';
 export { DEFAULT_MAX_REPLAY_RUNS } from './services/AnalysisReplayService';
 export { cronScheduledTime, cronTimesBetween } from './services/cronSchedule';
 export type { ReplayRequest, ReplayOptions, ReplayRun, ReplayPlan, ReplayBlockNote, ReplayRunSummary, ReplayResult, ReplayJobStatus, ReplayJobView, } from './services/AnalysisReplayService';

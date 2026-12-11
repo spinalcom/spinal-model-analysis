@@ -9,6 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.resolverLeaves = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const analysisAnchor_1 = require("../constants/analysisAnchor");
@@ -83,6 +84,7 @@ function resolverLeaves(blocks) {
     }
     return blocks.map((block) => block.ref).filter((ref) => typeof ref === 'string' && !used.has(ref));
 }
+exports.resolverLeaves = resolverLeaves;
 /** Edit distance between two names (case-insensitive), to suggest the one a typo meant. */
 function editDistance(a, b) {
     const s = a.toLowerCase();

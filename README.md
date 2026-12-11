@@ -51,7 +51,41 @@ types, it checks:
 - **The work node resolver's output** (below).
 
 An analysis saved by an older version that breaks one of these rules keeps running as before; it is
-refused when it is saved again, with the reason.
+refused when it is saved again, with the reason. The migration check (below) lists them beforehand.
+
+## Migration check
+
+Which stored analytics a save would now refuse, and the change that makes each one pass — before
+someone opens one in the builder and cannot save it. Nothing is written: the fixed config is for a
+person to review, then save.
+
+- `spinalAnalysisMigrationService.checkConfig(config, { locale })` — one config, pure.
+- `checkStoredAnalytics(graph, { locale, contexts })` / `checkStoredAnalytic(analysisNode)` — the
+  analytics as `getAnalyticDetails` reads them. api-server: `GET /api/v1/analysis/migration-check`
+  (`?contextId=`, `?locale=fr`) and `GET /api/v1/analysis/analytics/:id/migration-check`.
+- `node scripts/check-analytics.cjs <API URL | file.json> [--token T] [--out DIR] [--json]` — the
+  same check run by this build of the module on another BOS's analytics (read through its API):
+  what an upgrade to this version would refuse, before the upgrade.
+
+Each analytic gets a verdict — `ok`, `fixable` (the fixes make it pass), `manual` (`remainingErrors`
+need a person), `unreadable` — with its `errors`, its `fixes` and the `fixedConfig`. A fix is
+proposed only when its effect on the runs is known, and says so (`effect`): `none` (the analytic runs
+exactly as before) or `check` (the block may now receive something else):
+
+| Refusal | Fix | Effect |
+|---|---|---|
+| A block renamed (`LOAD_EXCEL_TEMPLATE` → `LOAD_EXCEL`, `RENAMED_ALGORITHMS`) | the new name | none |
+| Inputs past the ones a block takes | unwired, kept in `after` so the block still waits for them | none |
+| The last, optional input fed a type it does not take | unwired, kept in `after` | check (none for CURL_REQUEST's `curl`, which falls back on its parameter) |
+| A parameter the block does not declare | renamed when only its case differs (check), else removed (none) | |
+| `parameterInputs` naming a parameter the block does not have | unbound, its source kept in `after` | none |
+| Several last blocks in the resolver, no `outputRef` | `outputRef` = the last of them, the one the runs used | none |
+| `outputRef` on the input / execution workflow | removed (ignored by the runs) | none |
+| A trigger number written as text (`"30000"`) | the number | none |
+
+Anything else — a required input of the wrong type, a block that no longer exists, a required
+parameter left empty — is left to a person. On BOS-DEMO (3.7.0): « Test CurL » (the work node wired
+into CURL_REQUEST) and « Building Excel Report » (LOAD_EXCEL_TEMPLATE) are `fixable`, the 8 others `ok`.
 
 FILTER_NODE, FIND_NODE, GET_NODE_CHILD, GET_NODE_PARENT and FIND_IN_CONTEXT match a number or a
 boolean by its text (`level` = 2 matches `^2$`); they used to skip it.
