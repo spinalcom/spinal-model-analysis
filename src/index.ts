@@ -9,6 +9,7 @@ import AnalysisTriggerService from './services/AnalysisTriggerService';
 import AnalysisReplayService from './services/AnalysisReplayService';
 import AnalysisReportService from './services/AnalysisReportService';
 import AnalysisSimulationService from './services/AnalysisSimulationService';
+import AnalysisMigrationService from './services/AnalysisMigrationService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
@@ -39,6 +40,11 @@ const spinalAnalysisReplayService = new AnalysisReplayService(
   spinalAnalyticNodeManagerService,
   ALGORITHM_REGISTRY
 );
+/** The migration check: the stored analytics a save would now refuse, and the fixes proposed. */
+const spinalAnalysisMigrationService = new AnalysisMigrationService(
+  spinalAnalyticNodeManagerService,
+  ALGORITHM_REGISTRY
+);
 
 export {
   spinalAnalyticNodeManagerService,
@@ -50,6 +56,7 @@ export {
   spinalAnalysisReplayService,
   spinalAnalysisReportService,
   spinalAnalysisSimulationService,
+  spinalAnalysisMigrationService,
   VERSION
 };
 
@@ -62,7 +69,21 @@ export {
   AnalysisFactoryService,
   AnalysisTriggerService,
   AnalysisReplayService,
+  AnalysisMigrationService,
 };
+
+// Migration check: analytics saved by an older module that a save would now refuse
+export { RENAMED_ALGORITHMS, buildReport as buildMigrationReport } from './services/AnalysisMigrationService';
+export type {
+  IMigrationCheck,
+  IMigrationFix,
+  IMigrationReport,
+  IStoredAnalyticCheck,
+  MigrationCheckOptions,
+  MigrationFixEffect,
+  MigrationFixKind,
+  MigrationVerdict,
+} from './services/AnalysisMigrationService';
 
 export { DEFAULT_MAX_REPLAY_RUNS } from './services/AnalysisReplayService';
 export { cronScheduledTime, cronTimesBetween } from './services/cronSchedule';

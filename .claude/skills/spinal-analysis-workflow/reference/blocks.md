@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-158 blocks, from spinal-model-analysis 3.7.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+158 blocks, from spinal-model-analysis 3.8.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 

@@ -186,6 +186,10 @@ Either way the config is now a **local draft**: nothing is on the server yet. Th
    refuses, a dialog lists the reasons with the block concerned: fix the JSON and load it again.
    A refusal such as `FILTER block must have "itemRef"` for a FILTER that does have one means the
    builder is an old version that drops the content of FILTER blocks on import: tell the user.
+   An analytic saved by an older module can be refused when it is saved again, unchanged (the
+   checks grow stricter): the migration check lists those and the fix for each
+   (`GET /api/v1/analysis/migration-check?locale=fr`, module 3.8.0 and later). Apply the fix it
+   proposes rather than reworking the analytic, and say what it changes (`effect` "check").
 
 Two buttons on the canvas run the analytic on its work nodes:
 - **« Simuler » writes nothing.** It runs the canvas as it is, saved or not, on the real nodes. The

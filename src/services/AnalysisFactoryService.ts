@@ -94,7 +94,7 @@ function outerRefsOf(blocks: IBlockConfigJSON[], itemRefs: Set<string>): Set<str
 }
 
 /** The refs of a workflow's blocks that no other block waits for — its last blocks. */
-function resolverLeaves(blocks: IBlockConfigJSON[]): string[] {
+export function resolverLeaves(blocks: IBlockConfigJSON[]): string[] {
     const used = new Set<string>();
     for (const block of blocks) {
         for (const ref of [...configDependencies(block), ...containerOuterRefs(block, new Set())]) used.add(ref);
@@ -1263,7 +1263,7 @@ export default class AnalysisFactoryService {
      * outputType — but "any" for a FOREACH / FILTER / IF, whose output depends on what runs inside
      * (the builder gives their outputs no type either), and for an unknown algorithm.
      */
-    private outputTypeOf(block: IBlockConfigJSON): string {
+    public outputTypeOf(block: IBlockConfigJSON): string {
         if (isIterationBlock(block.algorithmName) || block.algorithmName === 'IF') return 'any';
         return this.registry.has(block.algorithmName) ? this.registry.get(block.algorithmName).outputType : 'any';
     }
@@ -1276,7 +1276,7 @@ export default class AnalysisFactoryService {
      * Whether an output of type `source` can feed an input taking `targets`: the builder's rule
      * (areFlowTypesCompatible), with "any" and the types the catalog does not know accepted.
      */
-    private canFeed(source: string, targets: readonly string[]): boolean {
+    public canFeed(source: string, targets: readonly string[]): boolean {
         if (!this.isKnownFlowType(source)) return true;
         return targets.some((target) => !this.isKnownFlowType(target) || areFlowTypesCompatible(source, target));
     }

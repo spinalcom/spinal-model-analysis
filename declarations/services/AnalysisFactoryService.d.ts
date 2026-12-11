@@ -1,8 +1,10 @@
 import { SpinalNode, SpinalGraph } from 'spinal-env-viewer-graph-service';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
-import { IAnalysisConfigJSON } from '../interfaces/IAnalysisConfigJSON';
+import { IAnalysisConfigJSON, IBlockConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import { AlgorithmRegistry } from '../algorithms/definitions/core';
+/** The refs of a workflow's blocks that no other block waits for — its last blocks. */
+export declare function resolverLeaves(blocks: IBlockConfigJSON[]): string[];
 /**
  * Factory service for creating complete analysis configurations from a JSON descriptor.
  *
@@ -208,13 +210,13 @@ export default class AnalysisFactoryService {
      * outputType — but "any" for a FOREACH / FILTER / IF, whose output depends on what runs inside
      * (the builder gives their outputs no type either), and for an unknown algorithm.
      */
-    private outputTypeOf;
+    outputTypeOf(block: IBlockConfigJSON): string;
     private isKnownFlowType;
     /**
      * Whether an output of type `source` can feed an input taking `targets`: the builder's rule
      * (areFlowTypesCompatible), with "any" and the types the catalog does not know accepted.
      */
-    private canFeed;
+    canFeed(source: string, targets: readonly string[]): boolean;
     /** The type a ref gives: the work node, an iteration element (unknown), or a block's output. */
     private typeOfRef;
     /**
