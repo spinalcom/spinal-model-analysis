@@ -10,6 +10,7 @@ import AnalysisReplayService from './services/AnalysisReplayService';
 import AnalysisReportService from './services/AnalysisReportService';
 import AnalysisSimulationService from './services/AnalysisSimulationService';
 import AnalysisMigrationService from './services/AnalysisMigrationService';
+import AnalysisHealthService from './services/AnalysisHealthService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
@@ -45,6 +46,12 @@ const spinalAnalysisMigrationService = new AnalysisMigrationService(
   spinalAnalyticNodeManagerService,
   ALGORITHM_REGISTRY
 );
+/** The run health: whether each analysis runs as it should, from what it keeps of its runs. */
+const spinalAnalysisHealthService = new AnalysisHealthService(
+  spinalAnalyticNodeManagerService,
+  spinalAnalysisReportService,
+  spinalAnalysisTriggerService
+);
 
 export {
   spinalAnalyticNodeManagerService,
@@ -57,6 +64,7 @@ export {
   spinalAnalysisReportService,
   spinalAnalysisSimulationService,
   spinalAnalysisMigrationService,
+  spinalAnalysisHealthService,
   VERSION
 };
 
@@ -145,8 +153,17 @@ export {
   addAssignedAnalytic,
   removeAssignedAnalytic,
   isAnalyticAssigned,
+  // An organ's sign of life, in its assignment record (written at each of its syncs)
+  touchOrganHeartbeat,
+  readOrganHeartbeat,
+  isHeartbeatAlive,
+  organStatusOf,
+  listOrganStatuses,
+  organsRunning,
+  ORGAN_ALIVE_HEARTBEATS,
+  ORGAN_ALIVE_MIN_MS,
 } from './services/AnalysisAssignmentService';
-export type { IAssignmentState } from './services/AnalysisAssignmentService';
+export type { IAssignmentState, IOrganHeartbeat, IOrganStatus } from './services/AnalysisAssignmentService';
 
 // Interfaces
 export type {
@@ -185,9 +202,42 @@ export { AnalysisConfigError } from './services/AnalysisSimulationService';
 export type { SimulationOptions } from './services/AnalysisSimulationService';
 export { MAX_DRY_RUN_WRITES } from './services/AnalysisExecutionService';
 // Runs that overlap: skipped (a run of the same analysis still in progress in this process)
-export { AnalysisRunSkippedError, RUN_IN_PROGRESS_REASON, tryStartRun } from './services/AnalysisExecutionService';
+export {
+  AnalysisRunSkippedError,
+  RUN_IN_PROGRESS_REASON,
+  tryStartRun,
+  wouldRunOverlap,
+  isAnalysisRunning,
+} from './services/AnalysisExecutionService';
 export { DRY_RUN_INPUT_LIMITS } from './services/WorkflowExecutionService';
 export { REPORT_LIMITS, DETAILED_REPORT_MAX_RUNS } from './services/AnalysisReportService';
+export type { AnalysisRunState } from './services/AnalysisReportService';
+
+// Run statistics kept per analysis, and the run health worked out from them (AnalysisHealthService)
+export {
+  RUN_STATS_RECENT,
+  emptyRunStats,
+  addRunToStats,
+  encodeRunStats,
+  decodeRunStats,
+  runDurations,
+} from './services/runStats';
+export type { AnalysisRunStats, RunSample, RunDurations } from './services/runStats';
+export { HEALTH_THRESHOLDS, diagnoseRunHealth, scheduleOf } from './services/runHealth';
+export type {
+  HealthProblem,
+  HealthProblemCode,
+  HealthSeverity,
+  HealthState,
+  HealthTrigger,
+  HealthSchedule,
+  HealthInput,
+  HealthDiagnosis,
+} from './services/runHealth';
+export { buildHealthReport } from './services/AnalysisHealthService';
+export type { IAnalysisHealth, IHealthReport, HealthCheckOptions } from './services/AnalysisHealthService';
+export { createRunEffects, countRunEffects } from './algorithms/definitions/core';
+export type { RunEffects } from './algorithms/definitions/core';
 
 // Trigger types
 export type {

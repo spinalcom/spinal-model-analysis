@@ -712,6 +712,15 @@ export default class WorkflowExecutionService {
             throw tagged;
         }
 
+        // A live run counts what it wrote (ExecutionMetadata.effects): the block ran to its end.
+        const effects = context.execution?.effects;
+        if (effects && !context.execution?.replay && !context.execution?.dryRun) {
+            const behaviour = replayBehaviourOf(algorithm, parameters, algInput);
+            if (behaviour === 'history' || behaviour === 'state' || behaviour === 'external' || behaviour === 'learn') {
+                effects[behaviour]++;
+            }
+        }
+
         context.blockOutputs.set(block.id, output);
         this.registerOutput(block, context);
         return undefined;

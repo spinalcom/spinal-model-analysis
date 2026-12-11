@@ -4,6 +4,7 @@ import { IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 import { ExecutionReport, ExecutionReportListing, ExecutionReportSource, ExecutionReportSummary } from '../interfaces/IExecutionReport';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import type { AnalysisExecutionResult } from './AnalysisExecutionService';
+import { AnalysisRunStats } from './runStats';
 /**
  * Execution reports, kept to be read later: what each run of an analysis did — by the organ on
  * its triggers, or through the API (« Simuler ») — whether it ran or failed.
@@ -21,7 +22,13 @@ import type { AnalysisExecutionResult } from './AnalysisExecutionService';
  * - in each slot, a small summary (what a list shows) and the report behind a pointer, loaded
  *   only when that report is read;
  * - a report is made small before it is stored (REPORT_LIMITS): the failing work nodes first,
- *   long arrays and texts shortened, and parts left out if still too big.
+ *   long arrays and texts shortened, and parts left out if still too big;
+ * - the triggers skipped in a row (a run was still in progress) are one report that counts them,
+ *   so a trigger faster than its run does not push the real runs out of the reports kept.
+ *
+ * Beside the slots, the same model keeps the analysis's run statistics (runStats: one small text,
+ * overwritten at every run, whatever the reports kept) and the time its run in progress started,
+ * for the run health (AnalysisHealthService).
  */
 /** How small a report is made before it is stored. */
 export declare const REPORT_LIMITS: {
@@ -54,6 +61,16 @@ export interface ExecutionReportInput {
     /** The run did not happen: why (e.g. RUN_IN_PROGRESS_REASON). Its status is `skipped`. */
     skipped?: string;
 }
+/** The run statistics of an analysis, and whether a run of it is in progress. */
+export interface AnalysisRunState {
+    /** Undefined when no run was counted yet. */
+    stats?: AnalysisRunStats;
+    /**
+     * When the run in progress started (epoch ms), as the process running it wrote it; absent
+     * when none is. A process that died in the middle of a run leaves it set.
+     */
+    runningSince?: number;
+}
 export default class AnalysisReportService {
     private readonly nodeManager;
     constructor(nodeManager: AnalyticNodeManagerService);
@@ -63,14 +80,30 @@ export default class AnalysisReportService {
      * it was kept.
      */
     record(analysisNode: SpinalNode<any>, input: ExecutionReportInput, settings?: Required<IReportSettings>): Promise<ExecutionReport | undefined>;
-    /** The report of a run: its summary, and its result made small enough to keep. */
-    buildReport(analysisNode: SpinalNode<any>, input: ExecutionReportInput): ExecutionReport;
+    /** The report of a run: its summary, and (unless `withResult` is false) its result made small enough to keep. */
+    buildReport(analysisNode: SpinalNode<any>, input: ExecutionReportInput, withResult?: boolean): ExecutionReport;
     /**
      * Keeps a report: in the slot of a report that is no longer kept, or a new slot. Kept are
      * the last `keep` reports and the last `keepFailed` in error or partial; a report outside both is
      * not saved (returns false).
      */
     saveReport(analysisNode: SpinalNode<any>, report: ExecutionReport, settings?: Required<IReportSettings>): Promise<boolean>;
+    /**
+     * Keeps a report in the element's slots, per the settings: returns the report as kept, or
+     * undefined when it is not. A skipped run that follows another one skipped for the same
+     * reason is added to that one's report (skippedCount) instead of taking a slot of its own.
+     */
+    private keepReport;
+    /** The analysis's run statistics, and since when a run of it is in progress. Creates nothing. */
+    getRunState(analysisNode: SpinalNode<any>): Promise<AnalysisRunState>;
+    /** Forgets the analysis's run statistics: counting starts again at its next run. Returns whether there were any. */
+    resetRunStats(analysisNode: SpinalNode<any>): Promise<boolean>;
+    /**
+     * Notes that a run of the analysis starts (`since`, epoch ms) or that none is in progress any
+     * more (0), for the run health to tell a run in progress — or one that never ended. Never
+     * throws: like a report, it must not fail the run.
+     */
+    markRunning(analysisNode: SpinalNode<any>, since: number): Promise<void>;
     /** Empties the analysis's reports (the slots stay, to be reused). Returns how many there were. */
     clearReports(analysisNode: SpinalNode<any>): Promise<number>;
     /** The reports the analysis keeps, newest first — their summaries; no report is loaded. */

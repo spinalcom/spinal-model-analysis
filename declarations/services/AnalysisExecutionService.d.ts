@@ -1,15 +1,16 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
-import { AlgorithmRegistry, DryRunExecution, DryRunWrite, ExecutionMetadata } from '../algorithms/definitions/core';
+import { AlgorithmRegistry, DryRunExecution, DryRunWrite, ExecutionMetadata, RunEffects } from '../algorithms/definitions/core';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import { BlockFailure, SubWorkflowTrace, BlockNoteRecord } from './WorkflowExecutionService';
 import AnalysisReportService from './AnalysisReportService';
 import { ExecutionReportSource } from '../interfaces/IExecutionReport';
 /** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
-export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun' | 'runCache'> {
+export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun' | 'runCache' | 'effects'> {
     /**
      * Keep the report of this run (AnalysisReportService), as run by this source — per the
-     * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
-     * the run, unless `trace` is given. Never for a dry run.
+     * analysis's report settings, whether it runs or fails — and count it in the analysis's run
+     * statistics (whatever the reports kept). A `detailed` setting also traces the run, unless
+     * `trace` is given. Never for a dry run.
      */
     report?: ExecutionReportSource;
     /**
@@ -47,6 +48,15 @@ export declare class AnalysisRunSkippedError extends Error {
  * function that marks the run as finished.
  */
 export declare function tryStartRun(analysisId: string, workNodeId?: string): (() => void) | undefined;
+/**
+ * Whether a run of the analysis on this work node — on all of them, without one — would overlap a
+ * run in progress in this process, and so be skipped (see tryStartRun). Marks nothing: for a
+ * caller that would rather wait than have the run skipped — an organ's COV trigger, whose change
+ * of value does not come again.
+ */
+export declare function wouldRunOverlap(analysisId: string, workNodeId?: string): boolean;
+/** Whether any run of the analysis is in progress in this process. */
+export declare function isAnalysisRunning(analysisId: string): boolean;
 export default class AnalysisExecutionService {
     private readonly nodeManager;
     private readonly blockManager;
@@ -143,6 +153,11 @@ export interface AnalysisExecutionResult {
     };
     totalWorkNodes: number;
     results: WorkNodeExecutionResult[];
+    /**
+     * A live run only (not a dry run, not a replay's): what it wrote — how many times its blocks
+     * that write ran to their end, by kind (see RunEffects).
+     */
+    effects?: RunEffects;
     /**
      * A dry run only (AnalysisRunOptions.dryRun): the points the history blocks would have
      * written. The blocks it did not run are in each work node's blockFailures (reason 'dryRun').

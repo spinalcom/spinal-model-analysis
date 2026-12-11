@@ -94,6 +94,12 @@ export default class AnalyticNodeManagerService {
      */
     setStatus(analysisNode: SpinalNode<any>, status?: AnalysisStatus): Promise<void>;
     /**
+     * When the analysis was last switched between Active and Inactive (ms timestamp), or 0 when
+     * never stamped — it never changed since it was created, or it did before 3.12.0. The run
+     * health reads it: an analysis activated a minute ago is not late.
+     */
+    getStatusChangedAt(analysisNode: SpinalNode<any>): number;
+    /**
      * Coerces an arbitrary value into a valid {@link ErrorPolicy}. Only an explicit "stop"
      * selects fail-fast; anything else (missing, typo'd, or "continue") falls back to
      * {@link DEFAULT_ERROR_POLICY} (continue) — so analyses default to fault-isolated.

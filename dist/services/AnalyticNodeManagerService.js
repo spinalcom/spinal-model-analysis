@@ -269,8 +269,35 @@ class AnalyticNodeManagerService {
      */
     setStatus(analysisNode, status) {
         return __awaiter(this, void 0, void 0, function* () {
-            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.STATUS_CATEGORY, { [analysisNode_1.STATUS_ATTR]: this.normalizeStatus(status) });
+            const next = this.normalizeStatus(status);
+            let previous;
+            try {
+                previous = yield this.getStatus(analysisNode);
+            }
+            catch (_a) {
+                previous = undefined;
+            }
+            yield spinal_env_viewer_plugin_documentation_service_1.attributeService.createOrUpdateAttrsAndCategories(analysisNode, analysisNode_1.STATUS_CATEGORY, { [analysisNode_1.STATUS_ATTR]: next });
+            // Stamped only when the status changes: an update that sends the same status again is not
+            // an activation.
+            if (previous !== next) {
+                const now = Date.now();
+                if (!analysisNode.info.statusUpdate)
+                    analysisNode.info.add_attr('statusUpdate', now);
+                else
+                    analysisNode.info.statusUpdate.set(now);
+            }
         });
+    }
+    /**
+     * When the analysis was last switched between Active and Inactive (ms timestamp), or 0 when
+     * never stamped — it never changed since it was created, or it did before 3.12.0. The run
+     * health reads it: an analysis activated a minute ago is not late.
+     */
+    getStatusChangedAt(analysisNode) {
+        var _a, _b;
+        const v = (_b = (_a = analysisNode.info) === null || _a === void 0 ? void 0 : _a.statusUpdate) === null || _b === void 0 ? void 0 : _b.get();
+        return typeof v === 'number' ? v : 0;
     }
     /**
      * Coerces an arbitrary value into a valid {@link ErrorPolicy}. Only an explicit "stop"

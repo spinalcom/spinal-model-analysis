@@ -1,4 +1,5 @@
 import type { IReportSettings } from './IAnalysisConfigJSON';
+import type { RunEffects } from '../algorithms/definitions/core';
 /**
  * The report of one execution of an analysis, kept to be read later (AnalysisReportService).
  */
@@ -67,6 +68,22 @@ export interface ExecutionReportSummary {
      * "skipped: " and why it did not run.
      */
     error?: string;
+    /**
+     * A run in error or partial that did run its work nodes: its first failure in words — the work
+     * node, the block and the message — so a list can say why without loading the report.
+     */
+    firstFailure?: string;
+    /**
+     * What the run wrote: how many times its blocks that write ran to their end, by kind (see
+     * RunEffects). Absent for a skipped run, and in the reports kept before 3.12.0.
+     */
+    effects?: RunEffects;
+    /**
+     * A skipped run that stands for several: the triggers skipped in a row for the same reason
+     * are kept as one report — from `startedAt` (the first) to `finishedAt` (the last), this many.
+     * Absent for one skip alone.
+     */
+    skippedCount?: number;
     /** What was left out of the report to keep it small. */
     trimmed?: ExecutionReportTrim[];
 }

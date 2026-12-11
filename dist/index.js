@@ -14,8 +14,9 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.REPORT_LIMITS = exports.DRY_RUN_INPUT_LIMITS = exports.tryStartRun = exports.RUN_IN_PROGRESS_REASON = exports.AnalysisRunSkippedError = exports.MAX_DRY_RUN_WRITES = exports.AnalysisConfigError = exports.isAnalyticAssigned = exports.removeAssignedAnalytic = exports.addAssignedAnalytic = exports.setAssignmentAnalytics = exports.setAssignmentEnabled = exports.readAssignment = exports.listAssignmentOrganNames = exports.loadAssignmentFile = exports.loadOrCreateAssignmentFile = exports.ANALYSIS_ASSIGNMENT_DIR = exports.AnalysisAssignmentModel = exports.serializeExecutionResult = exports.serializeExecutionValue = exports.describeFailurePlace = exports.describeItem = exports.foreachItemVirtualId = exports.FOREACH_ITEM_SUFFIX = exports.FOREACH_ITEM_PREFIX = exports.WORK_NODE_RESERVED_ID = exports.cronTimesBetween = exports.cronScheduledTime = exports.DEFAULT_MAX_REPLAY_RUNS = exports.buildMigrationReport = exports.RENAMED_ALGORITHMS = exports.AnalysisMigrationService = exports.AnalysisReplayService = exports.AnalysisTriggerService = exports.AnalysisFactoryService = exports.AnalysisExecutionService = exports.WorkflowExecutionService = exports.WorkflowBlockManagerService = exports.AnalyticNodeManagerService = exports.VERSION = exports.spinalAnalysisMigrationService = exports.spinalAnalysisSimulationService = exports.spinalAnalysisReportService = exports.spinalAnalysisReplayService = exports.spinalAnalysisTriggerService = exports.spinalAnalysisFactoryService = exports.spinalAnalysisExecutionService = exports.spinalWorkflowExecutionService = exports.spinalWorkflowBlockManagerService = exports.spinalAnalyticNodeManagerService = void 0;
-exports.SUPPORTED_LOCALES = exports.getLocaleTranslations = exports.localizeAlgorithm = exports.setMailSender = exports.docServiceSupportsFileApi = exports.getAlgorithmCategory = exports.getAlgorithmCatalog = exports.ALGORITHM_CATEGORIES = exports.ALGORITHM_KEYWORDS = exports.AlgorithmRegistry = exports.DEFAULT_TRACE_MAX_RUNS = exports.dryRunBehaviourOf = exports.isHeldBackInReplay = exports.replayBehaviourOf = exports.createAlgorithm = exports.createRunCache = exports.DEFAULT_ALERT_CATEGORY = exports.buildWebhookRequest = exports.stepAlert = exports.NOTIFICATION_ALGORITHMS = exports.NETWORK_ALGORITHMS = exports.MAIL_ALGORITHMS = exports.EXCEL_ALGORITHMS = exports.TICKET_ALGORITHMS = exports.HTTP_ALGORITHMS = exports.TIMESERIES_ALGORITHMS = exports.STRING_ALGORITHMS = exports.OBJECT_ALGORITHMS = exports.CONVERSION_ALGORITHMS = exports.BOOLEAN_ALGORITHMS = exports.LIST_ALGORITHMS = exports.REGISTER_ALGORITHMS = exports.FLOW_CONTROL_ALGORITHMS = exports.NODE_ATTRIBUTES_ALGORITHMS = exports.NODE_ALGORITHMS = exports.NUMBER_ALGORITHMS = exports.ALGORITHMS = exports.ALGORITHM_REGISTRY = exports.ALGORITHM_DEFINITIONS = exports.TRIGGER_TYPE = exports.DETAILED_REPORT_MAX_RUNS = void 0;
+exports.organsRunning = exports.listOrganStatuses = exports.organStatusOf = exports.isHeartbeatAlive = exports.readOrganHeartbeat = exports.touchOrganHeartbeat = exports.isAnalyticAssigned = exports.removeAssignedAnalytic = exports.addAssignedAnalytic = exports.setAssignmentAnalytics = exports.setAssignmentEnabled = exports.readAssignment = exports.listAssignmentOrganNames = exports.loadAssignmentFile = exports.loadOrCreateAssignmentFile = exports.ANALYSIS_ASSIGNMENT_DIR = exports.AnalysisAssignmentModel = exports.serializeExecutionResult = exports.serializeExecutionValue = exports.describeFailurePlace = exports.describeItem = exports.foreachItemVirtualId = exports.FOREACH_ITEM_SUFFIX = exports.FOREACH_ITEM_PREFIX = exports.WORK_NODE_RESERVED_ID = exports.cronTimesBetween = exports.cronScheduledTime = exports.DEFAULT_MAX_REPLAY_RUNS = exports.buildMigrationReport = exports.RENAMED_ALGORITHMS = exports.AnalysisMigrationService = exports.AnalysisReplayService = exports.AnalysisTriggerService = exports.AnalysisFactoryService = exports.AnalysisExecutionService = exports.WorkflowExecutionService = exports.WorkflowBlockManagerService = exports.AnalyticNodeManagerService = exports.VERSION = exports.spinalAnalysisHealthService = exports.spinalAnalysisMigrationService = exports.spinalAnalysisSimulationService = exports.spinalAnalysisReportService = exports.spinalAnalysisReplayService = exports.spinalAnalysisTriggerService = exports.spinalAnalysisFactoryService = exports.spinalAnalysisExecutionService = exports.spinalWorkflowExecutionService = exports.spinalWorkflowBlockManagerService = exports.spinalAnalyticNodeManagerService = void 0;
+exports.createAlgorithm = exports.createRunCache = exports.DEFAULT_ALERT_CATEGORY = exports.buildWebhookRequest = exports.stepAlert = exports.NOTIFICATION_ALGORITHMS = exports.NETWORK_ALGORITHMS = exports.MAIL_ALGORITHMS = exports.EXCEL_ALGORITHMS = exports.TICKET_ALGORITHMS = exports.HTTP_ALGORITHMS = exports.TIMESERIES_ALGORITHMS = exports.STRING_ALGORITHMS = exports.OBJECT_ALGORITHMS = exports.CONVERSION_ALGORITHMS = exports.BOOLEAN_ALGORITHMS = exports.LIST_ALGORITHMS = exports.REGISTER_ALGORITHMS = exports.FLOW_CONTROL_ALGORITHMS = exports.NODE_ATTRIBUTES_ALGORITHMS = exports.NODE_ALGORITHMS = exports.NUMBER_ALGORITHMS = exports.ALGORITHMS = exports.ALGORITHM_REGISTRY = exports.ALGORITHM_DEFINITIONS = exports.TRIGGER_TYPE = exports.countRunEffects = exports.createRunEffects = exports.buildHealthReport = exports.scheduleOf = exports.diagnoseRunHealth = exports.HEALTH_THRESHOLDS = exports.runDurations = exports.decodeRunStats = exports.encodeRunStats = exports.addRunToStats = exports.emptyRunStats = exports.RUN_STATS_RECENT = exports.DETAILED_REPORT_MAX_RUNS = exports.REPORT_LIMITS = exports.DRY_RUN_INPUT_LIMITS = exports.isAnalysisRunning = exports.wouldRunOverlap = exports.tryStartRun = exports.RUN_IN_PROGRESS_REASON = exports.AnalysisRunSkippedError = exports.MAX_DRY_RUN_WRITES = exports.AnalysisConfigError = exports.ORGAN_ALIVE_MIN_MS = exports.ORGAN_ALIVE_HEARTBEATS = void 0;
+exports.SUPPORTED_LOCALES = exports.getLocaleTranslations = exports.localizeAlgorithm = exports.setMailSender = exports.docServiceSupportsFileApi = exports.getAlgorithmCategory = exports.getAlgorithmCatalog = exports.ALGORITHM_CATEGORIES = exports.ALGORITHM_KEYWORDS = exports.AlgorithmRegistry = exports.DEFAULT_TRACE_MAX_RUNS = exports.dryRunBehaviourOf = exports.isHeldBackInReplay = exports.replayBehaviourOf = void 0;
 const version_1 = require("./version");
 Object.defineProperty(exports, "VERSION", { enumerable: true, get: function () { return version_1.VERSION; } });
 const AnalyticNodeManagerService_1 = require("./services/AnalyticNodeManagerService");
@@ -36,6 +37,7 @@ const AnalysisReportService_1 = require("./services/AnalysisReportService");
 const AnalysisSimulationService_1 = require("./services/AnalysisSimulationService");
 const AnalysisMigrationService_1 = require("./services/AnalysisMigrationService");
 exports.AnalysisMigrationService = AnalysisMigrationService_1.default;
+const AnalysisHealthService_1 = require("./services/AnalysisHealthService");
 const algorithms_1 = require("./algorithms/algorithms");
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService_1.default();
 exports.spinalAnalyticNodeManagerService = spinalAnalyticNodeManagerService;
@@ -61,6 +63,9 @@ exports.spinalAnalysisReplayService = spinalAnalysisReplayService;
 /** The migration check: the stored analytics a save would now refuse, and the fixes proposed. */
 const spinalAnalysisMigrationService = new AnalysisMigrationService_1.default(spinalAnalyticNodeManagerService, algorithms_1.ALGORITHM_REGISTRY);
 exports.spinalAnalysisMigrationService = spinalAnalysisMigrationService;
+/** The run health: whether each analysis runs as it should, from what it keeps of its runs. */
+const spinalAnalysisHealthService = new AnalysisHealthService_1.default(spinalAnalyticNodeManagerService, spinalAnalysisReportService, spinalAnalysisTriggerService);
+exports.spinalAnalysisHealthService = spinalAnalysisHealthService;
 // Migration check: analytics saved by an older module that a save would now refuse
 var AnalysisMigrationService_2 = require("./services/AnalysisMigrationService");
 Object.defineProperty(exports, "RENAMED_ALGORITHMS", { enumerable: true, get: function () { return AnalysisMigrationService_2.RENAMED_ALGORITHMS; } });
@@ -99,6 +104,15 @@ Object.defineProperty(exports, "setAssignmentAnalytics", { enumerable: true, get
 Object.defineProperty(exports, "addAssignedAnalytic", { enumerable: true, get: function () { return AnalysisAssignmentService_1.addAssignedAnalytic; } });
 Object.defineProperty(exports, "removeAssignedAnalytic", { enumerable: true, get: function () { return AnalysisAssignmentService_1.removeAssignedAnalytic; } });
 Object.defineProperty(exports, "isAnalyticAssigned", { enumerable: true, get: function () { return AnalysisAssignmentService_1.isAnalyticAssigned; } });
+// An organ's sign of life, in its assignment record (written at each of its syncs)
+Object.defineProperty(exports, "touchOrganHeartbeat", { enumerable: true, get: function () { return AnalysisAssignmentService_1.touchOrganHeartbeat; } });
+Object.defineProperty(exports, "readOrganHeartbeat", { enumerable: true, get: function () { return AnalysisAssignmentService_1.readOrganHeartbeat; } });
+Object.defineProperty(exports, "isHeartbeatAlive", { enumerable: true, get: function () { return AnalysisAssignmentService_1.isHeartbeatAlive; } });
+Object.defineProperty(exports, "organStatusOf", { enumerable: true, get: function () { return AnalysisAssignmentService_1.organStatusOf; } });
+Object.defineProperty(exports, "listOrganStatuses", { enumerable: true, get: function () { return AnalysisAssignmentService_1.listOrganStatuses; } });
+Object.defineProperty(exports, "organsRunning", { enumerable: true, get: function () { return AnalysisAssignmentService_1.organsRunning; } });
+Object.defineProperty(exports, "ORGAN_ALIVE_HEARTBEATS", { enumerable: true, get: function () { return AnalysisAssignmentService_1.ORGAN_ALIVE_HEARTBEATS; } });
+Object.defineProperty(exports, "ORGAN_ALIVE_MIN_MS", { enumerable: true, get: function () { return AnalysisAssignmentService_1.ORGAN_ALIVE_MIN_MS; } });
 // Runs that write nothing: a dry run of an analysis, a simulation of a config
 var AnalysisSimulationService_2 = require("./services/AnalysisSimulationService");
 Object.defineProperty(exports, "AnalysisConfigError", { enumerable: true, get: function () { return AnalysisSimulationService_2.AnalysisConfigError; } });
@@ -109,11 +123,30 @@ var AnalysisExecutionService_3 = require("./services/AnalysisExecutionService");
 Object.defineProperty(exports, "AnalysisRunSkippedError", { enumerable: true, get: function () { return AnalysisExecutionService_3.AnalysisRunSkippedError; } });
 Object.defineProperty(exports, "RUN_IN_PROGRESS_REASON", { enumerable: true, get: function () { return AnalysisExecutionService_3.RUN_IN_PROGRESS_REASON; } });
 Object.defineProperty(exports, "tryStartRun", { enumerable: true, get: function () { return AnalysisExecutionService_3.tryStartRun; } });
+Object.defineProperty(exports, "wouldRunOverlap", { enumerable: true, get: function () { return AnalysisExecutionService_3.wouldRunOverlap; } });
+Object.defineProperty(exports, "isAnalysisRunning", { enumerable: true, get: function () { return AnalysisExecutionService_3.isAnalysisRunning; } });
 var WorkflowExecutionService_3 = require("./services/WorkflowExecutionService");
 Object.defineProperty(exports, "DRY_RUN_INPUT_LIMITS", { enumerable: true, get: function () { return WorkflowExecutionService_3.DRY_RUN_INPUT_LIMITS; } });
 var AnalysisReportService_2 = require("./services/AnalysisReportService");
 Object.defineProperty(exports, "REPORT_LIMITS", { enumerable: true, get: function () { return AnalysisReportService_2.REPORT_LIMITS; } });
 Object.defineProperty(exports, "DETAILED_REPORT_MAX_RUNS", { enumerable: true, get: function () { return AnalysisReportService_2.DETAILED_REPORT_MAX_RUNS; } });
+// Run statistics kept per analysis, and the run health worked out from them (AnalysisHealthService)
+var runStats_1 = require("./services/runStats");
+Object.defineProperty(exports, "RUN_STATS_RECENT", { enumerable: true, get: function () { return runStats_1.RUN_STATS_RECENT; } });
+Object.defineProperty(exports, "emptyRunStats", { enumerable: true, get: function () { return runStats_1.emptyRunStats; } });
+Object.defineProperty(exports, "addRunToStats", { enumerable: true, get: function () { return runStats_1.addRunToStats; } });
+Object.defineProperty(exports, "encodeRunStats", { enumerable: true, get: function () { return runStats_1.encodeRunStats; } });
+Object.defineProperty(exports, "decodeRunStats", { enumerable: true, get: function () { return runStats_1.decodeRunStats; } });
+Object.defineProperty(exports, "runDurations", { enumerable: true, get: function () { return runStats_1.runDurations; } });
+var runHealth_1 = require("./services/runHealth");
+Object.defineProperty(exports, "HEALTH_THRESHOLDS", { enumerable: true, get: function () { return runHealth_1.HEALTH_THRESHOLDS; } });
+Object.defineProperty(exports, "diagnoseRunHealth", { enumerable: true, get: function () { return runHealth_1.diagnoseRunHealth; } });
+Object.defineProperty(exports, "scheduleOf", { enumerable: true, get: function () { return runHealth_1.scheduleOf; } });
+var AnalysisHealthService_2 = require("./services/AnalysisHealthService");
+Object.defineProperty(exports, "buildHealthReport", { enumerable: true, get: function () { return AnalysisHealthService_2.buildHealthReport; } });
+var core_1 = require("./algorithms/definitions/core");
+Object.defineProperty(exports, "createRunEffects", { enumerable: true, get: function () { return core_1.createRunEffects; } });
+Object.defineProperty(exports, "countRunEffects", { enumerable: true, get: function () { return core_1.countRunEffects; } });
 var analysisTrigger_1 = require("./constants/analysisTrigger");
 Object.defineProperty(exports, "TRIGGER_TYPE", { enumerable: true, get: function () { return analysisTrigger_1.TRIGGER_TYPE; } });
 // Constants
@@ -154,14 +187,14 @@ var notification_algorithms_1 = require("./algorithms/definitions/notification.a
 Object.defineProperty(exports, "stepAlert", { enumerable: true, get: function () { return notification_algorithms_1.stepAlert; } });
 Object.defineProperty(exports, "buildWebhookRequest", { enumerable: true, get: function () { return notification_algorithms_1.buildWebhookRequest; } });
 Object.defineProperty(exports, "DEFAULT_ALERT_CATEGORY", { enumerable: true, get: function () { return notification_algorithms_1.DEFAULT_ALERT_CATEGORY; } });
-var core_1 = require("./algorithms/definitions/core");
-Object.defineProperty(exports, "createRunCache", { enumerable: true, get: function () { return core_1.createRunCache; } });
-Object.defineProperty(exports, "createAlgorithm", { enumerable: true, get: function () { return core_1.createAlgorithm; } });
-Object.defineProperty(exports, "replayBehaviourOf", { enumerable: true, get: function () { return core_1.replayBehaviourOf; } });
-Object.defineProperty(exports, "isHeldBackInReplay", { enumerable: true, get: function () { return core_1.isHeldBackInReplay; } });
-Object.defineProperty(exports, "dryRunBehaviourOf", { enumerable: true, get: function () { return core_1.dryRunBehaviourOf; } });
-Object.defineProperty(exports, "DEFAULT_TRACE_MAX_RUNS", { enumerable: true, get: function () { return core_1.DEFAULT_TRACE_MAX_RUNS; } });
-Object.defineProperty(exports, "AlgorithmRegistry", { enumerable: true, get: function () { return core_1.AlgorithmRegistry; } });
+var core_2 = require("./algorithms/definitions/core");
+Object.defineProperty(exports, "createRunCache", { enumerable: true, get: function () { return core_2.createRunCache; } });
+Object.defineProperty(exports, "createAlgorithm", { enumerable: true, get: function () { return core_2.createAlgorithm; } });
+Object.defineProperty(exports, "replayBehaviourOf", { enumerable: true, get: function () { return core_2.replayBehaviourOf; } });
+Object.defineProperty(exports, "isHeldBackInReplay", { enumerable: true, get: function () { return core_2.isHeldBackInReplay; } });
+Object.defineProperty(exports, "dryRunBehaviourOf", { enumerable: true, get: function () { return core_2.dryRunBehaviourOf; } });
+Object.defineProperty(exports, "DEFAULT_TRACE_MAX_RUNS", { enumerable: true, get: function () { return core_2.DEFAULT_TRACE_MAX_RUNS; } });
+Object.defineProperty(exports, "AlgorithmRegistry", { enumerable: true, get: function () { return core_2.AlgorithmRegistry; } });
 var keywords_1 = require("./algorithms/definitions/keywords");
 Object.defineProperty(exports, "ALGORITHM_KEYWORDS", { enumerable: true, get: function () { return keywords_1.ALGORITHM_KEYWORDS; } });
 // The block catalog, ready to serve: user-facing categories (localized, ordered) and the

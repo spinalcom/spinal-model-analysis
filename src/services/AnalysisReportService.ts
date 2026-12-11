@@ -27,6 +27,7 @@ import type { SubWorkflowRun, SubWorkflowTrace } from './WorkflowExecutionServic
 import { compactValue as compact, serializeExecutionResult } from './serialization';
 import { withKeyLock } from './concurrency';
 import { VERSION } from '../version';
+import { AnalysisRunStats, addRunToStats, decodeRunStats, encodeRunStats } from './runStats';
 
 /**
  * Execution reports, kept to be read later: what each run of an analysis did — by the organ on
@@ -45,7 +46,13 @@ import { VERSION } from '../version';
  * - in each slot, a small summary (what a list shows) and the report behind a pointer, loaded
  *   only when that report is read;
  * - a report is made small before it is stored (REPORT_LIMITS): the failing work nodes first,
- *   long arrays and texts shortened, and parts left out if still too big.
+ *   long arrays and texts shortened, and parts left out if still too big;
+ * - the triggers skipped in a row (a run was still in progress) are one report that counts them,
+ *   so a trigger faster than its run does not push the real runs out of the reports kept.
+ *
+ * Beside the slots, the same model keeps the analysis's run statistics (runStats: one small text,
+ * overwritten at every run, whatever the reports kept) and the time its run in progress started,
+ * for the run health (AnalysisHealthService).
  */
 
 /** How small a report is made before it is stored. */
@@ -87,6 +94,19 @@ const shorten = (text: string, max = REPORT_LIMITS.maxStringChars) =>
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const lockKey = (analysisNode: SpinalNode<any>) => `analysis-reports:${analysisNode.getId().get()}`;
+
+/** The run statistics of an analysis, and whether a run of it is in progress. */
+export interface AnalysisRunState {
+    /** Undefined when no run was counted yet. */
+    stats?: AnalysisRunStats;
+    /**
+     * When the run in progress started (epoch ms), as the process running it wrote it; absent
+     * when none is. A process that died in the middle of a run leaves it set.
+     */
+    runningSince?: number;
+}
+
 export default class AnalysisReportService {
     constructor(private readonly nodeManager: AnalyticNodeManagerService) {}
 
@@ -105,8 +125,15 @@ export default class AnalysisReportService {
         settings?: Required<IReportSettings>
     ): Promise<ExecutionReport | undefined> {
         try {
-            const report = this.buildReport(analysisNode, input);
-            return (await this.saveReport(analysisNode, report, settings)) ? report : undefined;
+            const keep = settings ?? (await this.nodeManager.getReportSettings(analysisNode));
+            // With no report kept, only the summary is needed — for the statistics.
+            const report = this.buildReport(analysisNode, input, keep.keep + keep.keepFailed > 0);
+            return await withKeyLock(lockKey(analysisNode), async () => {
+                const element = await this.getReportsElement(analysisNode, true);
+                // The statistics count every run, whatever the reports kept.
+                writeStats(element, addRunToStats(readStats(element), summaryOf(report)));
+                return this.keepReport(element, report, keep);
+            });
         } catch (error) {
             console.warn(
                 `[AnalysisReport] The report of "${analysisNode.getName?.().get?.()}" could not be saved: ${messageOf(error)}`
@@ -115,8 +142,8 @@ export default class AnalysisReportService {
         }
     }
 
-    /** The report of a run: its summary, and its result made small enough to keep. */
-    public buildReport(analysisNode: SpinalNode<any>, input: ExecutionReportInput): ExecutionReport {
+    /** The report of a run: its summary, and (unless `withResult` is false) its result made small enough to keep. */
+    public buildReport(analysisNode: SpinalNode<any>, input: ExecutionReportInput, withResult = true): ExecutionReport {
         const finishedAt = input.finishedAt ?? Date.now();
         const result = input.result;
         const failures = (result?.results ?? []).flatMap((r) => r.blockFailures ?? []);
@@ -149,7 +176,10 @@ export default class AnalysisReportService {
             counts,
             ...(error !== undefined ? { error } : {}),
         };
-        if (result) this.attachResult(report, result);
+        const firstFailure = error === undefined && result ? firstFailureOf(result) : undefined;
+        if (firstFailure) report.firstFailure = firstFailure;
+        if (result?.effects && input.skipped === undefined) report.effects = { ...result.effects };
+        if (result && withResult) this.attachResult(report, result);
         return report;
     }
 
@@ -166,37 +196,123 @@ export default class AnalysisReportService {
         const keep = settings ?? (await this.nodeManager.getReportSettings(analysisNode));
         if (keep.keep + keep.keepFailed === 0) return false;
 
-        return withKeyLock(`analysis-reports:${analysisNode.getId().get()}`, async () => {
+        return withKeyLock(lockKey(analysisNode), async () => {
             const element = await this.getReportsElement(analysisNode, true);
-            const slots = slotsOf(element);
-            const kept = keptIds([...slots.map((slot) => slot.summary).filter(isSummary), summaryOf(report)], keep);
-            if (!kept.has(report.id)) return false;
+            return (await this.keepReport(element, report, keep)) !== undefined;
+        });
+    }
 
-            // Free: the empty slots, and those of the reports no longer kept.
-            const free = slots.filter((slot) => !slot.summary || !kept.has(slot.summary.id));
-            const target = free.shift();
-            const summaryJson = JSON.stringify(summaryOf(report));
-            const reportJson = JSON.stringify(report);
-            if (target) {
-                await writeSlot(target.model, summaryJson, reportJson);
-            } else {
-                const slot = new Model();
-                (slot as any).add_attr({
-                    summary: new Str(summaryJson),
-                    report: new SpinalNodePointer(new Str(reportJson)),
-                });
-                element.slots.push(slot);
+    /**
+     * Keeps a report in the element's slots, per the settings: returns the report as kept, or
+     * undefined when it is not. A skipped run that follows another one skipped for the same
+     * reason is added to that one's report (skippedCount) instead of taking a slot of its own.
+     */
+    private async keepReport(
+        element: any,
+        report: ExecutionReport,
+        keep: Required<IReportSettings>
+    ): Promise<ExecutionReport | undefined> {
+        if (keep.keep + keep.keepFailed === 0) return undefined;
+        const slots = slotsOf(element);
+
+        if (report.status === 'skipped') {
+            const newest = slots
+                .filter((slot): slot is { model: any; summary: ExecutionReportSummary } => !!slot.summary)
+                .sort((a, b) => newestFirst(a.summary, b.summary))[0];
+            if (
+                newest?.summary.status === 'skipped' &&
+                newest.summary.error === report.error &&
+                newest.summary.workNode === report.workNode
+            ) {
+                const merged: ExecutionReport = {
+                    ...newest.summary,
+                    finishedAt: report.finishedAt,
+                    referenceTime: report.referenceTime,
+                    source: report.source,
+                    ...(report.trigger ? { trigger: report.trigger } : {}),
+                    revision: report.revision,
+                    moduleVersion: report.moduleVersion,
+                    skippedCount: (newest.summary.skippedCount ?? 1) + 1,
+                };
+                const json = JSON.stringify(merged);
+                await writeSlot(newest.model, json, json);
+                return merged;
             }
-            for (const other of free) {
-                if (other.summary) await writeSlot(other.model, '', '');
-            }
+        }
+
+        const kept = keptIds([...slots.map((slot) => slot.summary).filter(isSummary), summaryOf(report)], keep);
+        if (!kept.has(report.id)) return undefined;
+
+        // Free: the empty slots, and those of the reports no longer kept.
+        const free = slots.filter((slot) => !slot.summary || !kept.has(slot.summary.id));
+        const target = free.shift();
+        const summaryJson = JSON.stringify(summaryOf(report));
+        const reportJson = JSON.stringify(report);
+        if (target) {
+            await writeSlot(target.model, summaryJson, reportJson);
+        } else {
+            const slot = new Model();
+            (slot as any).add_attr({
+                summary: new Str(summaryJson),
+                report: new SpinalNodePointer(new Str(reportJson)),
+            });
+            element.slots.push(slot);
+        }
+        for (const other of free) {
+            if (other.summary) await writeSlot(other.model, '', '');
+        }
+        return report;
+    }
+
+    // ─────────────────────────────────────────────────────
+    //  RUN STATISTICS (runStats) AND RUN IN PROGRESS
+    // ─────────────────────────────────────────────────────
+
+    /** The analysis's run statistics, and since when a run of it is in progress. Creates nothing. */
+    public async getRunState(analysisNode: SpinalNode<any>): Promise<AnalysisRunState> {
+        const element = await this.getReportsElement(analysisNode, false);
+        if (!element) return {};
+        const stats = readStats(element);
+        const running = Number(element.running?.get?.());
+        return {
+            ...(stats ? { stats } : {}),
+            ...(Number.isFinite(running) && running > 0 ? { runningSince: running } : {}),
+        };
+    }
+
+    /** Forgets the analysis's run statistics: counting starts again at its next run. Returns whether there were any. */
+    public async resetRunStats(analysisNode: SpinalNode<any>): Promise<boolean> {
+        return withKeyLock(lockKey(analysisNode), async () => {
+            const element = await this.getReportsElement(analysisNode, false);
+            if (!element || !readStats(element)) return false;
+            element.stats.set('');
             return true;
         });
     }
 
+    /**
+     * Notes that a run of the analysis starts (`since`, epoch ms) or that none is in progress any
+     * more (0), for the run health to tell a run in progress — or one that never ended. Never
+     * throws: like a report, it must not fail the run.
+     */
+    public async markRunning(analysisNode: SpinalNode<any>, since: number): Promise<void> {
+        try {
+            await withKeyLock(lockKey(analysisNode), async () => {
+                const element = await this.getReportsElement(analysisNode, since > 0);
+                if (!element) return;
+                if (element.running) element.running.set(since);
+                else element.add_attr('running', since);
+            });
+        } catch (error) {
+            console.warn(
+                `[AnalysisReport] The run in progress of "${analysisNode.getName?.().get?.()}" could not be noted: ${messageOf(error)}`
+            );
+        }
+    }
+
     /** Empties the analysis's reports (the slots stay, to be reused). Returns how many there were. */
     public async clearReports(analysisNode: SpinalNode<any>): Promise<number> {
-        return withKeyLock(`analysis-reports:${analysisNode.getId().get()}`, async () => {
+        return withKeyLock(lockKey(analysisNode), async () => {
             const element = await this.getReportsElement(analysisNode, false);
             if (!element) return 0;
             let cleared = 0;
@@ -338,6 +454,28 @@ export default class AnalysisReportService {
 //  HELPERS
 // ─────────────────────────────────────────────────────
 
+/** The statistics kept in a reports element, if any. */
+function readStats(element: any): AnalysisRunStats | undefined {
+    return decodeRunStats(element?.stats?.get?.());
+}
+
+function writeStats(element: any, stats: AnalysisRunStats): void {
+    const text = encodeRunStats(stats);
+    if (element.stats) element.stats.set(text);
+    else element.add_attr('stats', new Str(text));
+}
+
+/** The first failure of a run that ran its work nodes, in words: the work node, the block, the message. */
+function firstFailureOf(result: AnalysisExecutionResult): string | undefined {
+    const failed = result.results.find((r) => !r.success);
+    if (failed) return shorten(`${failed.workNodeName}: ${failed.error ?? 'failed'}`, 500);
+    for (const r of result.results) {
+        const failure = (r.blockFailures ?? []).find((f) => f.reason === 'error');
+        if (failure) return shorten(`${r.workNodeName}: ${failure.error ?? `${failure.blockName} [${failure.algorithmName}] failed`}`, 500);
+    }
+    return undefined;
+}
+
 function statusOf(counts: ExecutionReportSummary['counts'], error?: string): ExecutionReportStatus {
     if (error !== undefined || counts.failedWorkNodes > 0) return 'error';
     if (counts.blockErrors + counts.skippedBlocks > 0) return 'partial';
@@ -355,8 +493,14 @@ function isSummary(value: ExecutionReportSummary | undefined): value is Executio
     return !!value;
 }
 
+/**
+ * Newest first. At the same millisecond a run that happened is newer than a skipped one: a trigger
+ * is only skipped while a run is in progress, so that run ended after it.
+ */
 const newestFirst = (a: ExecutionReportSummary, b: ExecutionReportSummary) =>
-    b.finishedAt - a.finishedAt || b.startedAt - a.startedAt;
+    b.finishedAt - a.finishedAt ||
+    Number(a.status === 'skipped') - Number(b.status === 'skipped') ||
+    b.startedAt - a.startedAt;
 
 /** A run in error or partial: what `keepFailed` keeps. A skipped run did not fail — nor did it run. */
 const isFailed = (summary: ExecutionReportSummary): boolean => summary.status === 'error' || summary.status === 'partial';

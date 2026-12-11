@@ -47,6 +47,7 @@ export declare function serializeExecutionResult(result: AnalysisExecutionResult
         threshold?: number | undefined;
     } | undefined;
     totalWorkNodes: number;
+    effects?: import("..").RunEffects | undefined;
     dryRun?: {
         writes: import("..").DryRunWrite[];
         omittedWrites?: number | undefined;

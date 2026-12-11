@@ -313,11 +313,35 @@ export default class AnalyticNodeManagerService {
    * value is always a valid status.
    */
   public async setStatus(analysisNode: SpinalNode<any>, status?: AnalysisStatus): Promise<void> {
+    const next = this.normalizeStatus(status);
+    let previous: AnalysisStatus | undefined;
+    try {
+      previous = await this.getStatus(analysisNode);
+    } catch {
+      previous = undefined;
+    }
     await attributeService.createOrUpdateAttrsAndCategories(
       analysisNode,
       STATUS_CATEGORY,
-      { [STATUS_ATTR]: this.normalizeStatus(status) }
+      { [STATUS_ATTR]: next }
     );
+    // Stamped only when the status changes: an update that sends the same status again is not
+    // an activation.
+    if (previous !== next) {
+      const now = Date.now();
+      if (!analysisNode.info.statusUpdate) analysisNode.info.add_attr('statusUpdate', now);
+      else analysisNode.info.statusUpdate.set(now);
+    }
+  }
+
+  /**
+   * When the analysis was last switched between Active and Inactive (ms timestamp), or 0 when
+   * never stamped — it never changed since it was created, or it did before 3.12.0. The run
+   * health reads it: an analysis activated a minute ago is not late.
+   */
+  public getStatusChangedAt(analysisNode: SpinalNode<any>): number {
+    const v = analysisNode.info?.statusUpdate?.get();
+    return typeof v === 'number' ? v : 0;
   }
 
   /**

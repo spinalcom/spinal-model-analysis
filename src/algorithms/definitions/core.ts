@@ -80,7 +80,35 @@ export interface ExecutionMetadata {
    * builds its own metadata, and a block then computes its value each time.
    */
   runCache?: RunCache;
+  /**
+   * What the run wrote, counted as its blocks run (see RunEffects) — one object for the whole run,
+   * shared by every work node and sub-workflow. Set by AnalysisExecutionService for a live run;
+   * absent for a dry run and for the runs of a replay, which are not the analysis's own runs.
+   */
+  effects?: RunEffects;
 }
+
+/**
+ * What a live run changed: how many times a block that writes ran to its end, by what it does
+ * (its replay behaviour) — a timeseries point (`history`), a current value / attribute / node /
+ * link / file (`state`), a mail / ticket / HTTP call that changes something (`external`), a
+ * model or a ledger kept from run to run (`learn`). A block inside a FOREACH counts once per
+ * element. It says the block ran, not what it changed: a block that found nothing to change
+ * still counts. A run health reads it to tell an analysis that no longer produces anything.
+ */
+export interface RunEffects {
+  history: number;
+  state: number;
+  external: number;
+  learn: number;
+}
+
+/** A new, empty RunEffects. */
+export const createRunEffects = (): RunEffects => ({ history: 0, state: 0, external: 0, learn: 0 });
+
+/** How many times the blocks that write ran, all kinds together. */
+export const countRunEffects = (effects: RunEffects | undefined): number =>
+  effects ? effects.history + effects.state + effects.external + effects.learn : 0;
 
 /**
  * What the blocks of one run compute once and share: e.g. CREATE_TICKET's ticket context and

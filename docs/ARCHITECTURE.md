@@ -86,13 +86,16 @@ the resolver: what a COV trigger runs when the model it watches changes.
 | `WorkflowBlockManagerService.ts` | `WorkflowBlockManagerService` | Block nodes: create, wire (`addDependency`, `addEdge`), update, `loadWorkflowDAG` (graph → in-memory DAG). |
 | `AnalysisFactoryService.ts` | `AnalysisFactoryService` | JSON → graph: `validateConfig`, `createFromJSON`, `updateFromJSON` (full replace, restored on failure), `patchAnalysis`. |
 | `WorkflowExecutionService.ts` | `WorkflowExecutionService` | The DAG executor: topological order, error policy, containers, registers, `parameterInputs`, replay / dry-run hold-backs, traces. |
-| `AnalysisExecutionService.ts` | `AnalysisExecutionService`, `tryStartRun`, `AnalysisRunSkippedError` | A run of an analysis: metadata, overlap guard, report, anchor, resolver, work nodes. |
+| `AnalysisExecutionService.ts` | `AnalysisExecutionService`, `tryStartRun`, `wouldRunOverlap`, `isAnalysisRunning`, `AnalysisRunSkippedError` | A run of an analysis: metadata, overlap guard, report, anchor, resolver, work nodes. |
 | `AnalysisTriggerService.ts` | `AnalysisTriggerService` | Trigger configs, and COV binding: the work nodes (`resolveCOVWorkNodes`) and the models to bind (`resolveCOVBindings`). |
 | `AnalysisReplayService.ts` | `AnalysisReplayService` | Running an analysis again at past times (§9). |
 | `AnalysisSimulationService.ts` | `AnalysisSimulationService`, `AnalysisConfigError` | Running a config that is not created, writing nothing (§8). |
-| `AnalysisReportService.ts` | `AnalysisReportService` | The reports each analysis keeps (§10). |
+| `AnalysisReportService.ts` | `AnalysisReportService` | The reports each analysis keeps, its run statistics and its run in progress (§10). |
+| `runStats.ts` | `addRunToStats`, `encodeRunStats`, `decodeRunStats`, `runDurations` | The run statistics of an analysis: pure functions over one small record (§10). |
+| `runHealth.ts` | `diagnoseRunHealth`, `scheduleOf`, `HEALTH_THRESHOLDS` | The run health of one analysis from its triggers, statistics and organs: a pure function (§10). |
+| `AnalysisHealthService.ts` | `AnalysisHealthService`, `buildHealthReport` | Reads what `diagnoseRunHealth` needs from the graph, for one analysis or all of them (§10). |
 | `AnalysisMigrationService.ts` | `AnalysisMigrationService`, `RENAMED_ALGORITHMS` | The stored analytics `validateConfig` would now refuse, and the fixes that make them pass (§6). |
-| `AnalysisAssignmentService.ts` | assignment functions | Which analyses each organ runs: a file per organ in the hub, `/etc/Organs/Analysis/<ORGAN_NAME>` (opt-in load splitting). |
+| `AnalysisAssignmentService.ts` | assignment functions, `touchOrganHeartbeat`, `listOrganStatuses` | Which analyses each organ runs: a file per organ in the hub, `/etc/Organs/Analysis/<ORGAN_NAME>` (opt-in load splitting) — and, in the same record, the organ's heartbeat. |
 | `concurrency.ts` | `runWithConcurrency`, `withKeyLock`, `loadForEachNode`, `NODE_LOAD_CONCURRENCY` | Ordered dispatch (SEQUENTIAL / BOUNDED / FULL), per-key locks for check-then-write blocks, bounded hub loads. |
 | `flowTypes.ts` | `areFlowTypesCompatible`, `flowTypeKey` | The builder's rule for which output may feed which input (§6). |
 | `parameterValues.ts` | `coerceParameterValue` | A block's output converted to the type of the parameter it gives. |
@@ -298,6 +301,10 @@ the error `skipped: the previous run is still in progress`, and `AnalysisRunSkip
 with that message. Dry runs and replays do not take the lock. The lock is per process: the organ
 and the api-server do not see each other's runs.
 
+Skips in a row are one report (`skippedCount`), merged in `AnalysisReportService.keepReport` while no
+run ended since the last of them. `wouldRunOverlap` reads the lock without taking it: the organ uses
+it to hold a COV change that arrives during a run, and runs it when that run is over.
+
 ### 7.4 Per-run cache
 
 Each run gets a `RunCache` (`metadata.runCache`): values computed once and shared by every block of
@@ -362,6 +369,25 @@ small summary and, behind a pointer loaded on demand, the report, shrunk to abou
 report of the run, whether it runs, throws or is skipped; saving never fails the run. `detailed`
 also traces the organ's runs. A dry run and a replay keep nothing.
 
+The same model keeps two more things, for the run health:
+
+- `stats`: the run statistics (`runStats.ts`), one JSON text rewritten by `record` at every run,
+  inside the same per-analysis lock as the slots, whatever the reports kept. The runs are stored as
+  short arrays (60 runs ≈ 3 kB).
+- `running`: the time the run in progress started, 0 when none is. `withoutOverlap` sets it when the
+  first run of the analysis starts in the process and clears it when the last one ends, for the runs
+  that ask for a report. A process that dies in a run leaves it set: that is how a `stuck` run shows.
+
+What a run wrote comes from the executor: after a block ran to its end in a live run,
+`executeNormalBlock` adds one to `execution.effects[behaviour]` when the block's replay behaviour is
+`history`, `state`, `external` or `learn` — the same behaviour a replay and a dry run decide on. The
+object is created per run by `executionFrom` and shared by reference with every sub-context.
+
+`AnalysisHealthService` reads, per analysis: its status, its triggers, `getRunState`, its newest
+report summary, its `lastUpdate` and `statusUpdate` (stamped by `setStatus` when the status changes),
+and the organs' records. `diagnoseRunHealth` (`runHealth.ts`) is a pure function of those and of
+the time, so every rule is unit-tested without a graph. The README lists the rules.
+
 ---
 
 ## 11. The algorithm catalog
@@ -378,7 +404,7 @@ also traces the organ's runs. A dry run and a replay keep nothing.
   per category from the built catalog, and the list below.
 
 <!-- catalog:start — generated by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
-160 blocks in 15 categories, spinal-model-analysis 3.11.0:
+160 blocks in 15 categories, spinal-model-analysis 3.12.0:
 
 | Category | Blocks |
 |---|---|

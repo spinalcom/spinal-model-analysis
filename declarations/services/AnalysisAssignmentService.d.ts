@@ -56,3 +56,52 @@ export declare function addAssignedAnalytic(model: AnalysisAssignmentModel, anal
 export declare function removeAssignedAnalytic(model: AnalysisAssignmentModel, analyticId: string): boolean;
 /** Whether this organ should handle the given analysis id, per its record. */
 export declare function isAnalyticAssigned(model: AnalysisAssignmentModel | null | undefined, analyticId: string): boolean;
+/**
+ * An organ's sign of life, kept in its assignment record: written by the organ at each of its
+ * syncs, read by the run health (AnalysisHealthService) to tell an analysis that does not run
+ * because no organ runs it. One text, overwritten in place.
+ */
+export interface IOrganHeartbeat {
+    /** When the organ last wrote it (epoch ms). */
+    at: number;
+    /** How often it writes it (its sync interval, ms): after a few of those without one, it is not running. */
+    everyMs: number;
+    /** When this organ process started (epoch ms). */
+    startedAt?: number;
+    /** The analysis module's version it runs. */
+    moduleVersion?: string;
+    /** The analyses it is running (set up with their triggers), as of this heartbeat. */
+    handling?: number;
+}
+/** An organ, as its assignment record tells: what it runs, and whether it gives signs of life. */
+export interface IOrganStatus extends IAssignmentState {
+    name: string;
+    /** Absent for an organ that never wrote one (an organ from before 3.12.0). */
+    heartbeat?: IOrganHeartbeat;
+    /**
+     * Whether its last heartbeat is recent enough (ORGAN_ALIVE_HEARTBEATS of its intervals, at
+     * least ORGAN_ALIVE_MIN_MS). Undefined without a heartbeat: nothing is known.
+     */
+    alive?: boolean;
+}
+/** An organ is taken for stopped after this many of its heartbeat intervals without one… */
+export declare const ORGAN_ALIVE_HEARTBEATS = 4;
+/** … and never before this long (ms): a busy sync is late, not dead. */
+export declare const ORGAN_ALIVE_MIN_MS = 120000;
+/** Writes the organ's heartbeat in its record (`at` defaults to now). */
+export declare function touchOrganHeartbeat(model: AnalysisAssignmentModel, heartbeat: Omit<IOrganHeartbeat, 'at'> & {
+    at?: number;
+}): void;
+/** The heartbeat in an organ's record, or undefined when it has none (or it cannot be read). */
+export declare function readOrganHeartbeat(model: AnalysisAssignmentModel | null | undefined): IOrganHeartbeat | undefined;
+/** Whether a heartbeat is recent enough at `now` (see IOrganStatus.alive). */
+export declare function isHeartbeatAlive(heartbeat: IOrganHeartbeat, now?: number): boolean;
+/** An organ's status from its record. */
+export declare function organStatusOf(name: string, model: AnalysisAssignmentModel | null | undefined, now?: number): IOrganStatus;
+/** Every organ that has an assignment record, with what it runs and its sign of life. */
+export declare function listOrganStatuses(conn?: any, now?: number): Promise<IOrganStatus[]>;
+/**
+ * The organs that run an analysis (by its server id), per their records: those in run-all mode
+ * (assignment disabled) and those it is assigned to.
+ */
+export declare function organsRunning(organs: IOrganStatus[], analyticId: string): IOrganStatus[];

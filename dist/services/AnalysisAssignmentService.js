@@ -1,6 +1,15 @@
 "use strict";
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isAnalyticAssigned = exports.removeAssignedAnalytic = exports.addAssignedAnalytic = exports.setAssignmentAnalytics = exports.setAssignmentEnabled = exports.readAssignment = exports.listAssignmentOrganNames = exports.loadAssignmentFile = exports.loadOrCreateAssignmentFile = exports.AnalysisAssignmentModel = exports.ANALYSIS_ASSIGNMENT_DIR = void 0;
+exports.organsRunning = exports.listOrganStatuses = exports.organStatusOf = exports.isHeartbeatAlive = exports.readOrganHeartbeat = exports.touchOrganHeartbeat = exports.ORGAN_ALIVE_MIN_MS = exports.ORGAN_ALIVE_HEARTBEATS = exports.isAnalyticAssigned = exports.removeAssignedAnalytic = exports.addAssignedAnalytic = exports.setAssignmentAnalytics = exports.setAssignmentEnabled = exports.readAssignment = exports.listAssignmentOrganNames = exports.loadAssignmentFile = exports.loadOrCreateAssignmentFile = exports.AnalysisAssignmentModel = exports.ANALYSIS_ASSIGNMENT_DIR = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_core_connectorjs_type_1 = require("spinal-core-connectorjs_type");
 /**
@@ -174,4 +183,68 @@ function isAnalyticAssigned(model, analyticId) {
     }
 }
 exports.isAnalyticAssigned = isAnalyticAssigned;
+/** An organ is taken for stopped after this many of its heartbeat intervals without one… */
+exports.ORGAN_ALIVE_HEARTBEATS = 4;
+/** … and never before this long (ms): a busy sync is late, not dead. */
+exports.ORGAN_ALIVE_MIN_MS = 120000;
+/** Writes the organ's heartbeat in its record (`at` defaults to now). */
+function touchOrganHeartbeat(model, heartbeat) {
+    var _a;
+    const text = JSON.stringify(Object.assign(Object.assign({}, heartbeat), { at: (_a = heartbeat.at) !== null && _a !== void 0 ? _a : Date.now() }));
+    const record = model;
+    if (record.heartbeat)
+        record.heartbeat.set(text);
+    else
+        record.add_attr({ heartbeat: text });
+}
+exports.touchOrganHeartbeat = touchOrganHeartbeat;
+/** The heartbeat in an organ's record, or undefined when it has none (or it cannot be read). */
+function readOrganHeartbeat(model) {
+    var _a, _b;
+    const text = (_b = (_a = model === null || model === void 0 ? void 0 : model.heartbeat) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a);
+    if (typeof text !== 'string' || !text)
+        return undefined;
+    try {
+        const raw = JSON.parse(text);
+        if (!raw || typeof raw.at !== 'number' || !Number.isFinite(raw.at))
+            return undefined;
+        return Object.assign(Object.assign(Object.assign({ at: raw.at, everyMs: typeof raw.everyMs === 'number' && raw.everyMs > 0 ? raw.everyMs : 30000 }, (typeof raw.startedAt === 'number' ? { startedAt: raw.startedAt } : {})), (typeof raw.moduleVersion === 'string' ? { moduleVersion: raw.moduleVersion } : {})), (typeof raw.handling === 'number' ? { handling: raw.handling } : {}));
+    }
+    catch (_c) {
+        return undefined;
+    }
+}
+exports.readOrganHeartbeat = readOrganHeartbeat;
+/** Whether a heartbeat is recent enough at `now` (see IOrganStatus.alive). */
+function isHeartbeatAlive(heartbeat, now = Date.now()) {
+    return now - heartbeat.at <= Math.max(exports.ORGAN_ALIVE_MIN_MS, exports.ORGAN_ALIVE_HEARTBEATS * heartbeat.everyMs);
+}
+exports.isHeartbeatAlive = isHeartbeatAlive;
+/** An organ's status from its record. */
+function organStatusOf(name, model, now = Date.now()) {
+    const heartbeat = readOrganHeartbeat(model);
+    return Object.assign(Object.assign({ name }, readAssignment(model)), (heartbeat ? { heartbeat, alive: isHeartbeatAlive(heartbeat, now) } : {}));
+}
+exports.organStatusOf = organStatusOf;
+/** Every organ that has an assignment record, with what it runs and its sign of life. */
+function listOrganStatuses(conn, now = Date.now()) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const names = yield listAssignmentOrganNames(conn);
+        const statuses = [];
+        for (const name of names) {
+            statuses.push(organStatusOf(name, yield loadAssignmentFile(name, conn), now));
+        }
+        return statuses;
+    });
+}
+exports.listOrganStatuses = listOrganStatuses;
+/**
+ * The organs that run an analysis (by its server id), per their records: those in run-all mode
+ * (assignment disabled) and those it is assigned to.
+ */
+function organsRunning(organs, analyticId) {
+    const id = String(analyticId);
+    return organs.filter((organ) => !organ.enabled || organ.analytics.includes(id));
+}
+exports.organsRunning = organsRunning;
 //# sourceMappingURL=AnalysisAssignmentService.js.map

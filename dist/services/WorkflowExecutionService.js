@@ -443,7 +443,7 @@ class WorkflowExecutionService {
      * Executes a normal (non-special) block by calling its algorithm from the registry.
      */
     executeNormalBlock(block, inputs, context) {
-        var _a, _b, _c;
+        var _a, _b, _c, _d, _e, _f;
         return __awaiter(this, void 0, void 0, function* () {
             const algorithm = this.registry.get(block.algorithmName);
             // Build the algorithm input:
@@ -495,6 +495,14 @@ class WorkflowExecutionService {
                     `[received input: ${describeValue(algInput)}]`);
                 tagged[BLOCK_TAGGED] = true;
                 throw tagged;
+            }
+            // A live run counts what it wrote (ExecutionMetadata.effects): the block ran to its end.
+            const effects = (_d = context.execution) === null || _d === void 0 ? void 0 : _d.effects;
+            if (effects && !((_e = context.execution) === null || _e === void 0 ? void 0 : _e.replay) && !((_f = context.execution) === null || _f === void 0 ? void 0 : _f.dryRun)) {
+                const behaviour = (0, core_1.replayBehaviourOf)(algorithm, parameters, algInput);
+                if (behaviour === 'history' || behaviour === 'state' || behaviour === 'external' || behaviour === 'learn') {
+                    effects[behaviour]++;
+                }
             }
             context.blockOutputs.set(block.id, output);
             this.registerOutput(block, context);

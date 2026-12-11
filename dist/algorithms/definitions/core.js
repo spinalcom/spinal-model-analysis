@@ -9,8 +9,14 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = exports.dryRunBehaviourOf = exports.isHeldBackInReplay = exports.replayBehaviourOf = exports.DEFAULT_TRACE_MAX_RUNS = exports.createRunCache = void 0;
+exports.AlgorithmRegistry = exports.createAlgorithm = exports.toNumber = exports.dryRunBehaviourOf = exports.isHeldBackInReplay = exports.replayBehaviourOf = exports.DEFAULT_TRACE_MAX_RUNS = exports.createRunCache = exports.countRunEffects = exports.createRunEffects = void 0;
 const keywords_1 = require("./keywords");
+/** A new, empty RunEffects. */
+const createRunEffects = () => ({ history: 0, state: 0, external: 0, learn: 0 });
+exports.createRunEffects = createRunEffects;
+/** How many times the blocks that write ran, all kinds together. */
+const countRunEffects = (effects) => effects ? effects.history + effects.state + effects.external + effects.learn : 0;
+exports.countRunEffects = countRunEffects;
 /** A new, empty RunCache. */
 function createRunCache() {
     const values = new Map();

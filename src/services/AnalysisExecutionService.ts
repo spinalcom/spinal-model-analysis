@@ -5,7 +5,9 @@ import {
     DryRunExecution,
     DryRunWrite,
     ExecutionMetadata,
+    RunEffects,
     createRunCache,
+    createRunEffects,
 } from '../algorithms/definitions/core';
 import { IWorkflowBlock, IWorkflowDAG } from '../interfaces/IWorkflowBlock';
 import { ANCHOR_NODE_TO_LINKED_NODE_RELATION } from '../constants/analysisAnchor';
@@ -26,11 +28,12 @@ import { ExecutionReportSource } from '../interfaces/IExecutionReport';
 import { IReportSettings } from '../interfaces/IAnalysisConfigJSON';
 
 /** What executeAnalysis / executeAnalysisForWorkNode take: the run's metadata, and how to run it. */
-export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun' | 'runCache'> {
+export interface AnalysisRunOptions extends Omit<Partial<ExecutionMetadata>, 'dryRun' | 'runCache' | 'effects'> {
     /**
      * Keep the report of this run (AnalysisReportService), as run by this source — per the
-     * analysis's report settings, whether it runs or fails. A `detailed` setting also traces
-     * the run, unless `trace` is given. Never for a dry run.
+     * analysis's report settings, whether it runs or fails — and count it in the analysis's run
+     * statistics (whatever the reports kept). A `detailed` setting also traces the run, unless
+     * `trace` is given. Never for a dry run.
      */
     report?: ExecutionReportSource;
     /**
@@ -102,6 +105,23 @@ export function tryStartRun(analysisId: string, workNodeId?: string): (() => voi
     };
 }
 
+/**
+ * Whether a run of the analysis on this work node — on all of them, without one — would overlap a
+ * run in progress in this process, and so be skipped (see tryStartRun). Marks nothing: for a
+ * caller that would rather wait than have the run skipped — an organ's COV trigger, whose change
+ * of value does not come again.
+ */
+export function wouldRunOverlap(analysisId: string, workNodeId?: string): boolean {
+    const entry = runsInProgress.get(analysisId);
+    if (!entry) return false;
+    return entry.full || (workNodeId === undefined ? entry.workNodes.size > 0 : entry.workNodes.has(workNodeId));
+}
+
+/** Whether any run of the analysis is in progress in this process. */
+export function isAnalysisRunning(analysisId: string): boolean {
+    return runsInProgress.has(analysisId);
+}
+
 /** The metadata of a run from its options: a dry run gets a journal for what it would have written. */
 function executionFrom(
     options: AnalysisRunOptions | undefined,
@@ -121,6 +141,8 @@ function executionFrom(
         trace: options?.trace,
         // What the blocks compute once for the whole run (e.g. CREATE_TICKET's process).
         runCache: createRunCache(),
+        // What a live run writes, counted as its blocks run.
+        ...(options?.dryRun || options?.replay ? {} : { effects: createRunEffects() }),
         ...(options?.dryRun
             ? {
                 dryRun: {
@@ -252,6 +274,7 @@ export default class AnalysisExecutionService {
             trigger: execution.trigger,
             totalWorkNodes: workNodes.length,
             results,
+            ...(execution.effects ? { effects: execution.effects } : {}),
             ...dryRunResult(options, writes, omitted),
         };
     }
@@ -295,15 +318,23 @@ export default class AnalysisExecutionService {
         run: () => Promise<AnalysisExecutionResult>
     ): Promise<AnalysisExecutionResult> {
         if (options?.dryRun || options?.replay) return run();
-        const finished = tryStartRun(analysisNode.getId().get(), workNode?.getId().get());
+        const analysisId = analysisNode.getId().get();
+        const alreadyRunning = isAnalysisRunning(analysisId);
+        const finished = tryStartRun(analysisId, workNode?.getId().get());
         if (!finished) {
             await this.recordSkip(analysisNode, options, workNode, RUN_IN_PROGRESS_REASON);
             throw new AnalysisRunSkippedError(analysisNode.getName().get(), RUN_IN_PROGRESS_REASON);
         }
+        // For the run health: since when the analysis runs — noted by the first of the runs side
+        // by side (COV changes on two rooms), cleared when the last one ends. Only for the runs
+        // that keep their report (an organ's, the API's « Exécuter »).
+        const tracked = !!options?.report;
+        if (tracked && !alreadyRunning) await this.reports.markRunning(analysisNode, Date.now());
         try {
             return await run();
         } finally {
             finished();
+            if (tracked && !isAnalysisRunning(analysisId)) await this.reports.markRunning(analysisNode, 0);
         }
     }
 
@@ -323,7 +354,7 @@ export default class AnalysisExecutionService {
             console.warn(`[AnalysisExecution] Report settings unreadable, no report kept: ${error?.message ?? error}`);
             return;
         }
-        if (settings.keep + settings.keepFailed === 0) return;
+        // With no report kept, the skip still counts in the analysis's run statistics.
         const now = Date.now();
         await this.reports.record(
             analysisNode,
@@ -360,6 +391,7 @@ export default class AnalysisExecutionService {
             trigger: execution.trigger,
             totalWorkNodes: 1,
             results: [result],
+            ...(execution.effects ? { effects: execution.effects } : {}),
             ...dryRunResult(options, writes, omitted),
         };
     }
@@ -385,10 +417,12 @@ export default class AnalysisExecutionService {
             console.warn(`[AnalysisExecution] Report settings unreadable, no report kept: ${error?.message ?? error}`);
             return run(options);
         }
-        if (settings.keep + settings.keepFailed === 0) return run(options);
+        // With no report kept, the run still counts in the analysis's run statistics (record
+        // keeps what the settings say) — but there is no report to trace the run for.
+        const keepsReports = settings.keep + settings.keepFailed > 0;
 
         // A detailed report keeps what ran inside the loops — unless the caller chose.
-        const metadata: AnalysisRunOptions = options.trace === undefined && settings.detailed
+        const metadata: AnalysisRunOptions = keepsReports && options.trace === undefined && settings.detailed
             ? { ...options, trace: { maxRuns: DETAILED_REPORT_MAX_RUNS } }
             : options;
         const startedAt = Date.now();
@@ -706,6 +740,11 @@ export interface AnalysisExecutionResult {
     };
     totalWorkNodes: number;
     results: WorkNodeExecutionResult[];
+    /**
+     * A live run only (not a dry run, not a replay's): what it wrote — how many times its blocks
+     * that write ran to their end, by kind (see RunEffects).
+     */
+    effects?: RunEffects;
     /**
      * A dry run only (AnalysisRunOptions.dryRun): the points the history blocks would have
      * written. The blocks it did not run are in each work node's blockFailures (reason 'dryRun').

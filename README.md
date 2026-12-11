@@ -133,6 +133,13 @@ node. The skipped run's report has the status `skipped` and the error
 `skipped: the previous run is still in progress`; `executeAnalysis` throws `AnalysisRunSkippedError`
 with that message. Dry runs and replays are never skipped, and do not hold back other runs.
 
+Triggers skipped in a row are kept as one report that counts them (`skippedCount`, from `startedAt`
+to `finishedAt`): a trigger that fires faster than its run takes one slot, and does not push the
+real runs out of the reports kept. `wouldRunOverlap(analysisId, workNodeId?)` tells, without marking
+anything, whether a run would be skipped — for a caller that would rather wait: the organ holds a
+COV change that arrives during a run and runs it once that run is over, since the change does not
+come again. `isAnalysisRunning(analysisId)` tells whether any run of the analysis is in progress.
+
 ## Alerts that notify once
 
 An analytic runs at every trigger: an IF on a condition that holds sends its mail, ticket or webhook
@@ -306,6 +313,58 @@ it (the organ on a trigger, or the API), when, how long it took, its status, and
 The api-server serves them at `/api/v1/analysis/analytics/:id/reports` (list, `/:reportId`, `DELETE`)
 and `/api/v1/analysis/contexts/:id/analytics/reports/latest`. The builder's « Historique » button
 shows them, and each analysis card shows its last run.
+
+## Run health
+
+The reports are the last few runs in detail. `spinalAnalysisHealthService` tells whether each analysis
+runs as it should, from what stays true over months.
+
+- **Run statistics.** Beside its reports, an analysis keeps one small record (`runStats`), rewritten
+  at every run that asks for a report — whatever the reports kept, `keep: 0` included: the totals by
+  status, the last run, the last success, the last failure and its first error in words, the last
+  skip, the last run that wrote something, and its last 60 runs (end, duration, status, work nodes,
+  writes). `spinalAnalysisReportService.getRunState(node)` reads it, `resetRunStats(node)` starts over.
+- **What a run wrote.** A live run counts how many times its blocks that write ran to their end, by
+  kind (`result.effects`, `RunEffects`): `history` (a timeseries point), `state` (a current value, an
+  attribute, a node, a link, a file), `external` (a mail, a ticket, an HTTP call that changes
+  something), `learn` (a model, a ledger). A block in a FOREACH counts once per element. It says the
+  block ran, not what it changed. A dry run and a replay count nothing.
+- **Run in progress.** The time a run started is noted while it lasts (`getRunState(node).runningSince`),
+  so a run that never ended shows — a block that hangs, or a process that stopped in the middle.
+- **The organs' signs of life.** An organ writes a heartbeat in its assignment record at each sync
+  (`touchOrganHeartbeat`); `listOrganStatuses()` gives every organ with what it runs and whether it
+  is alive (no heartbeat for 4 of its intervals, 2 minutes at least: not alive; an organ that never
+  wrote one: unknown).
+- **The diagnosis** (`diagnoseRunHealth`, a pure function; thresholds in `HEALTH_THRESHOLDS`). An
+  Inactive analysis has no problem. For an Active one, the most serious first:
+
+| Code | Severity | When |
+|------|----------|------|
+| `stuck` | error | a run is in progress since more than 20 × its longest recent run, and more than 1 h |
+| `organ-down` | error | every organ that runs it stopped giving signs of life |
+| `unassigned` | error | the organs run only what they are assigned, and none is assigned this analysis |
+| `failing` | error | its last run is in error |
+| `late` | error | INTERVAL_TIME: no run (or skipped trigger) since 2 intervals plus a grace; CRON: none since its last due time plus the grace. The grace is 2 minutes, or 3 × the 95th percentile of its durations. Nothing is due before its last update or activation, nor while a run is in progress |
+| `no-trigger` | warning | it is Active and nothing triggers it |
+| `no-work-node` | warning | its last run found no work node |
+| `stopped-writing` | warning | its last 3 runs wrote nothing, after at least 3 runs in a row that wrote — an analysis that writes now and then (a ticket on an anomaly) is left alone |
+| `partial` | warning | its last run had blocks in error or skipped |
+| `overlapping` | warning | 3 triggers or more skipped over its last 10 runs: its runs outlast its interval |
+| `never-ran` | info / warning | no run counted yet (a warning when nothing tells since when it should run) |
+
+`checkAnalyses(graph, { contexts? })` gives the health of every analysis — `{ moduleVersion, now,
+organs, counts, analytics }`, the most serious first — and `checkAnalysis(node)` of one. Each entry
+has its `state` (`ok`, `inactive` or the code of its most serious problem), `severity`, `problems`
+(code, message, and the figures behind it in `data`), `schedule` (the time trigger it is expected by,
+its last and next due times), `stats`, `durations` (last, average, 95th percentile, max), `runningSince`,
+`organs` and `lastReport`. It loads no report and no workflow. The api-server serves it at
+`GET /api/v1/analysis/health` (`?contextId=`) and `GET /api/v1/analysis/analytics/:id/health`; the
+builder's « Santé des exécutions » shows it.
+
+Limits: the statistics count from the first run after 3.12.0. The organ and the api-server each
+rewrite the record: two runs of the same analysis ending at the same moment in two processes can
+lose one count. An organ on an older module keeps reports but no statistics: its newest report still
+counts as a run, so the analysis is not told late.
 
 ## Replaying the past
 
