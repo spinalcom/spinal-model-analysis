@@ -1,4 +1,5 @@
 import { IConcurrencyConfig } from './IAnalysisConfigJSON';
+import { IAlgorithmParameter } from './IAlgorithmParameter';
 /**
  * In-memory representation of a workflow block for the DAG execution engine.
  * Each block wraps an algorithm and defines its ordered dependencies (inputs from other blocks).
@@ -74,6 +75,40 @@ export interface IWorkflowBlock {
      * If omitted and predicate is false, IF block output is undefined.
      */
     elseWorkflow?: ISubWorkflow;
+    /** For MACRO blocks only: the macro the block calls, and how its inputs are wired. */
+    macro?: IMacroCall;
+}
+/** What a MACRO block calls. */
+export interface IMacroCall {
+    /** The macro node's id. */
+    id: string;
+    /** The macro's name: the one it has now when it could be loaded, else the one it had at the save. */
+    name: string;
+    /**
+     * The macro input each wired input feeds: `inputNames[i]` is the input that `inputBlockIds[i]`
+     * gives. Wired by name, so a macro whose inputs change order is still fed as it was.
+     */
+    inputNames: string[];
+    /** The macro as it is now, loaded with the DAG. Absent when it could not be: `error` says why. */
+    definition?: ILoadedMacro;
+    error?: string;
+}
+/** A macro in memory: its blocks, and the blocks that stand for its inputs and parameters. */
+export interface ILoadedMacro {
+    id: string;
+    name: string;
+    /** The revision loaded: the macro's last update. */
+    revision: number;
+    blocks: IWorkflowBlock[];
+    /** The block whose output is the macro's output. */
+    outputBlockId: string;
+    /** The macro's inputs, as its MACRO_INPUT blocks declare them. */
+    inputs: {
+        name: string;
+        required: boolean;
+    }[];
+    /** The macro's parameters, as its MACRO_PARAMETER blocks declare them. */
+    parameters: IAlgorithmParameter[];
 }
 /**
  * A sub-workflow embedded inside a FOREACH / FILTER or IF block.

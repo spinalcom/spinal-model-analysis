@@ -523,6 +523,10 @@ class AnalyticNodeManagerService {
      * Blocks are topologically sorted so dependencies appear before dependents.
      * `outputBlockId`: the worknode resolver's explicit output, emitted as `outputRef`.
      */
+    /** A loaded workflow as its JSON config: the blocks of a macro's body, with its output as `outputRef`. */
+    workflowToConfig(dag) {
+        return this.dagToWorkflowConfig(dag.blocks, dag.outputBlockId);
+    }
     dagToWorkflowConfig(blocks, outputBlockId) {
         const sorted = this.topologicalSort(blocks);
         const idToRef = this.buildIdToRefMap(sorted);
@@ -553,7 +557,7 @@ class AnalyticNodeManagerService {
      * For IF blocks, strips synthetic inputBlockIds that were only added for topological ordering.
      */
     blockToConfig(block, idToRef, parentIdToRef) {
-        var _a, _b;
+        var _a, _b, _c;
         const config = {
             ref: (_a = idToRef.get(block.id)) !== null && _a !== void 0 ? _a : block.name,
             algorithmName: block.algorithmName,
@@ -565,7 +569,10 @@ class AnalyticNodeManagerService {
         // iteration collection at slot 0). Extra inputBlockIds are synthetic ordering deps the
         // factory appends (applyContainerDeps) — emitting them as declared inputs would re-wire
         // (and double-wire → "Cannot add a child twice") those edges on re-import.
-        if (block.algorithmName === 'IF' || (0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName)) {
+        if (block.macro) {
+            this.macroCallToConfig(block, config, idToRef, parentIdToRef);
+        }
+        else if (block.algorithmName === 'IF' || (0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName)) {
             const realCount = this.getRealInputCount(block);
             const realIds = block.inputBlockIds.slice(0, realCount);
             if (realIds.length > 0) {
@@ -577,10 +584,15 @@ class AnalyticNodeManagerService {
         }
         // Order-only dependencies (`after`) — emit refs, same id→ref mapping as inputs.
         if (block.orderBlockIds && block.orderBlockIds.length > 0) {
-            config.after = block.orderBlockIds.map((id) => this.idToInputRef(id, idToRef, parentIdToRef));
+            config.after = [
+                ...block.orderBlockIds.map((id) => this.idToInputRef(id, idToRef, parentIdToRef)),
+                ...((_b = config.after) !== null && _b !== void 0 ? _b : []),
+            ].filter((ref, index, all) => all.indexOf(ref) === index);
         }
-        // Parameters given by other blocks — emit refs, same id→ref mapping as inputs.
-        const parameterBlockIds = Object.entries((_b = block.parameterBlockIds) !== null && _b !== void 0 ? _b : {});
+        // Parameters given by other blocks — emit refs, same id→ref mapping as inputs. Those a MACRO
+        // block gives to a parameter its macro no longer has were emitted by macroCallToConfig.
+        const parameterBlockIds = Object.entries((_c = block.parameterBlockIds) !== null && _c !== void 0 ? _c : {})
+            .filter(([name]) => { var _a; return !((_a = block.macro) === null || _a === void 0 ? void 0 : _a.definition) || block.macro.definition.parameters.some((parameter) => parameter.name === name); });
         if (parameterBlockIds.length > 0) {
             config.parameterInputs = Object.fromEntries(parameterBlockIds.map(([name, id]) => [name, this.idToInputRef(id, idToRef, parentIdToRef)]));
         }
@@ -604,6 +616,52 @@ class AnalyticNodeManagerService {
             config.elseWorkflow = this.subWorkflowToConfig(block.elseWorkflow, idToRef);
         }
         return config;
+    }
+    /**
+     * A MACRO block's call, for its config: the macro by the name it has now, and its inputs by
+     * name, in the macro's order. What the block gave to an input or a parameter the macro no longer
+     * has is left out — nothing reads it — but the block still waits for the block that gave it
+     * (`after`), so the order of the run does not change. A macro that could not be loaded: the call
+     * as it was saved.
+     */
+    macroCallToConfig(block, config, idToRef, parentIdToRef) {
+        var _a;
+        const call = block.macro;
+        const macro = call.definition;
+        config.macro = call.name;
+        const order = macro ? macro.inputs.map((input) => input.name) : undefined;
+        const wired = [];
+        const waited = [];
+        call.inputNames.forEach((name, slot) => {
+            if (slot >= block.inputBlockIds.length)
+                return;
+            const ref = this.idToInputRef(block.inputBlockIds[slot], idToRef, parentIdToRef);
+            if (order && !order.includes(name))
+                waited.push(ref);
+            else
+                wired.push([name, ref]);
+        });
+        if (order)
+            wired.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+        if (wired.length > 0)
+            config.macroInputs = Object.fromEntries(wired);
+        if (macro) {
+            const declared = new Set(macro.parameters.map((parameter) => parameter.name));
+            if (config.parameters) {
+                const kept = Object.entries(config.parameters).filter(([name]) => declared.has(name));
+                if (kept.length > 0)
+                    config.parameters = Object.fromEntries(kept);
+                else
+                    delete config.parameters;
+            }
+            for (const [name, id] of Object.entries((_a = block.parameterBlockIds) !== null && _a !== void 0 ? _a : {})) {
+                if (!declared.has(name))
+                    waited.push(this.idToInputRef(id, idToRef, parentIdToRef));
+            }
+        }
+        const after = waited.filter((ref, index) => ref !== '$node' && waited.indexOf(ref) === index && !wired.some(([, used]) => used === ref));
+        if (after.length > 0)
+            config.after = after;
     }
     /**
      * Converts an inputBlockId back to its ref string for JSON output.

@@ -117,6 +117,30 @@ export default class WorkflowBlockManagerService {
      * @returns The in-memory DAG representation
      */
     loadWorkflowDAG(workflowNode: SpinalNode<any>): Promise<IWorkflowDAG>;
+    /** The blocks of a workflow node, without the macros its MACRO blocks call. */
+    private loadOwnBlocks;
+    /**
+     * Gives each MACRO block among `blocks` (those inside FOREACH / FILTER / IF included) the macro
+     * it calls, loaded from the graph: its blocks, with the macros they call in turn. A macro that
+     * cannot be loaded — deleted, or calling itself — leaves the reason on the block (`error`): the
+     * run of that block then fails with it, and the rest of the workflow runs.
+     *
+     * @param hint - where the macros are looked for: the workflow that calls them (see resolveMacroNode)
+     * @param memo - the macros already read for this load, by id
+     * @param stack - the macros being read, outermost first: one that comes again is a cycle
+     */
+    private attachMacros;
+    private loadMacro;
+    private readMacro;
+    /**
+     * Sets, on a MACRO block's node, the macro it calls — by the macro node's id, so a macro that
+     * is renamed is still the one called — and the macro input each wired input feeds.
+     */
+    setMacroCall(blockNode: SpinalNode<any>, call: {
+        id: string;
+        name: string;
+        inputNames: string[];
+    }): void;
     /**
      * Sets, on a workflow node (the worknode resolver), the block whose output is the workflow's
      * output — IWorkflowConfigJSON.outputRef, stored as `outputBlockId`.

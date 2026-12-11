@@ -9,7 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.resolverLeaves = void 0;
+exports.resolverLeaves = exports.calledMacroNames = exports.callsMacros = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const analysisAnchor_1 = require("../constants/analysisAnchor");
@@ -23,6 +23,9 @@ const covTarget_1 = require("./covTarget");
 const regex_1 = require("../algorithms/definitions/regex");
 const nodePath_1 = require("../algorithms/definitions/nodePath");
 const flowTypes_1 = require("./flowTypes");
+const analysisMacro_1 = require("../constants/analysisMacro");
+const macroLibrary_1 = require("./macroLibrary");
+const macroInterface_1 = require("./macroInterface");
 const spinal_env_viewer_plugin_documentation_service_1 = require("spinal-env-viewer-plugin-documentation-service");
 /** A parameter left empty: absent, null, or blank text. */
 const isBlankParameter = (value) => value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
@@ -46,10 +49,53 @@ function knownFlowTypes() {
     }
     return KNOWN_FLOW_TYPES;
 }
+/** The refs wired to a MACRO block's inputs (`macroInputs`), in the order they are written. */
+function macroInputRefs(block) {
+    const wired = block.macroInputs;
+    return wired && typeof wired === 'object' && !Array.isArray(wired) ? Object.values(wired) : [];
+}
+/** Whether any block of these workflows — those inside FOREACH / FILTER / IF included — is a MACRO block. */
+function callsMacros(...workflows) {
+    return workflows.some((workflow) => Array.isArray(workflow === null || workflow === void 0 ? void 0 : workflow.blocks) && (0, covTarget_1.allBlocks)(workflow.blocks).some((block) => (0, analysisMacro_1.isMacroBlock)(block === null || block === void 0 ? void 0 : block.algorithmName)));
+}
+exports.callsMacros = callsMacros;
+/** The names of the macros the blocks call, those inside FOREACH / FILTER / IF included, each once. */
+function calledMacroNames(blocks) {
+    if (!Array.isArray(blocks))
+        return [];
+    const names = (0, covTarget_1.allBlocks)(blocks)
+        .filter((block) => (0, analysisMacro_1.isMacroBlock)(block === null || block === void 0 ? void 0 : block.algorithmName) && typeof block.macro === 'string' && block.macro.trim() !== '')
+        .map((block) => block.macro.trim());
+    return [...new Set(names)];
+}
+exports.calledMacroNames = calledMacroNames;
+/**
+ * The blocks as the build wires them: a MACRO block's `macroInputs` (by name) laid out as ordered
+ * `inputs`, the names kept beside (setMacroCall) — so a MACRO block is wired like any other.
+ */
+function withOrderedMacroInputs(blocks) {
+    return blocks.map((block) => {
+        const copy = Object.assign({}, block);
+        if ((0, analysisMacro_1.isMacroBlock)(block.algorithmName)) {
+            const refs = macroInputRefs(block).filter((ref) => typeof ref === 'string');
+            if (refs.length > 0)
+                copy.inputs = refs;
+            else
+                delete copy.inputs;
+        }
+        for (const slot of ['subWorkflow', 'thenWorkflow', 'elseWorkflow']) {
+            const sub = block[slot];
+            if (sub && Array.isArray(sub.blocks))
+                copy[slot] = Object.assign(Object.assign({}, sub), { blocks: withOrderedMacroInputs(sub.blocks) });
+        }
+        return copy;
+    });
+}
 /** What a block waits for, in a config: its inputs, its `after` and the blocks giving its parameters. */
 function configDependencies(block) {
     const refs = [
         ...(Array.isArray(block.inputs) ? block.inputs : []),
+        ...macroInputRefs(block),
         ...(Array.isArray(block.after) ? block.after : []),
         ...(block.parameterInputs && typeof block.parameterInputs === 'object' ? Object.values(block.parameterInputs) : []),
     ];
@@ -144,9 +190,10 @@ class AnalysisFactoryService {
      *
      * Call this before createFromJSON to avoid partial writes on invalid configs.
      */
-    validateConfig(config) {
+    validateConfig(config, options = {}) {
         var _a;
         const errors = [];
+        const scope = { macros: options.macros };
         if (!config.contextName || typeof config.contextName !== 'string') {
             errors.push('Missing or invalid "contextName"');
         }
@@ -154,7 +201,7 @@ class AnalysisFactoryService {
             errors.push('Missing or invalid "analysisName"');
         }
         if (config.worknodeResolver) {
-            errors.push(...this.validateWorkflow(config.worknodeResolver, 'worknodeResolver', new Set()));
+            errors.push(...this.validateWorkflow(config.worknodeResolver, 'worknodeResolver', new Set(), scope));
             errors.push(...this.validateResolverOutput(config.worknodeResolver));
         }
         // Since 3.11.0 an analysis has one workflow after the resolver: the input workflow's blocks
@@ -167,13 +214,13 @@ class AnalysisFactoryService {
             const workflow = config[name];
             if (!workflow)
                 continue;
-            errors.push(...this.validateWorkflow(workflow, name, new Set()));
+            errors.push(...this.validateWorkflow(workflow, name, new Set(), scope));
             if (workflow.outputRef !== undefined) {
                 errors.push(`${name}: "outputRef" only applies to the worknodeResolver, whose output is the list of work nodes`);
             }
         }
         if (config.triggers) {
-            errors.push(...this.validateTriggers(config.triggers, config));
+            errors.push(...this.validateTriggers(config.triggers, config, scope));
         }
         if (config.concurrency !== undefined) {
             errors.push(...this.validateConcurrency(config.concurrency));
@@ -220,13 +267,16 @@ class AnalysisFactoryService {
      * @param config - The JSON analysis descriptor
      * @returns The created analysis SpinalNode
      */
-    createFromJSON(config, graph) {
-        var _a, _b;
+    createFromJSON(config, graph, options = {}) {
+        var _a, _b, _c;
         return __awaiter(this, void 0, void 0, function* () {
+            // The macros its MACRO blocks call: those of the graph it is created in, unless others are
+            // given (a simulation builds in a private graph and calls the building's macros).
+            const macros = (_a = options.macros) !== null && _a !== void 0 ? _a : (yield this.macrosFor(config, graph));
             // Validate before touching the database
-            const errors = this.validateConfig(config);
+            const errors = this.validateConfig(config, { macros });
             if (errors.length > 0) {
-                throw new Error(`[AnalysisFactory] Invalid config for "${(_a = config.analysisName) !== null && _a !== void 0 ? _a : '(unnamed)'}": \n` +
+                throw new Error(`[AnalysisFactory] Invalid config for "${(_b = config.analysisName) !== null && _b !== void 0 ? _b : '(unnamed)'}": \n` +
                     errors.map((e) => `  - ${e}`).join('\n'));
             }
             (0, utils_1.logMessage)(`[AnalysisFactory] Creating analysis: ${config.analysisName}`);
@@ -235,13 +285,13 @@ class AnalysisFactoryService {
             const contextNode = yield this.nodeManager.createContext(config.contextName, graph);
             (0, utils_1.logMessage)(`[AnalysisFactory] Context: ${config.contextName}`);
             // ── 2. Create analysis node (creates all mandatory sub-nodes) ──
-            const analysisNode = yield this.nodeManager.addAnalysisNode(config.analysisName, (_b = config.description) !== null && _b !== void 0 ? _b : '', contextNode, config.concurrency, config.status, config.errorPolicy, config.reports);
+            const analysisNode = yield this.nodeManager.addAnalysisNode(config.analysisName, (_c = config.description) !== null && _c !== void 0 ? _c : '', contextNode, config.concurrency, config.status, config.errorPolicy, config.reports);
             (0, utils_1.logMessage)(`[AnalysisFactory] Analysis node created: ${config.analysisName}`);
             // ── 3. Link anchor, build workflows, store triggers ──
             // validateConfig can't catch everything the build rejects (e.g. an anchor node that
             // isn't loaded), so undo the partial analysis instead of leaving it in the graph.
             try {
-                yield this.populateAnalysis(analysisNode, contextNode, config);
+                yield this.populateAnalysis(analysisNode, contextNode, config, macros);
             }
             catch (error) {
                 yield this.rollbackCreate(analysisNode, contextExisted ? undefined : contextNode);
@@ -273,12 +323,13 @@ class AnalysisFactoryService {
     updateFromJSON(analysisNode, config) {
         var _a;
         return __awaiter(this, void 0, void 0, function* () {
-            const errors = this.validateConfig(config);
+            const contextNode = yield this.nodeManager.getContextOfAnalytic(analysisNode);
+            const macros = yield this.macrosFor(config, contextNode);
+            const errors = this.validateConfig(config, { macros });
             if (errors.length > 0) {
                 throw new Error(`[AnalysisFactory] Invalid config for "${(_a = config.analysisName) !== null && _a !== void 0 ? _a : '(unnamed)'}": \n` +
                     errors.map((e) => `  - ${e}`).join('\n'));
             }
-            const contextNode = yield this.nodeManager.getContextOfAnalytic(analysisNode);
             (0, utils_1.logMessage)(`[AnalysisFactory] Updating analysis: ${analysisNode.getName().get()}`);
             // The rebuild wipes the sub-structure before recreating it, so a failing build would
             // leave a working analysis half-deleted. Snapshot it first so it can be put back.
@@ -299,7 +350,7 @@ class AnalysisFactoryService {
                 yield this.nodeManager.resetAnalysisSubNodes(analysisNode);
                 // ── 3. Recreate mandatory sub-nodes, then anchor / workflows / triggers ──
                 yield this.nodeManager.addMandatorySubNodes(analysisNode, contextNode);
-                yield this.populateAnalysis(analysisNode, contextNode, config);
+                yield this.populateAnalysis(analysisNode, contextNode, config, macros);
             }
             catch (error) {
                 if (previous)
@@ -478,7 +529,7 @@ class AnalysisFactoryService {
                 yield this.applyScalarConfig(analysisNode, snapshot);
                 yield this.nodeManager.resetAnalysisSubNodes(analysisNode);
                 yield this.nodeManager.addMandatorySubNodes(analysisNode, contextNode);
-                yield this.populateAnalysis(analysisNode, contextNode, snapshot);
+                yield this.populateAnalysis(analysisNode, contextNode, snapshot, yield this.macrosFor(snapshot, contextNode));
                 (0, utils_1.logMessage)(`[AnalysisFactory] Update failed — restored the previous definition of "${snapshot.analysisName}"`);
             }
             catch (restoreError) {
@@ -492,7 +543,7 @@ class AnalysisFactoryService {
      * trigger configs from a config object onto an analysis node whose mandatory
      * sub-nodes already exist. Shared by createFromJSON and updateFromJSON.
      */
-    populateAnalysis(analysisNode, contextNode, config) {
+    populateAnalysis(analysisNode, contextNode, config, macros) {
         return __awaiter(this, void 0, void 0, function* () {
             // ── Link anchor to target node ──
             if (config.anchorNodeId) {
@@ -502,7 +553,7 @@ class AnalysisFactoryService {
             // ── Build workflow DAGs ──
             if (config.worknodeResolver && config.worknodeResolver.blocks.length > 0) {
                 const resolverNode = yield this.nodeManager.getAnalysisWorknodeResolverNode(analysisNode);
-                const refToNode = yield this.buildWorkflow(resolverNode, contextNode, config.worknodeResolver);
+                const refToNode = yield this.buildWorkflow(resolverNode, contextNode, config.worknodeResolver, macros);
                 // The block whose output is the list of work nodes, when the config names it.
                 const outputRef = config.worknodeResolver.outputRef;
                 if (outputRef) {
@@ -516,12 +567,12 @@ class AnalysisFactoryService {
             }
             if (config.inputWorkflow && config.inputWorkflow.blocks.length > 0) {
                 const inputNode = yield this.nodeManager.getAnalysisInputNode(analysisNode);
-                yield this.buildWorkflow(inputNode, contextNode, config.inputWorkflow);
+                yield this.buildWorkflow(inputNode, contextNode, config.inputWorkflow, macros);
                 (0, utils_1.logMessage)(`[AnalysisFactory] Input workflow created (${config.inputWorkflow.blocks.length} blocks)`);
             }
             if (config.executionWorkflow && config.executionWorkflow.blocks.length > 0) {
                 const executionNode = yield this.nodeManager.getAnalysisExecutionWorkflowNode(analysisNode);
-                yield this.buildWorkflow(executionNode, contextNode, config.executionWorkflow);
+                yield this.buildWorkflow(executionNode, contextNode, config.executionWorkflow, macros);
                 (0, utils_1.logMessage)(`[AnalysisFactory] Execution workflow created (${config.executionWorkflow.blocks.length} blocks)`);
             }
             // ── Store trigger configurations ──
@@ -529,6 +580,32 @@ class AnalysisFactoryService {
                 yield this.storeTriggerConfig(analysisNode, config.triggers);
                 (0, utils_1.logMessage)(`[AnalysisFactory] Trigger config stored (${config.triggers.length} trigger(s))`);
             }
+            // ── The macros its blocks call, kept on the node: who calls a macro is read from there ──
+            const called = [config.worknodeResolver, config.inputWorkflow, config.executionWorkflow]
+                .flatMap((workflow) => calledMacroNames(workflow === null || workflow === void 0 ? void 0 : workflow.blocks))
+                .map((name) => { var _a; return (_a = macros === null || macros === void 0 ? void 0 : macros.get(name)) === null || _a === void 0 ? void 0 : _a.id; })
+                .filter((id) => typeof id === 'string');
+            (0, macroLibrary_1.writeUsedMacroIds)(analysisNode, called);
+        });
+    }
+    /**
+     * The macros a config's MACRO blocks may call — those of the graph (or of the graph a node
+     * hangs from). Undefined when the config calls none: nothing is read.
+     */
+    macrosFor(config, from) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (!callsMacros(config === null || config === void 0 ? void 0 : config.worknodeResolver, config === null || config === void 0 ? void 0 : config.inputWorkflow, config === null || config === void 0 ? void 0 : config.executionWorkflow))
+                return undefined;
+            return (0, macroLibrary_1.loadMacroCatalog)(from);
+        });
+    }
+    /**
+     * validateConfig, with the MACRO blocks checked against the macros of the graph (or of the
+     * graph a node hangs from): what createFromJSON and updateFromJSON refuse.
+     */
+    validateConfigIn(config, from) {
+        return __awaiter(this, void 0, void 0, function* () {
+            return this.validateConfig(config, { macros: yield this.macrosFor(config, from) });
         });
     }
     // ─────────────────────────────────────────────────────
@@ -568,9 +645,11 @@ class AnalysisFactoryService {
      * @param contextNode - The analysis context
      * @param workflowConfig - The JSON workflow descriptor with block definitions
      */
-    buildWorkflow(workflowNode, contextNode, workflowConfig) {
+    buildWorkflow(workflowNode, contextNode, givenConfig, macros) {
         var _a, _b, _c, _d, _e, _f, _g;
         return __awaiter(this, void 0, void 0, function* () {
+            // A MACRO block's inputs, written by name, laid out as ordered inputs: wired like the others.
+            const workflowConfig = Object.assign(Object.assign({}, givenConfig), { blocks: withOrderedMacroInputs(givenConfig.blocks) });
             // Map of ref → created SpinalNode
             const refToNode = new Map();
             // Determine which blocks are "root" (no real block inputs)
@@ -597,6 +676,7 @@ class AnalysisFactoryService {
                         registerAs: blockDef.registerAs,
                     });
                 }
+                this.applyMacroCall(blockNode, blockDef, macros);
                 refToNode.set(blockDef.ref, blockNode);
             }
             // ── Phase 1b: Build FOREACH / IF sub-workflows ──
@@ -608,7 +688,7 @@ class AnalysisFactoryService {
             // Phase 2, so the container's real inputs keep their slots).
             const containerDeps = new Map();
             const unresolvedRefs = new Set();
-            yield this.buildNestedContainers(workflowConfig.blocks, refToNode, refToNode, contextNode, new Set(), containerDeps, unresolvedRefs);
+            yield this.buildNestedContainers(workflowConfig.blocks, refToNode, refToNode, contextNode, new Set(), containerDeps, unresolvedRefs, macros);
             // Unreachable in practice (sub-blocks only report refs they resolved in an enclosing
             // scope, and here that scope is this workflow) — kept as a guard against drift.
             if (unresolvedRefs.size > 0) {
@@ -735,7 +815,7 @@ class AnalysisFactoryService {
      * @param scopeRefToNode - what nested sub-workflows can resolve: every enclosing scope plus
      *                         this one (this scope shadowing outer names)
      */
-    buildNestedContainers(blocks, refToNode, scopeRefToNode, contextNode, knownItemRefs, containerDeps, passUp) {
+    buildNestedContainers(blocks, refToNode, scopeRefToNode, contextNode, knownItemRefs, containerDeps, passUp, macros) {
         return __awaiter(this, void 0, void 0, function* () {
             for (const blockDef of blocks) {
                 const blockNode = refToNode.get(blockDef.ref);
@@ -753,7 +833,7 @@ class AnalysisFactoryService {
                             ? JSON.stringify(blockDef.concurrency)
                             : undefined,
                     });
-                    const nestedRefs = yield this.buildSubWorkflow(blockNode, contextNode, blockDef.subWorkflow, analysisWorkflowBlock_1.ITERATION_SUB_WORKFLOW_SLOT, blockDef.algorithmName, scopeRefToNode, new Set([...knownItemRefs, blockDef.itemRef]));
+                    const nestedRefs = yield this.buildSubWorkflow(blockNode, contextNode, blockDef.subWorkflow, analysisWorkflowBlock_1.ITERATION_SUB_WORKFLOW_SLOT, blockDef.algorithmName, scopeRefToNode, new Set([...knownItemRefs, blockDef.itemRef]), macros);
                     this.routeExternalRefs(blockDef, nestedRefs, refToNode, containerDeps, passUp);
                 }
                 if (blockDef.algorithmName === 'IF') {
@@ -764,7 +844,7 @@ class AnalysisFactoryService {
                     for (const [slot, label, branchConfig] of branches) {
                         if (!branchConfig)
                             continue;
-                        const nestedRefs = yield this.buildSubWorkflow(blockNode, contextNode, branchConfig, slot, label, scopeRefToNode, knownItemRefs);
+                        const nestedRefs = yield this.buildSubWorkflow(blockNode, contextNode, branchConfig, slot, label, scopeRefToNode, knownItemRefs, macros);
                         this.routeExternalRefs(blockDef, nestedRefs, refToNode, containerDeps, passUp);
                     }
                 }
@@ -784,7 +864,7 @@ class AnalysisFactoryService {
      * @returns the refs this subtree reads from enclosing scopes. The caller wires each one as
      *          an ordering dependency in the scope that owns it (see routeExternalRefs).
      */
-    buildSubWorkflow(containerNode, contextNode, subWorkflowConfig, slot, label, ancestorRefToNode, knownItemRefs) {
+    buildSubWorkflow(containerNode, contextNode, subWorkflowConfig, slot, label, ancestorRefToNode, knownItemRefs, macros) {
         var _a, _b;
         return __awaiter(this, void 0, void 0, function* () {
             const refToNode = new Map();
@@ -796,12 +876,13 @@ class AnalysisFactoryService {
                     name: (_b = blockDef.name) !== null && _b !== void 0 ? _b : blockDef.ref,
                     registerAs: blockDef.registerAs,
                 });
+                this.applyMacroCall(subBlockNode, blockDef, macros);
                 refToNode.set(blockDef.ref, subBlockNode);
             }
             // Phase 1b: Build nested containers (after all siblings exist, so a nested sub-block
             // may reference a sibling declared later in this sub-workflow).
             const scopeRefToNode = new Map([...ancestorRefToNode, ...refToNode]);
-            yield this.buildNestedContainers(subWorkflowConfig.blocks, refToNode, scopeRefToNode, contextNode, knownItemRefs, containerDeps, externalRefs);
+            yield this.buildNestedContainers(subWorkflowConfig.blocks, refToNode, scopeRefToNode, contextNode, knownItemRefs, containerDeps, externalRefs, macros);
             // Phase 2: Wire dependencies and build inputBlockIds
             for (const blockDef of subWorkflowConfig.blocks) {
                 if (!blockDef.inputs || blockDef.inputs.length === 0)
@@ -943,6 +1024,192 @@ class AnalysisFactoryService {
         }
     }
     // ─────────────────────────────────────────────────────
+    //  MACROS
+    // ─────────────────────────────────────────────────────
+    /**
+     * Keeps, on a MACRO block's node, the macro it calls (by the macro node's id) and the names of
+     * the macro inputs its inputs feed, in their order. A no-op for any other block.
+     */
+    applyMacroCall(blockNode, blockDef, macros) {
+        if (!(0, analysisMacro_1.isMacroBlock)(blockDef.algorithmName))
+            return;
+        const name = typeof blockDef.macro === 'string' ? blockDef.macro.trim() : '';
+        const entry = macros === null || macros === void 0 ? void 0 : macros.get(name);
+        if (!entry) {
+            throw new Error(`[AnalysisFactory] Block "${blockDef.ref}" calls the macro "${name}", which does not exist.`);
+        }
+        const wired = blockDef.macroInputs && typeof blockDef.macroInputs === 'object' ? blockDef.macroInputs : {};
+        const inputNames = Object.entries(wired).filter(([, ref]) => typeof ref === 'string').map(([input]) => input);
+        this.blockManager.setMacroCall(blockNode, { id: entry.id, name, inputNames });
+    }
+    /**
+     * Builds a macro's blocks under its body node, like a workflow of an analysis, and names the
+     * body's output block (`outputRef`, else its one last block). The config must have passed
+     * validateMacro. Returns the ids of the macros its blocks call.
+     */
+    buildMacroBody(bodyNode, contextNode, config, macros) {
+        var _a;
+        return __awaiter(this, void 0, void 0, function* () {
+            const refToNode = yield this.buildWorkflow(bodyNode, contextNode, { blocks: config.blocks }, macros);
+            const outputRef = (_a = config.outputRef) !== null && _a !== void 0 ? _a : resolverLeaves(config.blocks)[0];
+            const outputNode = outputRef ? refToNode.get(outputRef) : undefined;
+            if (!outputNode)
+                throw new Error(`[AnalysisFactory] macro "${config.name}": outputRef "${outputRef}" does not match any block ref`);
+            this.blockManager.setWorkflowOutputBlockId(bodyNode, outputNode.getId().get());
+            return calledMacroNames(config.blocks)
+                .map((name) => { var _a; return (_a = macros.get(name)) === null || _a === void 0 ? void 0 : _a.id; })
+                .filter((id) => typeof id === 'string');
+        });
+    }
+    /**
+     * Checks a macro as a save would, without touching the graph: its name, its blocks (as the
+     * blocks of a workflow, MACRO_INPUT and MACRO_PARAMETER accepted at their top level), its
+     * inputs and parameters (named, each name once), its output, and that it does not end up
+     * calling itself through the macros it calls. `macros` is the library it is saved in;
+     * `replaces` is the name it has there when it is an update (it may be renamed).
+     */
+    validateMacro(config, macros, options = {}) {
+        const errors = [];
+        const name = typeof (config === null || config === void 0 ? void 0 : config.name) === 'string' ? config.name.trim() : '';
+        if (!name)
+            errors.push('macro: missing or invalid "name"');
+        else if (name !== config.name)
+            errors.push('macro: "name" must not start or end with a space');
+        else if (name.length > 120)
+            errors.push('macro: "name" is too long (120 characters at most)');
+        if ((config === null || config === void 0 ? void 0 : config.description) !== undefined && typeof config.description !== 'string')
+            errors.push('macro: "description" must be a text');
+        if (!config || !Array.isArray(config.blocks)) {
+            errors.push('macro: "blocks" must be an array');
+            return errors;
+        }
+        if (config.blocks.length === 0)
+            errors.push('macro: a macro needs at least one block');
+        // Its own entry is left out: a block of the macro that calls it is said to call itself.
+        const others = new Map([...macros].filter(([key]) => key !== name && key !== options.replaces));
+        const own = new Set([name, options.replaces].filter((value) => !!value));
+        errors.push(...this.validateWorkflow({ blocks: config.blocks }, 'macro', new Set(), { macros: others, macro: { name } })
+            // A call to itself reads as an unknown macro in a library without it.
+            .map((error) => {
+            const selfCall = /^(.*): unknown macro "(.*?)"/.exec(error);
+            return selfCall && own.has(selfCall[2]) ? `${selfCall[1]}: the macro calls itself` : error;
+        }));
+        errors.push(...this.validateMacroInterface(config.blocks));
+        errors.push(...this.validateMacroOutput(config));
+        // A macro it calls that calls it back (through any number of macros) would never end.
+        for (const called of calledMacroNames(config.blocks)) {
+            const path = this.pathToAny(called, own, others, [called]);
+            if (path) {
+                errors.push(`macro: it calls the macro "${called}", which ${path.length > 1 ? `(through ${path.slice(1).map((step) => `"${step}"`).join(' → ')}) ` : ''}` +
+                    'calls this macro: they would call each other in a cycle');
+            }
+        }
+        return errors;
+    }
+    /** The macros from `from` to one of `targets` through `uses`, `from` first — or undefined when none leads there. */
+    pathToAny(from, targets, macros, path, seen = new Set()) {
+        var _a, _b;
+        if (seen.has(from))
+            return undefined;
+        seen.add(from);
+        for (const next of (_b = (_a = macros.get(from)) === null || _a === void 0 ? void 0 : _a.signature.uses) !== null && _b !== void 0 ? _b : []) {
+            if (targets.has(next))
+                return path;
+            const further = this.pathToAny(next, targets, macros, [...path, next], seen);
+            if (further)
+                return further;
+        }
+        return undefined;
+    }
+    /** The MACRO_INPUT and MACRO_PARAMETER blocks of a macro: each names what it declares, once. */
+    validateMacroInterface(blocks) {
+        const errors = [];
+        for (const [algorithm, what, read] of [
+            [analysisMacro_1.MACRO_INPUT_BLOCK_NAME, 'input', macroInterface_1.macroInputOf],
+            [analysisMacro_1.MACRO_PARAMETER_BLOCK_NAME, 'parameter', macroInterface_1.macroParameterOf],
+        ]) {
+            const seen = new Map();
+            for (const block of blocks.filter((candidate) => (candidate === null || candidate === void 0 ? void 0 : candidate.algorithmName) === algorithm && typeof candidate.ref === 'string')) {
+                const declared = read(block.parameters);
+                if (!declared.name)
+                    continue; // the missing required "name" is already reported
+                const first = seen.get(declared.name);
+                if (first)
+                    errors.push(`macro.${block.ref}: the ${what} "${declared.name}" is already declared by "${first}"`);
+                else
+                    seen.set(declared.name, block.ref);
+            }
+        }
+        return errors;
+    }
+    /**
+     * A macro's output: the block its `outputRef` names — a top-level block — or else the one
+     * block no other block uses.
+     */
+    validateMacroOutput(config) {
+        const refs = config.blocks.map((block) => block === null || block === void 0 ? void 0 : block.ref).filter((ref) => typeof ref === 'string');
+        if (config.outputRef !== undefined) {
+            if (typeof config.outputRef !== 'string' || !refs.includes(config.outputRef)) {
+                return [
+                    `macro: outputRef ${JSON.stringify(config.outputRef)} does not match any block ref of the macro` +
+                        (typeof config.outputRef === 'string' ? didYouMean(config.outputRef, refs) : ''),
+                ];
+            }
+            return [];
+        }
+        const leaves = resolverLeaves(config.blocks.filter((block) => block && typeof block.ref === 'string'));
+        if (leaves.length === 1 || config.blocks.length === 0)
+            return [];
+        return [
+            `macro: ${leaves.length} blocks are used by no other block (${leaves.map((ref) => `"${ref}"`).join(', ')}) — ` +
+                'set "outputRef" to the one whose output is the macro\'s output',
+        ];
+    }
+    /**
+     * What a macro looks like from outside (IMacroSignature), read from its config: its inputs and
+     * parameters from its MACRO_INPUT / MACRO_PARAMETER blocks, the type of its output block,
+     * whether one of its blocks writes, and the macros it calls. `macros` gives those of the macros
+     * it calls. The config must have passed validateMacro.
+     */
+    macroSignature(config, macros) {
+        var _a;
+        const top = config.blocks.filter((block) => block && typeof block.ref === 'string');
+        const outputRef = (_a = config.outputRef) !== null && _a !== void 0 ? _a : resolverLeaves(top)[0];
+        const outputBlock = top.find((block) => block.ref === outputRef);
+        const writes = (0, covTarget_1.allBlocks)(config.blocks).some((block) => this.blockWrites(block, macros));
+        return {
+            name: config.name,
+            description: typeof config.description === 'string' ? config.description : '',
+            inputs: (0, macroInterface_1.inDeclaredOrder)(top.filter((block) => block.algorithmName === analysisMacro_1.MACRO_INPUT_BLOCK_NAME).map((block) => (0, macroInterface_1.macroInputOf)(block.parameters))),
+            parameters: (0, macroInterface_1.inDeclaredOrder)(top.filter((block) => block.algorithmName === analysisMacro_1.MACRO_PARAMETER_BLOCK_NAME).map((block) => (0, macroInterface_1.macroParameterOf)(block.parameters))),
+            outputType: outputBlock ? this.outputTypeOf(outputBlock, macros) : 'any',
+            writes,
+            uses: calledMacroNames(config.blocks),
+        };
+    }
+    /** Whether a block writes or acts outside — it does not run in an execution that writes nothing —, or calls a macro that does. */
+    blockWrites(block, macros) {
+        var _a, _b, _c;
+        if (!block || typeof block.algorithmName !== 'string')
+            return false;
+        if ((0, analysisMacro_1.isMacroBlock)(block.algorithmName))
+            return ((_b = macros === null || macros === void 0 ? void 0 : macros.get(String((_a = block.macro) !== null && _a !== void 0 ? _a : '').trim())) === null || _b === void 0 ? void 0 : _b.signature.writes) === true;
+        if (!this.registry.has(block.algorithmName))
+            return false;
+        return (0, core_1.dryRunBehaviourOf)(this.registry.get(block.algorithmName), ((_c = block.parameters) !== null && _c !== void 0 ? _c : {})) === 'held';
+    }
+    /** A macro as a block's definition: what its MACRO block's parameters are checked against. */
+    macroAsDefinition(signature) {
+        return {
+            name: `the macro "${signature.name}"`,
+            description: signature.description,
+            inputs: signature.inputs.map((input) => ({ name: input.name, types: [input.type], description: input.description, required: input.required })),
+            outputType: signature.outputType,
+            parameters: signature.parameters,
+            run: () => __awaiter(this, void 0, void 0, function* () { return undefined; }),
+        };
+    }
+    // ─────────────────────────────────────────────────────
     //  HELPERS
     // ─────────────────────────────────────────────────────
     /**
@@ -966,7 +1233,7 @@ class AnalysisFactoryService {
     /**
      * Validates a workflow config (top-level: worknodeResolver, inputWorkflow, executionWorkflow).
      */
-    validateWorkflow(workflow, path, parentItemRefs) {
+    validateWorkflow(workflow, path, parentItemRefs, scope = {}) {
         const errors = [];
         if (!workflow.blocks || !Array.isArray(workflow.blocks)) {
             errors.push(`${path}: "blocks" must be an array`);
@@ -986,7 +1253,7 @@ class AnalysisFactoryService {
                 errors.push(`${path}: duplicate block ref "${block.ref}"`);
             }
             refs.add(block.ref);
-            refTypes.set(block.ref, this.outputTypeOf(block));
+            refTypes.set(block.ref, this.outputTypeOf(block, scope.macros));
             if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) && block.itemRef) {
                 knownItemRefs.add(block.itemRef);
             }
@@ -995,18 +1262,28 @@ class AnalysisFactoryService {
         for (const block of workflow.blocks) {
             if (!block.ref)
                 continue;
-            errors.push(...this.validateBlock(block, refs, knownItemRefs, `${path}.${block.ref}`, refTypes));
+            errors.push(...this.validateBlock(block, refs, knownItemRefs, `${path}.${block.ref}`, refTypes, scope));
         }
         return errors;
     }
     /**
      * What a block outputs, as far as the blocks it feeds are concerned: its algorithm's
      * outputType — but "any" for a FOREACH / FILTER / IF, whose output depends on what runs inside
-     * (the builder gives their outputs no type either), and for an unknown algorithm.
+     * (the builder gives their outputs no type either), and for an unknown algorithm. A MACRO
+     * block outputs what its macro's output block does (`macros` says; "any" without it), a
+     * MACRO_INPUT / MACRO_PARAMETER the type it declares.
      */
-    outputTypeOf(block) {
+    outputTypeOf(block, macros) {
+        var _a, _b;
         if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) || block.algorithmName === 'IF')
             return 'any';
+        if ((0, analysisMacro_1.isMacroBlock)(block.algorithmName)) {
+            return (_b = (_a = macros === null || macros === void 0 ? void 0 : macros.get(typeof block.macro === 'string' ? block.macro.trim() : '')) === null || _a === void 0 ? void 0 : _a.signature.outputType) !== null && _b !== void 0 ? _b : 'any';
+        }
+        if (block.algorithmName === analysisMacro_1.MACRO_INPUT_BLOCK_NAME)
+            return (0, macroInterface_1.macroInputOf)(block.parameters).type;
+        if (block.algorithmName === analysisMacro_1.MACRO_PARAMETER_BLOCK_NAME)
+            return (0, macroInterface_1.macroParameterOf)(block.parameters).type;
         return this.registry.has(block.algorithmName) ? this.registry.get(block.algorithmName).outputType : 'any';
     }
     isKnownFlowType(type) {
@@ -1102,7 +1379,7 @@ class AnalysisFactoryService {
     /**
      * Validates a single block definition.
      */
-    validateBlock(block, availableRefs, knownItemRefs, path, refTypes) {
+    validateBlock(block, availableRefs, knownItemRefs, path, refTypes, scope = {}) {
         const errors = [];
         if (!block.algorithmName || typeof block.algorithmName !== 'string') {
             errors.push(`${path}: missing or invalid "algorithmName"`);
@@ -1114,18 +1391,32 @@ class AnalysisFactoryService {
         else if (this.registry.get(block.algorithmName).deprecated) {
             errors.push(`${path}: ${block.algorithmName} is no longer accepted: ${this.registry.get(block.algorithmName).deprecated}`);
         }
+        else if ((0, analysisMacro_1.isMacroBlock)(block.algorithmName)) {
+            errors.push(...this.validateMacroCall(block, availableRefs, knownItemRefs, path, refTypes, scope));
+        }
         else {
             const definition = this.registry.get(block.algorithmName);
             errors.push(...this.validateParameters(block, definition, path));
             errors.push(...this.validateParameterInputs(block, definition, availableRefs, knownItemRefs, path, refTypes));
             errors.push(...this.validateInputs(block, definition, knownItemRefs, refTypes, path));
+            if ((0, analysisMacro_1.isMacroInterfaceBlock)(block.algorithmName)) {
+                if (!scope.macro) {
+                    errors.push(`${path}: ${block.algorithmName} only applies inside a macro, where it gives what the block that calls the macro ${block.algorithmName === analysisMacro_1.MACRO_INPUT_BLOCK_NAME ? 'wired' : 'set'}`);
+                }
+                else if (scope.nested) {
+                    errors.push(`${path}: ${block.algorithmName} must be at the top level of the macro's blocks, not inside a FOREACH / FILTER / IF (the blocks inside can read it)`);
+                }
+            }
+        }
+        if (!(0, analysisMacro_1.isMacroBlock)(block.algorithmName) && (block.macro !== undefined || block.macroInputs !== undefined)) {
+            errors.push(`${path}: "macro" and "macroInputs" only apply to a MACRO block`);
         }
         if (block.registerAs !== undefined) {
             errors.push(`${path}: "registerAs" is no longer accepted (3.11.0): registers are gone — link the block straight to ` +
                 'the blocks that use its output, and name it in a COV trigger with "blockRef"');
         }
         // Validate inputs
-        if (block.inputs) {
+        if (Array.isArray(block.inputs)) {
             for (const inputRef of block.inputs) {
                 if (inputRef === '$node')
                     continue;
@@ -1167,7 +1458,7 @@ class AnalysisFactoryService {
                 if (block.itemRef && availableRefs.has(block.itemRef)) {
                     errors.push(`${path}: itemRef "${block.itemRef}" conflicts with an existing block ref`);
                 }
-                errors.push(...this.validateSubWorkflow(block.subWorkflow, availableRefs, knownItemRefs, `${path}.subWorkflow`, refTypes));
+                errors.push(...this.validateSubWorkflow(block.subWorkflow, availableRefs, knownItemRefs, `${path}.subWorkflow`, refTypes, scope));
             }
         }
         // IF validation
@@ -1179,10 +1470,10 @@ class AnalysisFactoryService {
                 errors.push(`${path}: IF block must have at least "thenWorkflow" or "elseWorkflow"`);
             }
             if (block.thenWorkflow) {
-                errors.push(...this.validateSubWorkflow(block.thenWorkflow, availableRefs, knownItemRefs, `${path}.thenWorkflow`, refTypes));
+                errors.push(...this.validateSubWorkflow(block.thenWorkflow, availableRefs, knownItemRefs, `${path}.thenWorkflow`, refTypes, scope));
             }
             if (block.elseWorkflow) {
-                errors.push(...this.validateSubWorkflow(block.elseWorkflow, availableRefs, knownItemRefs, `${path}.elseWorkflow`, refTypes));
+                errors.push(...this.validateSubWorkflow(block.elseWorkflow, availableRefs, knownItemRefs, `${path}.elseWorkflow`, refTypes, scope));
             }
         }
         return errors;
@@ -1321,8 +1612,9 @@ class AnalysisFactoryService {
      * Validates a sub-workflow (FOREACH subWorkflow, IF thenWorkflow/elseWorkflow).
      * Sub-blocks can reference: local refs, parent refs, and known item refs.
      */
-    validateSubWorkflow(subWorkflow, parentRefs, parentItemRefs, path, parentTypes) {
+    validateSubWorkflow(subWorkflow, parentRefs, parentItemRefs, path, parentTypes, outerScope = {}) {
         const errors = [];
+        const scope = Object.assign(Object.assign({}, outerScope), { nested: true });
         if (!subWorkflow.blocks || !Array.isArray(subWorkflow.blocks)) {
             errors.push(`${path}: "blocks" must be an array`);
             return errors;
@@ -1344,7 +1636,7 @@ class AnalysisFactoryService {
                 errors.push(`${path}: duplicate block ref "${block.ref}"`);
             }
             localRefs.add(block.ref);
-            refTypes.set(block.ref, this.outputTypeOf(block));
+            refTypes.set(block.ref, this.outputTypeOf(block, scope.macros));
             if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) && block.itemRef) {
                 knownItemRefs.add(block.itemRef);
             }
@@ -1359,14 +1651,85 @@ class AnalysisFactoryService {
         for (const block of subWorkflow.blocks) {
             if (!block.ref)
                 continue;
-            errors.push(...this.validateBlock(block, allRefs, knownItemRefs, `${path}.${block.ref}`, refTypes));
+            errors.push(...this.validateBlock(block, allRefs, knownItemRefs, `${path}.${block.ref}`, refTypes, scope));
         }
+        return errors;
+    }
+    /**
+     * Validates a MACRO block: the macro it names, its inputs wired by name (`macroInputs`) — each
+     * one an input of the macro, fed by a ref of a type it takes, every required one wired — and
+     * its parameters, checked against the macro's like any block's against its algorithm's. Without
+     * a library (`scope.macros`), only what does not need the macro: its name and the refs.
+     */
+    validateMacroCall(block, availableRefs, knownItemRefs, path, refTypes, scope) {
+        const errors = [];
+        if (block.inputs !== undefined && !(Array.isArray(block.inputs) && block.inputs.length === 0)) {
+            errors.push(`${path}: a MACRO block wires its macro's inputs by name — "macroInputs": { "<input>": "<ref>" } — not with "inputs"`);
+        }
+        const name = typeof block.macro === 'string' ? block.macro.trim() : '';
+        if (!name)
+            errors.push(`${path}: a MACRO block must name the macro it calls ("macro")`);
+        const given = block.macroInputs;
+        if (given !== undefined && (!given || typeof given !== 'object' || Array.isArray(given))) {
+            errors.push(`${path}: "macroInputs" must be an object of input name → block ref`);
+            return errors;
+        }
+        const wired = (given !== null && given !== void 0 ? given : {});
+        const resolved = new Map();
+        for (const [input, ref] of Object.entries(wired)) {
+            if (typeof ref !== 'string' || ref.trim() === '') {
+                errors.push(`${path}: macroInputs.${input} must be a block ref, got ${JSON.stringify(ref)}`);
+            }
+            else if (ref === block.ref) {
+                errors.push(`${path}: macroInputs.${input} references the block itself`);
+            }
+            else if (ref !== '$node' && !knownItemRefs.has(ref) && !availableRefs.has(ref)) {
+                errors.push(`${path}: macroInputs.${input} "${ref}" does not resolve to a known block ref, itemRef, or "$node"` +
+                    didYouMean(ref, [...availableRefs, ...knownItemRefs]));
+            }
+            else {
+                resolved.set(input, ref);
+            }
+        }
+        if (!name || !scope.macros)
+            return errors;
+        const entry = scope.macros.get(name);
+        if (!entry) {
+            errors.push(`${path}: unknown macro "${name}"${didYouMean(name, [...scope.macros.keys()])}`);
+            return errors;
+        }
+        const signature = entry.signature;
+        const declared = new Map(signature.inputs.map((input) => [input.name, input]));
+        for (const input of Object.keys(wired)) {
+            const expected = declared.get(input);
+            if (!expected) {
+                const names = [...declared.keys()];
+                errors.push(`${path}: macroInputs names an unknown input "${input}" of the macro "${name}"${didYouMean(input, names)}` +
+                    (names.length ? ` (its inputs: ${names.join(', ')})` : ' (it takes no input)'));
+                continue;
+            }
+            const ref = resolved.get(input);
+            if (ref === undefined)
+                continue;
+            const source = this.typeOfRef(ref, knownItemRefs, refTypes);
+            if (!this.canFeed(source, [expected.type])) {
+                errors.push(`${path}: the macro "${name}"'s input "${input}" takes ${expected.type}, but "${ref}" gives ${source}`);
+            }
+        }
+        for (const input of signature.inputs) {
+            if (input.required && !(input.name in wired)) {
+                errors.push(`${path}: the macro "${name}"'s input "${input.name}" (${input.type}) is not wired`);
+            }
+        }
+        const definition = this.macroAsDefinition(signature);
+        errors.push(...this.validateParameters(block, definition, path));
+        errors.push(...this.validateParameterInputs(block, definition, availableRefs, knownItemRefs, path, refTypes));
         return errors;
     }
     /**
      * Validates trigger configurations.
      */
-    validateTriggers(triggers, config) {
+    validateTriggers(triggers, config, scope = {}) {
         const errors = [];
         for (let i = 0; i < triggers.length; i++) {
             const trigger = triggers[i];
@@ -1396,7 +1759,7 @@ class AnalysisFactoryService {
                 }
             }
             if (trigger.type === 'COV') {
-                errors.push(...this.validateCOVTarget(trigger, config, path));
+                errors.push(...this.validateCOVTarget(trigger, config, path, scope));
                 if (trigger.threshold !== undefined && typeof trigger.threshold !== 'number') {
                     errors.push(`${path}: COV "threshold" must be a number when provided`);
                 }
@@ -1410,7 +1773,7 @@ class AnalysisFactoryService {
      * GET_ATTRIBUTE_MODEL), and whose blocks before it write nothing — the organ runs them, writing
      * nothing, to get the value to bind. A register (`inputRegister`) is refused since 3.11.0.
      */
-    validateCOVTarget(trigger, config, path) {
+    validateCOVTarget(trigger, config, path, scope = {}) {
         var _a;
         const hasRegister = typeof trigger.inputRegister === 'string' && trigger.inputRegister.trim().length > 0;
         if (trigger.blockRef === undefined) {
@@ -1440,7 +1803,7 @@ class AnalysisFactoryService {
                 '(or ENDPOINT_NODE_CURRENT_VALUE_MODEL / GET_ATTRIBUTE_MODEL)');
             return errors;
         }
-        const type = this.outputTypeOf(target);
+        const type = this.outputTypeOf(target, scope.macros);
         if (this.isKnownFlowType(type) && !['any', 'spinalnode', 'spinalattribute'].includes((0, flowTypes_1.flowTypeKey)(type))) {
             errors.push(`${path}: COV blockRef "${ref}" gives ${type}, which cannot be watched — name the block that gives the ` +
                 'endpoint node, or ENDPOINT_NODE_CURRENT_VALUE_MODEL / GET_ATTRIBUTE_MODEL');
@@ -1448,9 +1811,8 @@ class AnalysisFactoryService {
         // To bind, the organ runs the blocks before the target writing nothing: one that writes or
         // acts would not run, and the target would get nothing.
         const writers = (0, covTarget_1.allBlocks)((0, covTarget_1.upstreamRefs)(blocks, ref))
-            .filter((block) => typeof block.algorithmName === 'string' && this.registry.has(block.algorithmName))
-            .filter((block) => { var _a; return (0, core_1.dryRunBehaviourOf)(this.registry.get(block.algorithmName), ((_a = block.parameters) !== null && _a !== void 0 ? _a : {})) === 'held'; })
-            .map((block) => `"${block.ref}" (${block.algorithmName})`);
+            .filter((block) => this.blockWrites(block, scope.macros))
+            .map((block) => `"${block.ref}" (${(0, analysisMacro_1.isMacroBlock)(block.algorithmName) ? `the macro "${block.macro}"` : block.algorithmName})`);
         if (writers.length > 0) {
             errors.push(`${path}: COV blockRef "${ref}" depends on ${writers.join(', ')}, which write(s) or act(s): to bind, the ` +
                 `blocks before "${ref}" run writing nothing, so it would get no value — make it depend on blocks that only read`);

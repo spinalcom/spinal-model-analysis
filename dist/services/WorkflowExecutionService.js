@@ -16,6 +16,7 @@ const serialization_1 = require("./serialization");
 const parameterValues_1 = require("./parameterValues");
 const concurrency_1 = require("./concurrency");
 const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
+const analysisMacro_1 = require("../constants/analysisMacro");
 /**
  * Reserved block ID that is always pre-seeded in blockOutputs with the context work node.
  * Blocks that need the work node can reference this in their inputBlockIds.
@@ -93,9 +94,13 @@ function describeFailurePlace(failure) {
     var _a;
     if (!((_a = failure.within) === null || _a === void 0 ? void 0 : _a.length))
         return '';
-    const steps = failure.within.map((step) => (step.branch
-        ? `${step.blockName} ${step.branch}`
-        : `${step.blockName} #${step.index + 1}${step.item !== undefined ? ` « ${step.item} »` : ''}`));
+    const steps = failure.within.map((step) => {
+        if (step.macro !== undefined)
+            return `${step.blockName} (macro « ${step.macro} »)`;
+        return step.branch
+            ? `${step.blockName} ${step.branch}`
+            : `${step.blockName} #${step.index + 1}${step.item !== undefined ? ` « ${step.item} »` : ''}`;
+    });
     return ` (in ${steps.join(' › ')})`;
 }
 exports.describeFailurePlace = describeFailurePlace;
@@ -157,10 +162,10 @@ class WorkflowExecutionService {
                     continue;
                 }
                 try {
-                    const heldBack = yield this.executeBlock(block, context);
-                    if (heldBack) {
+                    const noOutput = yield this.executeBlock(block, context);
+                    if (noOutput) {
                         unavailableIds.add(block.id);
-                        this.recordFailure(context, block, heldBack);
+                        this.recordFailure(context, block, noOutput);
                     }
                 }
                 catch (error) {
@@ -196,7 +201,10 @@ class WorkflowExecutionService {
     // ─────────────────────────────────────────────────────
     //  BLOCK EXECUTION
     // ─────────────────────────────────────────────────────
-    /** Runs one block. Returns why, when a replay or an execution that writes nothing held it back (it did not run). */
+    /**
+     * Runs one block. Returns why, when it gave nothing without failing: a replay or an execution
+     * that writes nothing held it back (it did not run), or it is a MACRO whose output block gave nothing.
+     */
     executeBlock(block, context) {
         return __awaiter(this, void 0, void 0, function* () {
             try {
@@ -219,6 +227,10 @@ class WorkflowExecutionService {
                     yield this.executeIf(block, inputs, context);
                     this.registerOutput(block, context);
                     return;
+                }
+                // ── MACRO (a workflow defined once, run in a scope of its own) ──
+                if (block.algorithmName === analysisMacro_1.MACRO_BLOCK_NAME) {
+                    return yield this.executeMacro(block, inputs, context);
                 }
                 // ── Normal algorithm execution ──
                 return yield this.executeNormalBlock(block, inputs, context);
@@ -344,6 +356,7 @@ class WorkflowExecutionService {
             subWorkflows: context.subWorkflows ? [] : undefined,
             notes: context.notes,
             place: [...((_a = context.place) !== null && _a !== void 0 ? _a : []), step],
+            macroCall: context.macroCall,
         };
     }
     /**
@@ -440,6 +453,89 @@ class WorkflowExecutionService {
         });
     }
     /**
+     * Handles MACRO: runs the blocks of the macro the block calls, as the macro is now (loaded with
+     * the workflow, see WorkflowBlockManagerService.loadWorkflowDAG).
+     *
+     * The macro runs in a scope of its own: its blocks read its inputs (MACRO_INPUT, by name, from
+     * what the block wired), its parameters (MACRO_PARAMETER, from the block's parameters — static
+     * or given by a block) and the work node, never the blocks around the MACRO block. The output
+     * of the macro's output block is the block's output.
+     *
+     * Failures inside are passed up with the macro as their place, like a FOREACH's. When the
+     * output block gave nothing, so does the MACRO block: held back when a replay or an execution
+     * that writes nothing held the output block (or a block before it), else skipped — and the
+     * blocks that wait for it are skipped in turn.
+     */
+    executeMacro(block, inputs, context) {
+        var _a, _b, _c, _d, _e;
+        return __awaiter(this, void 0, void 0, function* () {
+            const call = block.macro;
+            if (!call)
+                throw new Error('the block names no macro');
+            const macro = call.definition;
+            if (!macro)
+                throw new Error((_a = call.error) !== null && _a !== void 0 ? _a : `the macro "${call.name}" could not be loaded`);
+            const depth = ((_b = context.place) !== null && _b !== void 0 ? _b : []).filter((step) => step.macro !== undefined).length;
+            if (depth >= analysisMacro_1.MAX_MACRO_DEPTH) {
+                throw new Error(`macros called from macros ${analysisMacro_1.MAX_MACRO_DEPTH} deep — do they call each other in a cycle?`);
+            }
+            // What the block wired, by the name of the macro input it feeds. An input the macro no
+            // longer has is not read by anything.
+            const wired = new Map();
+            call.inputNames.forEach((name, slot) => {
+                if (slot < inputs.length)
+                    wired.set(name, inputs[slot]);
+            });
+            const parameters = this.resolveParameters(block, macro.parameters, context);
+            const step = { blockId: block.id, blockName: block.name, index: 0, macro: macro.name };
+            const subContext = {
+                workNode: context.workNode,
+                inputRegisters: new Map(),
+                blockOutputs: new Map(),
+                execution: context.execution,
+                // Always collected, even when the caller collects none (the `stop` policy): they say
+                // why the output block gave nothing.
+                failures: [],
+                subWorkflows: context.subWorkflows ? [] : undefined,
+                notes: context.notes,
+                place: [...((_c = context.place) !== null && _c !== void 0 ? _c : []), step],
+                macroCall: { macro: macro.name, caller: block.name, inputs: wired, parameters },
+            };
+            const trace = this.openTrace(context, block, macro.blocks.map((inner) => inner.name), 1);
+            if (trace)
+                trace.macro = macro.name;
+            yield this.executeDAG({ blocks: macro.blocks }, subContext);
+            const inner = (_d = subContext.failures) !== null && _d !== void 0 ? _d : [];
+            this.passFailuresUp(context, subContext, step);
+            trace === null || trace === void 0 ? void 0 : trace.runs.push(this.traceRun(macro.blocks, subContext, { index: 0 }));
+            if (subContext.blockOutputs.has(macro.outputBlockId)) {
+                context.blockOutputs.set(block.id, subContext.blockOutputs.get(macro.outputBlockId));
+                return undefined;
+            }
+            // The output block gave nothing: say why, from the block that first gave nothing before it.
+            const byId = new Map(inner.map((failure) => [failure.blockId, failure]));
+            let cause = byId.get(macro.outputBlockId);
+            const seen = new Set();
+            while ((cause === null || cause === void 0 ? void 0 : cause.reason) === 'skipped' && cause.blockedBy && !seen.has(cause.blockedBy) && byId.has(cause.blockedBy)) {
+                seen.add(cause.blockedBy);
+                cause = byId.get(cause.blockedBy);
+            }
+            if ((cause === null || cause === void 0 ? void 0 : cause.reason) === 'replay' && cause.replay)
+                return { reason: 'replay', replay: cause.replay };
+            if ((cause === null || cause === void 0 ? void 0 : cause.reason) === 'dryRun') {
+                return {
+                    reason: 'dryRun',
+                    dryRun: {
+                        behaviour: 'held',
+                        input: (0, serialization_1.compactValue)(Object.fromEntries(wired), exports.DRY_RUN_INPUT_LIMITS),
+                        parameters: Object.assign({}, parameters),
+                    },
+                };
+            }
+            return { reason: 'skipped', blockedBy: (_e = cause === null || cause === void 0 ? void 0 : cause.blockId) !== null && _e !== void 0 ? _e : macro.outputBlockId };
+        });
+    }
+    /**
      * Executes a normal (non-special) block by calling its algorithm from the registry.
      */
     executeNormalBlock(block, inputs, context) {
@@ -484,7 +580,7 @@ class WorkflowExecutionService {
                 }
             }
             // Build algorithm run context
-            const algContext = Object.assign(Object.assign({ selfNode: context.workNode, execution: context.execution, inputCount: inputs.length, blockName: block.name }, (((_c = context.place) === null || _c === void 0 ? void 0 : _c.length) ? { within: context.place } : {})), (context.notes ? { note: (note) => this.keepNote(context, block, note) } : {}));
+            const algContext = Object.assign(Object.assign(Object.assign({ selfNode: context.workNode, execution: context.execution, inputCount: inputs.length, blockName: block.name }, (((_c = context.place) === null || _c === void 0 ? void 0 : _c.length) ? { within: context.place } : {})), (context.macroCall ? { macro: context.macroCall } : {})), (context.notes ? { note: (note) => this.keepNote(context, block, note) } : {}));
             let output;
             try {
                 output = yield algorithm.run(algInput, parameters, algContext);

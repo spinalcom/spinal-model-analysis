@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { SpinalGraph, SpinalGraphService, SpinalNode } from 'spinal-env-viewer-graph-service';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
-import AnalysisFactoryService, { resolverLeaves } from './AnalysisFactoryService';
+import AnalysisFactoryService, { callsMacros, resolverLeaves } from './AnalysisFactoryService';
+import { isMacroBlock } from '../constants/analysisMacro';
+import { MacroCatalog, loadMacroCatalog } from './macroLibrary';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
 import { AlgorithmDefinition, AlgorithmRegistry } from '../algorithms/definitions/core';
 import { IAnalysisConfigJSON, IBlockConfigJSON, IWorkflowConfigJSON } from '../interfaces/IAnalysisConfigJSON';
@@ -105,6 +107,11 @@ export interface IMigrationReport {
 export interface MigrationCheckOptions {
     /** The language of the fix descriptions: 'en' (default) or 'fr'. */
     locale?: string;
+    /**
+     * The macros of the BOS, by name: the MACRO blocks are checked against them, as a save does.
+     * The checks of stored analytics read them from the graph when not given.
+     */
+    macros?: MacroCatalog;
 }
 
 type Locale = 'en' | 'fr';
@@ -194,7 +201,8 @@ export default class AnalysisMigrationService {
      * nothing, writes nothing. `config` is not changed.
      */
     public checkConfig(config: IAnalysisConfigJSON, options: MigrationCheckOptions = {}): IMigrationCheck {
-        const errors = this.factory.validateConfig(config);
+        const macros = options.macros;
+        const errors = this.factory.validateConfig(config, { macros });
         if (errors.length === 0) return { verdict: 'ok', errors, fixes: [], remainingErrors: [] };
 
         const locale = localeOf(options.locale);
@@ -206,13 +214,13 @@ export default class AnalysisMigrationService {
         // First off the input workflow and registers (3.11.0): the blocks are then fixed where they now are.
         migrateRegisters(fixed, fix);
         if (fixed.worknodeResolver) {
-            this.fixWorkflow(fixed.worknodeResolver, 'worknodeResolver', undefined, fix);
+            this.fixWorkflow(fixed.worknodeResolver, 'worknodeResolver', undefined, fix, macros);
             this.fixResolverOutput(fixed.worknodeResolver, fix);
         }
         for (const name of ['inputWorkflow', 'executionWorkflow'] as const) {
             const workflow = fixed[name];
             if (!workflow) continue;
-            this.fixWorkflow(workflow, name, undefined, fix);
+            this.fixWorkflow(workflow, name, undefined, fix, macros);
             if (workflow.outputRef !== undefined) {
                 fix(name, 'removeOutputRef', 'none', TEXTS.removeOutputRef(name, String(workflow.outputRef)));
                 delete workflow.outputRef;
@@ -220,7 +228,7 @@ export default class AnalysisMigrationService {
         }
         this.fixTriggers(fixed, fix);
 
-        const remainingErrors = fixes.length > 0 ? this.factory.validateConfig(fixed) : errors;
+        const remainingErrors = fixes.length > 0 ? this.factory.validateConfig(fixed, { macros }) : errors;
         return {
             verdict: remainingErrors.length === 0 ? 'fixable' : 'manual',
             errors,
@@ -239,7 +247,8 @@ export default class AnalysisMigrationService {
         workflow: IWorkflowConfigJSON | { blocks: IBlockConfigJSON[] },
         path: string,
         outer: Scope | undefined,
-        fix: (path: string, kind: MigrationFixKind, effect: MigrationFixEffect, text: Record<Locale, string>) => void
+        fix: (path: string, kind: MigrationFixKind, effect: MigrationFixEffect, text: Record<Locale, string>) => void,
+        macros?: MacroCatalog
     ): void {
         if (!workflow || !Array.isArray(workflow.blocks)) return;
         const blocks = workflow.blocks.filter((block) => block && typeof block.ref === 'string');
@@ -259,23 +268,24 @@ export default class AnalysisMigrationService {
             types: new Map(outer?.types ?? []),
         };
         for (const block of blocks) {
-            scope.types.set(block.ref, this.factory.outputTypeOf(block));
+            scope.types.set(block.ref, this.factory.outputTypeOf(block, macros));
             if (isIterationBlock(block.algorithmName) && block.itemRef) scope.itemRefs.add(block.itemRef);
         }
 
         for (const block of blocks) {
             const blockPath = `${path}.${block.ref}`;
-            if (this.registry.has(block.algorithmName)) {
+            // A MACRO block is checked against its macro, not against the catalog's MACRO entry.
+            if (this.registry.has(block.algorithmName) && !isMacroBlock(block.algorithmName)) {
                 const definition = this.registry.get(block.algorithmName);
                 this.fixParameters(block, definition, blockPath, fix);
                 this.fixInputs(block, definition, blockPath, scope, fix);
             }
             if (isIterationBlock(block.algorithmName) && block.subWorkflow) {
-                this.fixWorkflow(block.subWorkflow, `${blockPath}.subWorkflow`, scope, fix);
+                this.fixWorkflow(block.subWorkflow, `${blockPath}.subWorkflow`, scope, fix, macros);
             }
             if (block.algorithmName === 'IF') {
-                if (block.thenWorkflow) this.fixWorkflow(block.thenWorkflow, `${blockPath}.thenWorkflow`, scope, fix);
-                if (block.elseWorkflow) this.fixWorkflow(block.elseWorkflow, `${blockPath}.elseWorkflow`, scope, fix);
+                if (block.thenWorkflow) this.fixWorkflow(block.thenWorkflow, `${blockPath}.thenWorkflow`, scope, fix, macros);
+                if (block.elseWorkflow) this.fixWorkflow(block.elseWorkflow, `${blockPath}.elseWorkflow`, scope, fix, macros);
             }
         }
     }
@@ -463,11 +473,16 @@ export default class AnalysisMigrationService {
                 remainingErrors: [],
             };
         }
+        // The macros its MACRO blocks call, as a save of it would read them.
+        let macros = options.macros;
+        if (!macros && callsMacros(config.worknodeResolver, config.inputWorkflow, config.executionWorkflow)) {
+            macros = await loadMacroCatalog(analysisNode);
+        }
         return {
             ...identity,
             contextName: identity.contextName || config.contextName,
             active,
-            ...this.checkConfig(config, options),
+            ...this.checkConfig(config, { ...options, macros }),
         };
     }
 
@@ -481,10 +496,12 @@ export default class AnalysisMigrationService {
     ): Promise<IMigrationReport> {
         const contexts = options.contexts ?? (graph ? await this.nodeManager.getContexts(graph) : []);
         const analytics: IStoredAnalyticCheck[] = [];
+        // Read once for all of them.
+        const macros = options.macros ?? (graph || contexts[0] ? await loadMacroCatalog(graph ?? contexts[0]) : undefined);
         for (const contextNode of contexts) {
             const analysisNodes = await this.nodeManager.getAnalysisNodesByContextNode(contextNode as any);
             for (const analysisNode of analysisNodes) {
-                analytics.push(await this.checkStoredAnalytic(analysisNode, { ...options, contextNode }));
+                analytics.push(await this.checkStoredAnalytic(analysisNode, { ...options, macros, contextNode }));
             }
         }
         return buildReport(analytics);

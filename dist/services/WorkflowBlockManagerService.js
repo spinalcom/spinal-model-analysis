@@ -12,6 +12,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
+const analysisMacro_1 = require("../constants/analysisMacro");
+const macroLibrary_1 = require("./macroLibrary");
+const macroInterface_1 = require("./macroInterface");
+const covTarget_1 = require("./covTarget");
 /**
  * Service for creating, managing, and loading workflow blocks stored as SpinalNodes.
  *
@@ -145,7 +149,15 @@ class WorkflowBlockManagerService {
      */
     addEdge(sourceBlock, dependentBlock, contextNode) {
         return __awaiter(this, void 0, void 0, function* () {
-            yield sourceBlock.addChildInContext(dependentBlock, analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+            try {
+                yield sourceBlock.addChildInContext(dependentBlock, analysisWorkflowBlock_1.PARENT_TO_WORKFLOW_BLOCK_RELATION, spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, contextNode);
+            }
+            catch (error) {
+                // The same block wired to two inputs of another (two inputs of a macro fed by one
+                // block): one edge is enough, inputBlockIds says which slots it feeds.
+                if (!/Cannot add a child twice/.test(error instanceof Error ? error.message : String(error)))
+                    throw error;
+            }
         });
     }
     /**
@@ -234,17 +246,113 @@ class WorkflowBlockManagerService {
      * @returns The in-memory DAG representation
      */
     loadWorkflowDAG(workflowNode) {
+        return __awaiter(this, void 0, void 0, function* () {
+            const dag = yield this.loadOwnBlocks(workflowNode);
+            // The macros its MACRO blocks call, as they are now — each read once for this load.
+            yield this.attachMacros(dag.blocks, workflowNode, new Map(), []);
+            return dag;
+        });
+    }
+    /** The blocks of a workflow node, without the macros its MACRO blocks call. */
+    loadOwnBlocks(workflowNode) {
         var _a, _b;
         return __awaiter(this, void 0, void 0, function* () {
             const visited = new Map();
             yield this.collectBlocks(workflowNode, visited);
             const dag = { blocks: [...visited.values()] };
-            // The worknode resolver's explicit output (IWorkflowConfigJSON.outputRef).
+            // The explicit output of a worknode resolver (IWorkflowConfigJSON.outputRef) or of a macro's body.
             const outputBlockId = (_b = (_a = workflowNode.info.outputBlockId) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a);
             if (typeof outputBlockId === 'string' && outputBlockId)
                 dag.outputBlockId = outputBlockId;
             return dag;
         });
+    }
+    // ─────────────────────────────────────────────────────
+    //  MACROS
+    // ─────────────────────────────────────────────────────
+    /**
+     * Gives each MACRO block among `blocks` (those inside FOREACH / FILTER / IF included) the macro
+     * it calls, loaded from the graph: its blocks, with the macros they call in turn. A macro that
+     * cannot be loaded — deleted, or calling itself — leaves the reason on the block (`error`): the
+     * run of that block then fails with it, and the rest of the workflow runs.
+     *
+     * @param hint - where the macros are looked for: the workflow that calls them (see resolveMacroNode)
+     * @param memo - the macros already read for this load, by id
+     * @param stack - the macros being read, outermost first: one that comes again is a cycle
+     */
+    attachMacros(blocks, hint, memo, stack) {
+        return __awaiter(this, void 0, void 0, function* () {
+            for (const block of (0, covTarget_1.allBlocks)(blocks)) {
+                if (!block.macro)
+                    continue;
+                const loaded = yield this.loadMacro(block.macro.id, block.macro.name, hint, memo, stack);
+                if (typeof loaded === 'string') {
+                    block.macro.error = loaded;
+                }
+                else {
+                    block.macro.definition = loaded;
+                    block.macro.name = loaded.name;
+                }
+            }
+        });
+    }
+    loadMacro(id, name, hint, memo, stack) {
+        if (stack.some((entry) => entry.id === id)) {
+            const path = [...stack.map((entry) => entry.name), name].map((step) => `"${step}"`).join(' → ');
+            return Promise.resolve(`the macros call each other in a cycle (${path})`);
+        }
+        let loading = memo.get(id);
+        if (!loading) {
+            loading = this.readMacro(id, name, hint, memo, stack);
+            memo.set(id, loading);
+        }
+        return loading;
+    }
+    readMacro(id, name, hint, memo, stack) {
+        var _a, _b, _c;
+        return __awaiter(this, void 0, void 0, function* () {
+            try {
+                const macroNode = yield (0, macroLibrary_1.resolveMacroNode)(id, hint);
+                if (!macroNode)
+                    return `the macro "${name}" no longer exists`;
+                const bodyNode = yield (0, macroLibrary_1.currentMacroBody)(macroNode);
+                if (!bodyNode)
+                    return `the macro "${macroNode.getName().get()}" has no blocks`;
+                const body = yield this.loadOwnBlocks(bodyNode);
+                if (!body.outputBlockId || !body.blocks.some((block) => block.id === body.outputBlockId)) {
+                    return `the macro "${macroNode.getName().get()}" has no output block`;
+                }
+                const current = macroNode.getName().get();
+                yield this.attachMacros(body.blocks, bodyNode, memo, [...stack, { id, name: current }]);
+                return {
+                    id,
+                    name: current,
+                    revision: Number((_c = (_b = (_a = macroNode.info.lastUpdate) === null || _a === void 0 ? void 0 : _a.get) === null || _b === void 0 ? void 0 : _b.call(_a)) !== null && _c !== void 0 ? _c : 0),
+                    blocks: body.blocks,
+                    outputBlockId: body.outputBlockId,
+                    inputs: (0, macroInterface_1.inDeclaredOrder)(body.blocks.filter((block) => block.algorithmName === analysisMacro_1.MACRO_INPUT_BLOCK_NAME).map((block) => (0, macroInterface_1.macroInputOf)(block.parameters))).map((input) => ({ name: input.name, required: input.required })),
+                    parameters: (0, macroInterface_1.inDeclaredOrder)(body.blocks.filter((block) => block.algorithmName === analysisMacro_1.MACRO_PARAMETER_BLOCK_NAME).map((block) => (0, macroInterface_1.macroParameterOf)(block.parameters))),
+                };
+            }
+            catch (error) {
+                return `the macro "${name}" could not be read: ${error instanceof Error ? error.message : String(error)}`;
+            }
+        });
+    }
+    /**
+     * Sets, on a MACRO block's node, the macro it calls — by the macro node's id, so a macro that
+     * is renamed is still the one called — and the macro input each wired input feeds.
+     */
+    setMacroCall(blockNode, call) {
+        const set = (field, value) => {
+            if (blockNode.info[field])
+                blockNode.info[field].set(value);
+            else
+                blockNode.info.add_attr(field, value);
+        };
+        set('macroId', call.id);
+        set('macroName', call.name);
+        set('macroInputNames', JSON.stringify(call.inputNames));
     }
     /**
      * Sets, on a workflow node (the worknode resolver), the block whose output is the workflow's
@@ -332,7 +440,7 @@ class WorkflowBlockManagerService {
      * Converts a block SpinalNode to its in-memory IWorkflowBlock representation.
      */
     blockNodeToMemory(blockNode) {
-        var _a, _b, _c, _d;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
         const id = blockNode.getId().get();
         const name = (_a = blockNode.getName().get()) !== null && _a !== void 0 ? _a : id;
         const algorithmName = (_c = (_b = blockNode.info.algorithmName) === null || _b === void 0 ? void 0 : _b.get()) !== null && _c !== void 0 ? _c : '';
@@ -342,7 +450,7 @@ class WorkflowBlockManagerService {
             if (paramStr)
                 parameters = JSON.parse(paramStr);
         }
-        catch (_e) {
+        catch (_o) {
             /* invalid JSON — use empty params */
         }
         const inputBlockIds = this.getInputBlockIds(blockNode);
@@ -372,9 +480,23 @@ class WorkflowBlockManagerService {
             try {
                 block.foreachConcurrency = JSON.parse(blockNode.info.foreachConcurrency.get());
             }
-            catch (_f) {
+            catch (_p) {
                 /* invalid JSON — leave undefined (executor falls back to SEQUENTIAL) */
             }
+        }
+        // A MACRO block: the macro it calls (loaded by attachMacros) and how its inputs are wired.
+        const macroId = (_f = (_e = blockNode.info.macroId) === null || _e === void 0 ? void 0 : _e.get) === null || _f === void 0 ? void 0 : _f.call(_e);
+        if (typeof macroId === 'string' && macroId) {
+            let inputNames = [];
+            try {
+                const parsed = JSON.parse((_j = (_h = (_g = blockNode.info.macroInputNames) === null || _g === void 0 ? void 0 : _g.get) === null || _h === void 0 ? void 0 : _h.call(_g)) !== null && _j !== void 0 ? _j : '[]');
+                if (Array.isArray(parsed))
+                    inputNames = parsed.map((entry) => String(entry));
+            }
+            catch (_q) {
+                /* invalid JSON — no input is bound */
+            }
+            block.macro = { id: macroId, name: String((_m = (_l = (_k = blockNode.info.macroName) === null || _k === void 0 ? void 0 : _k.get) === null || _l === void 0 ? void 0 : _l.call(_k)) !== null && _m !== void 0 ? _m : ''), inputNames };
         }
         return block;
     }

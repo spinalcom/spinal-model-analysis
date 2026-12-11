@@ -127,17 +127,31 @@ export function createRunCache(): RunCache {
  */
 export type DryRunBehaviour = 'held' | 'listed';
 
-/** A place in a run: the FOREACH / FILTER element, or the IF branch, a block ran in. */
+/** A place in a run: the FOREACH / FILTER element, the IF branch, or the macro, a block ran in. */
 export interface RunStep {
-  /** The FOREACH / FILTER / IF block. */
+  /** The FOREACH / FILTER / IF / MACRO block. */
   blockId: string;
   blockName: string;
-  /** FOREACH / FILTER: the element's index in the array, from 0. IF: 0. */
+  /** FOREACH / FILTER: the element's index in the array, from 0. IF and MACRO: 0. */
   index: number;
   /** FOREACH / FILTER: a short label of the element — a node's name, a value. */
   item?: string;
   /** IF: the branch that ran. */
   branch?: 'then' | 'else';
+  /** MACRO: the macro that ran. */
+  macro?: string;
+}
+
+/** What a MACRO block gives the macro it calls: what MACRO_INPUT and MACRO_PARAMETER read. */
+export interface MacroCallArguments {
+  /** The macro's name, for messages. */
+  macro: string;
+  /** The block that calls it, for messages. */
+  caller: string;
+  /** What the caller wired, by input name. An input it did not wire is not in the map. */
+  inputs: Map<string, unknown>;
+  /** What the caller set (or had a block give), by parameter name. */
+  parameters: Record<string, AlgorithmParamValue>;
 }
 
 /** Points a history block would have written, in an execution that writes nothing. */
@@ -254,6 +268,8 @@ export interface AlgorithmRunContext {
   blockName?: string;
   /** Inside FOREACH / FILTER / IF: the runs the block is in, outermost first. Set by the DAG executor. */
   within?: RunStep[];
+  /** Inside a macro: what the MACRO block that called it gave. Set by the DAG executor. */
+  macro?: MacroCallArguments;
   /**
    * Keeps a note about this run of the block (see BlockNote). Set by the DAG executor in a traced
    * execution only: a block calls it as `context?.note?.(…)`.

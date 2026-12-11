@@ -53,6 +53,10 @@ function upstreamRefs(blocks, targetRef) {
         var _a;
         return [
             ...(Array.isArray(block.inputs) ? block.inputs : []),
+            // A MACRO block's inputs, wired by name.
+            ...(block.macroInputs && typeof block.macroInputs === 'object'
+                ? Object.values(block.macroInputs).filter((ref) => typeof ref === 'string')
+                : []),
             ...(Array.isArray(block.after) ? block.after : []),
             ...Object.values((_a = block.parameterInputs) !== null && _a !== void 0 ? _a : {}).filter((ref) => typeof ref === 'string'),
         ];

@@ -43,6 +43,10 @@ export function upstreamRefs(blocks: IBlockConfigJSON[], targetRef: string): IBl
   const needed = new Set<string>();
   const dependencies = (block: IBlockConfigJSON): string[] => [
     ...(Array.isArray(block.inputs) ? block.inputs : []),
+    // A MACRO block's inputs, wired by name.
+    ...(block.macroInputs && typeof block.macroInputs === 'object'
+      ? Object.values(block.macroInputs).filter((ref): ref is string => typeof ref === 'string')
+      : []),
     ...(Array.isArray(block.after) ? block.after : []),
     ...Object.values(block.parameterInputs ?? {}).filter((ref): ref is string => typeof ref === 'string'),
   ];

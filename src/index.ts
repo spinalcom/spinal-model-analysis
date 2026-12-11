@@ -10,6 +10,7 @@ import AnalysisReplayService from './services/AnalysisReplayService';
 import AnalysisReportService from './services/AnalysisReportService';
 import AnalysisSimulationService from './services/AnalysisSimulationService';
 import AnalysisMigrationService from './services/AnalysisMigrationService';
+import AnalysisMacroService from './services/AnalysisMacroService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
@@ -46,6 +47,13 @@ const spinalAnalysisMigrationService = new AnalysisMigrationService(
   ALGORITHM_REGISTRY
 );
 
+/** The macros of a BOS: workflows defined once, called by MACRO blocks from any analysis. */
+const spinalAnalysisMacroService = new AnalysisMacroService(
+  spinalAnalyticNodeManagerService,
+  spinalWorkflowBlockManagerService,
+  spinalAnalysisFactoryService
+);
+
 export {
   spinalAnalyticNodeManagerService,
   spinalWorkflowBlockManagerService,
@@ -57,6 +65,7 @@ export {
   spinalAnalysisReportService,
   spinalAnalysisSimulationService,
   spinalAnalysisMigrationService,
+  spinalAnalysisMacroService,
   VERSION
 };
 
@@ -70,7 +79,23 @@ export {
   AnalysisTriggerService,
   AnalysisReplayService,
   AnalysisMigrationService,
+  AnalysisMacroService,
 };
+
+// Macros: workflows defined once in the BOS and called by MACRO blocks
+export { MacroConfigError, MacroInUseError } from './services/AnalysisMacroService';
+export type { IMacroChangeCheck } from './services/AnalysisMacroService';
+export { loadMacroCatalog } from './services/macroLibrary';
+export type { MacroCatalog, IMacroCatalogEntry } from './services/macroLibrary';
+export type { ValidateOptions } from './services/AnalysisFactoryService';
+export type {
+  IMacroConfigJSON,
+  IMacroInput,
+  IMacroSignature,
+  IMacroInfo,
+  IMacroUsage,
+  IMacroCallProblem,
+} from './interfaces/IMacroConfigJSON';
 
 // Migration check: analytics saved by an older module that a save would now refuse
 export { RENAMED_ALGORITHMS, buildReport as buildMigrationReport } from './services/AnalysisMigrationService';
@@ -153,6 +178,8 @@ export type {
   IWorkflowBlock,
   ISubWorkflow,
   IWorkflowDAG,
+  IMacroCall,
+  ILoadedMacro,
 } from './interfaces/IWorkflowBlock';
 export type { IAlgorithm } from './interfaces/IAlgorithm';
 export type { IAlgorithmParameter } from './interfaces/IAlgorithmParameter';
@@ -210,6 +237,7 @@ export * from './constants/analysisTrigger';
 export * from './constants/analysisWorknodeResolver';
 export * from './constants/analysisAlgorithm';
 export * from './constants/analysisWorkflowBlock';
+export * from './constants/analysisMacro';
 
 // Algorithms
 export {
@@ -233,6 +261,7 @@ export {
   MAIL_ALGORITHMS,
   NETWORK_ALGORITHMS,
   NOTIFICATION_ALGORITHMS,
+  MACRO_ALGORITHMS,
 } from './algorithms/algorithms';
 export { stepAlert, buildWebhookRequest, DEFAULT_ALERT_CATEGORY } from './algorithms/definitions/notification.algorithms';
 export type { AlertState, AlertSettings, AlertStep, AlertEvent, WebhookRequest } from './algorithms/definitions/notification.algorithms';
@@ -262,6 +291,7 @@ export {
   DryRunJournal,
   DryRunExecution,
   RunStep,
+  MacroCallArguments,
   RunCache,
   createRunCache,
   createAlgorithm,

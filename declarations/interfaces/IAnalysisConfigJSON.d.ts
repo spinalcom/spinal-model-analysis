@@ -257,6 +257,18 @@ export interface IBlockConfigJSON {
     /** Optional display name (defaults to algorithmName) */
     name?: string;
     /**
+     * For MACRO blocks only: the name of the macro the block calls (see IMacroConfigJSON). The
+     * macro is defined once in the BOS; the block runs it as it is when the analysis runs.
+     */
+    macro?: string;
+    /**
+     * For MACRO blocks only: what feeds the macro's inputs, by input name → ref (a block, '$node'
+     * or an itemRef, as in `inputs`). By name and not by position, so that a macro whose inputs are
+     * reordered, or that gains an optional one, changes nothing for the blocks that call it. A
+     * MACRO block has no `inputs`; the macro's parameters go in `parameters` / `parameterInputs`.
+     */
+    macroInputs?: Record<string, string>;
+    /**
      * For FOREACH / FILTER blocks: defines the sub-workflow to execute per element.
      * Sub-blocks can reference the iteration element using the `itemRef` name.
      * For FILTER, the `outputRef` block must produce the boolean predicate that decides

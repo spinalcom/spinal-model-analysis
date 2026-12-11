@@ -37,6 +37,7 @@ exports.FR_CATEGORIES = {
     LIST: { label: 'Listes', description: 'Construire, lire et transformer des listes.' },
     OBJECT: { label: 'Objets (JSON)', description: 'Construire et lire des objets — ex. une réponse JSON ou une ligne Excel.' },
     FLOW: { label: 'Flux et exécution', description: 'Boucles et conditions, et ce qui a déclenché l\'exécution.' },
+    MACRO: { label: 'Macros', description: 'Des workflows définis une fois dans le BOS et appelés depuis n\'importe quelle analyse : le bloc qui en appelle une, et les blocs qui déclarent ses entrées et ses paramètres.' },
     TICKET: { label: 'Tickets', description: 'Créer des tickets et les faire avancer dans leur processus.' },
     EXCEL: { label: 'Excel', description: 'Lire un document Excel, ou en remplir un pour produire un rapport.' },
     COMMUNICATION: { label: 'Mail et réseau', description: 'Envoyer un mail, appeler un service externe, vérifier qu\'une machine répond.' },
@@ -1498,6 +1499,35 @@ exports.FR = {
             headers: 'En-têtes en plus, un « Nom: valeur » par ligne (par ex. un Authorization que le service demande).',
             timeoutMs: 'Temps d\'attente de la réponse, en millisecondes (10000 par défaut).',
             dryRun: 'Construire la requête sans l\'envoyer (faux par défaut) — renvoie ce qui aurait été envoyé.',
+        },
+    },
+    // ── macros ──
+    MACRO: {
+        label: 'Macro',
+        description: 'Appelle une macro : un workflow défini une fois dans le BOS et partagé par toutes les analyses. Le bloc nomme la macro (« macro »), relie ses entrées par leur nom (« macroInputs » : nom de l\'entrée → ref) et règle ses paramètres (« parameters », ou « parameterInputs » pour un paramètre donné par un bloc) ; sa sortie est celle du bloc de sortie de la macro. La macro s\'exécute telle qu\'elle est au moment du run : la modifier modifie tous les blocs qui l\'appellent. Ses blocs tournent dans leur propre portée — ils lisent les entrées et les paramètres de la macro et le nœud de travail (« $node »), pas les blocs autour du bloc MACRO. Géré par l\'exécuteur du DAG — ce run() n\'est jamais appelé directement.',
+    },
+    MACRO_INPUT: {
+        label: 'Entrée de macro',
+        description: 'Dans une macro seulement : déclare une entrée de la macro, et donne ce que le bloc qui appelle la macro y a relié. « name » est le nom par lequel l\'appelant la relie ; « type » est ce qu\'elle accepte (le lien de l\'appelant est contrôlé, comme ceux des blocs qu\'elle alimente ici). Une entrée « optional » peut rester non reliée : elle ne donne alors rien. « position » range les entrées sur le bloc MACRO (1, 2, 3…).',
+        parameters: {
+            name: 'Le nom de l\'entrée, unique dans la macro : c\'est par lui qu\'un bloc MACRO la relie.',
+            type: 'Le type accepté (« any » par défaut).',
+            description: 'Ce qu\'il faut y relier, affiché sur le bloc MACRO.',
+            optional: 'Vrai quand la macro tourne sans elle (faux par défaut : un bloc MACRO doit la relier).',
+            position: 'Sa place parmi les entrées du bloc MACRO (1 en premier). Les entrées sans position viennent après, dans l\'ordre de déclaration.',
+        },
+    },
+    MACRO_PARAMETER: {
+        label: 'Paramètre de macro',
+        description: 'Dans une macro seulement : déclare un paramètre de la macro, et donne la valeur que le bloc qui appelle la macro lui a réglée (ou qu\'un bloc lui donne) — sa valeur « default » quand l\'appelant l\'a laissé vide. Branchez-le sur le paramètre d\'un bloc de la macro (« parameterInputs »), ou sur une entrée. « choices » limite les valeurs (« a, b, c ») ; « required » refuse un appelant qui le laisse vide quand il n\'y a pas de valeur par défaut.',
+        parameters: {
+            name: 'Le nom du paramètre, unique dans la macro : c\'est par lui qu\'un bloc MACRO le règle.',
+            type: 'Un texte, un nombre ou vrai / faux (« string » par défaut).',
+            default: 'La valeur quand l\'appelant le laisse vide.',
+            description: 'Ce qu\'il règle, affiché sur le bloc MACRO.',
+            choices: 'Les valeurs permises, séparées par des virgules (« a, b, c »). Vide : toute valeur.',
+            required: 'Vrai quand l\'appelant doit le régler (faux par défaut).',
+            position: 'Sa place parmi les paramètres du bloc MACRO (1 en premier).',
         },
     },
 };
