@@ -248,6 +248,12 @@ this status shows it without a label, with that text.)
   node chosen in the recap's list (« Premier nœud en erreur » jumps to the first that failed): each
   block marked on the canvas, with what it received from each input and what it gave, or its error.
   Read a failing analytic this way before changing it.
+- **Macros, not copies.** To repeat a chain of blocks (one per tank, per meter), select it, right-click
+  → « Enregistrer comme macro… », then « Macros » → « Insérer… » under an instance's name: the blocks
+  come in with « Citerne 2 · Delta » refs (not `_COPY_COPY`), wired to the blocks chosen for the macro's
+  inputs, grouped under that name. A macro is a builder shortcut: the analytic holds plain blocks, and
+  changing the macro later does not change the copies already inserted. In a pasted JSON, give the
+  repeated blocks such refs yourself.
 - **« Contrôle de migration »** on the analyses page (builder and module 3.8.0 or later) lists the
   saved analytics that the save would now refuse, why, and the fix proposed; a banner says how many.
   « Appliquer la correction » changes the analytic in the builder only: the user checks it, then saves.
