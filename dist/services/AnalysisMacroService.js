@@ -198,9 +198,42 @@ class AnalysisMacroService {
                 macroNode.info.description.set((_a = config.description) !== null && _a !== void 0 ? _a : '');
             else
                 macroNode.info.add_attr('description', (_b = config.description) !== null && _b !== void 0 ? _b : '');
+            yield this.refreshCallerSignatures(graph, macroNode);
             yield this.touchCallers(graph, macroNode);
             (0, utils_1.logMessage)(`[AnalysisMacro] Macro "${config.name}" updated${previousName !== config.name ? ` (was "${previousName}")` : ''}`);
             return macroNode;
+        });
+    }
+    /**
+     * Writes again the signature of the macros that call the macro, directly or through others:
+     * the type of their output and whether they write may come from it, and a block that calls
+     * one of them is checked against that signature. Innermost first, each read from its blocks.
+     */
+    refreshCallerSignatures(graph, macroNode) {
+        return __awaiter(this, void 0, void 0, function* () {
+            try {
+                const reaching = yield this.macrosReaching(graph, macroNode);
+                reaching.delete(macroNode.getId().get());
+                let pending = (yield (0, macroLibrary_1.getMacroNodes)(graph)).filter((node) => reaching.has(node.getId().get()));
+                // A caller is written once the callers it calls itself are: at most one pass per macro.
+                for (let pass = 0; pass < 50 && pending.length > 0; pass++) {
+                    const waiting = new Set(pending.map((node) => node.getId().get()));
+                    const ready = pending.filter((node) => !(0, macroLibrary_1.readUsedMacroIds)(node).some((id) => waiting.has(id) && id !== node.getId().get()));
+                    if (ready.length === 0)
+                        break;
+                    for (const node of ready) {
+                        const config = yield this.getMacroConfig(node);
+                        const catalog = yield (0, macroLibrary_1.loadMacroCatalog)(graph);
+                        const others = new Map([...catalog].filter(([name]) => name !== config.name));
+                        const signature = this.factory.macroSignature(config, others);
+                        node.info.signature.set(JSON.stringify(Object.assign(Object.assign({}, signature), { blockCount: (0, covTarget_1.allBlocks)(config.blocks).length })));
+                    }
+                    pending = pending.filter((node) => !ready.includes(node));
+                }
+            }
+            catch (error) {
+                console.error('[AnalysisMacro] Could not refresh the signatures of the macros that call the macro', error);
+            }
         });
     }
     /**

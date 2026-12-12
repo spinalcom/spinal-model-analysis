@@ -72,6 +72,12 @@ export default class AnalysisMacroService {
      */
     updateMacro(graph: SpinalGraph<any>, macroNode: SpinalNode<any>, config: IMacroConfigJSON): Promise<SpinalNode<any>>;
     /**
+     * Writes again the signature of the macros that call the macro, directly or through others:
+     * the type of their output and whether they write may come from it, and a block that calls
+     * one of them is checked against that signature. Innermost first, each read from its blocks.
+     */
+    private refreshCallerSignatures;
+    /**
      * Builds the macro's blocks in a new body, then makes it the macro's body and drops the old
      * one: a workflow loaded meanwhile reads a whole body, the old one or the new one. Writes the
      * macro's signature, the macros it calls and its revision.

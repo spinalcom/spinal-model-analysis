@@ -274,6 +274,59 @@ describe('saving a macro again changes every block that calls it', () => {
   });
 });
 
+describe('a MACRO block wired in every way', () => {
+  it('"$node" mixed with blocks and one block twice, at the top level and inside a loop: each input gets its value, and the call reads back', async () => {
+    await macros.createMacro(graph, {
+      name: 'Three names',
+      outputRef: 'Text',
+      blocks: [
+        { ref: 'A', algorithmName: 'MACRO_INPUT', parameters: { name: 'a', type: 'SpinalNode', position: 3 } },
+        { ref: 'B', algorithmName: 'MACRO_INPUT', parameters: { name: 'b', type: 'any', position: 1 } },
+        { ref: 'C', algorithmName: 'MACRO_INPUT', parameters: { name: 'c', type: 'SpinalNode', position: 2 } },
+        { ref: 'Name a', algorithmName: 'GET_NODE_INFO', inputs: ['A'], parameters: { property: 'name' } },
+        { ref: 'Name c', algorithmName: 'GET_NODE_INFO', inputs: ['C'], parameters: { property: 'name' } },
+        { ref: 'Text', algorithmName: 'FORMAT_STRING', inputs: ['Name a', 'B', 'Name c'], parameters: { template: 'a={0} b={1} c={2}' } },
+      ],
+    });
+    const rooms = { ref: 'Rooms', algorithmName: 'GET_NODE_CHILDREN', inputs: ['$node'], parameters: { regex: '^hasRoom$' } };
+    const first = { ref: 'First', algorithmName: 'FIRST_NODE', inputs: ['Rooms'] };
+    const top = call('Top', 'Three names', { a: '$node', b: 'Ten', c: 'First' });
+    const twice = call('Twice', 'Three names', { c: 'First', a: 'First', b: 'Ten' });
+    const inner = call('Inner', 'Three names', { a: 'room', c: '$node', b: 'Ten' }, { after: ['Top'] });
+    const cfg = config([ten, rooms, first, top, twice,
+      { ref: 'Each', algorithmName: 'FOREACH', inputs: ['Rooms'], itemRef: 'room', subWorkflow: { outputRef: 'Inner', blocks: [inner] } },
+    ]);
+    assert.deepEqual(await validate(cfg), []);
+    const node = await factory.createFromJSON(cfg, graph);
+    const { executionOutputs, blockFailures } = await run(node);
+    assert.equal(blockFailures, undefined);
+    assert.equal(executionOutputs.Top, 'a=Bâtiment b=10 c=Salle 1');
+    assert.equal(executionOutputs.Twice, 'a=Salle 1 b=10 c=Salle 1');
+    assert.deepEqual(executionOutputs.Each, ['a=Salle 1 b=10 c=Bâtiment', 'a=Salle 2 b=10 c=Bâtiment', 'a=Salle 3 b=10 c=Bâtiment']);
+
+    // Read back in the macro's order of inputs (b, c, a), and saved again as it is.
+    const details = await H.manager.getAnalyticDetails(node);
+    const read = Object.fromEntries(details.executionWorkflow.blocks.map((block) => [block.ref, block]));
+    assert.deepEqual(read.Top, call('Top', 'Three names', { b: 'Ten', c: 'First', a: '$node' }));
+    assert.deepEqual(read.Twice, call('Twice', 'Three names', { b: 'Ten', c: 'First', a: 'First' }));
+    assert.deepEqual(read.Each.subWorkflow.blocks, [call('Inner', 'Three names', { b: 'Ten', c: '$node', a: 'room' }, { after: ['Top'] })]);
+    await factory.updateFromJSON(node, { ...details, anchorNodeId: building.getId().get() });
+    assert.equal((await run(node)).executionOutputs.Top, 'a=Bâtiment b=10 c=Salle 1');
+  });
+
+  it('a macro whose output changes type changes what the macros that call it give: their callers are checked against it', async () => {
+    const innerNode = await macros.createMacro(graph, { name: 'Gives', blocks: [{ ref: 'N', algorithmName: 'CONSTANT_NUMBER', parameters: { value: 1 } }] });
+    const outerNode = await macros.createMacro(graph, { name: 'Passes on', blocks: [call('Given', 'Gives', {})] });
+    assert.equal((await macros.getMacroInfo(outerNode)).outputType, 'number');
+    await macros.updateMacro(graph, innerNode, { name: 'Gives', blocks: [{ ref: 'T', algorithmName: 'FORMAT_STRING', parameters: { template: 'x' } }] });
+    assert.equal((await macros.getMacroInfo(outerNode)).outputType, 'string');
+    assert.deepEqual(await validate(config([call('Out', 'Passes on', {}), { ref: 'Round', algorithmName: 'GREATER_THAN', inputs: ['Out'], parameters: { threshold: 1 } }])), []);
+    assert.deepEqual(await validate(config([call('Out', 'Passes on', {}), { ref: 'Name', algorithmName: 'GET_NODE_INFO', inputs: ['Out'] }])), [
+      'executionWorkflow.Name: GET_NODE_INFO\'s input 1 "node" takes SpinalNode, but "Out" gives string',
+    ]);
+  });
+});
+
 describe('what a save refuses about macros', () => {
   it('a MACRO block: unknown macro, unknown or unwired input, wrong type, "inputs", parameters', async () => {
     assert.deepEqual(await validate(config([ten, call('Out', 'Scal', { x: 'Ten' })])), [

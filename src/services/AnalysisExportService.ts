@@ -108,8 +108,14 @@ export interface IImportMacroPlan {
     name: string;
     /** `missing`: to create; `same`: the BOS has it with the same blocks; `different`: it has one of that name with other blocks. */
     status: 'missing' | 'same' | 'different';
-    /** What an import does with it unless told otherwise: create, reuse, or — different — import under another name. */
+    /**
+     * What an import does with it unless told otherwise: create, reuse, or import under another
+     * name — a `different` one, and a `same` one that calls a macro imported under another name
+     * (reused, it would call this BOS's macro of that name, not the bundle's).
+     */
     defaultAction: 'create' | 'reuse' | 'rename';
+    /** same, renamed by default: the macros it calls that are imported under another name. */
+    callsRenamed?: string[];
 }
 
 export interface IImportPlan {
@@ -474,7 +480,16 @@ export default class AnalysisExportService {
                 const outputOf = (config: IMacroConfigJSON) => config.outputRef ?? resolverLeaves(config.blocks ?? [])[0];
                 status = stored && macroFingerprint(stored, outputOf(stored)) === macroFingerprint(macro, outputOf(macro)) ? 'same' : 'different';
             }
-            plan.macros.push({ name: macro.name, status, defaultAction: status === 'missing' ? 'create' : status === 'same' ? 'reuse' : 'rename' });
+            // The same blocks, but calling a macro that is imported under another name: it follows.
+            const callsRenamed = status === 'same'
+                ? calledMacroNames(macro.blocks).filter((called) => plan.macros.some((other) => other.name === called && other.defaultAction === 'rename'))
+                : [];
+            plan.macros.push({
+                name: macro.name,
+                status,
+                defaultAction: status === 'missing' ? 'create' : status === 'same' && callsRenamed.length === 0 ? 'reuse' : 'rename',
+                ...(callsRenamed.length > 0 ? { callsRenamed } : {}),
+            });
             combined.set(macro.name, { id: existing?.id ?? `bundle:${macro.name}`, signature });
         }
 
@@ -650,10 +665,14 @@ export default class AnalysisExportService {
         const taken = new Set([...catalog.keys(), ...macros.map((macro) => macro.name)]);
         const renames = new Map<string, string>();
         const actions = new Map<string, 'created' | 'reused' | 'replaced' | 'renamed'>();
+        const bundled = new Map(macros.map((macro) => [macro.name, macro]));
+        // In call order: what is done with a macro depends on what was done with those it calls.
         for (const planned of plan.macros) {
             const asked = options.macros?.[planned.name];
+            // Reused as it is, it would call this BOS's macro and not the one imported beside it.
+            const callsRenamed = calledMacroNames(bundled.get(planned.name)?.blocks).some((called) => actions.get(called) === 'renamed');
             if (planned.status === 'missing') actions.set(planned.name, 'created');
-            else if (planned.status === 'same') actions.set(planned.name, asked === 'rename' ? 'renamed' : 'reused');
+            else if (planned.status === 'same') actions.set(planned.name, asked === 'rename' || (callsRenamed && asked !== 'reuse' && asked !== 'replace') ? 'renamed' : asked === 'replace' ? 'replaced' : 'reused');
             else actions.set(planned.name, asked === 'reuse' ? 'reused' : asked === 'replace' ? 'replaced' : 'renamed');
             if (actions.get(planned.name) === 'renamed') {
                 let name = `${planned.name} (import)`;

@@ -234,18 +234,22 @@ describe('importing a bundle', () => {
     changed.blocks.find((block) => block.ref === 'Out').parameters.value = 100;
     await macros.updateMacro(destination.graph, node, changed);
     const plan = await exporter.planImport(bundle, destination.graph);
-    assert.deepEqual(plan.macros.map((macro) => [macro.name, macro.status, macro.defaultAction]), [
-      ['Plus one', 'different', 'rename'],
-      // It calls « Plus one » by name: the same blocks, though they would now run another macro.
-      ['Count plus one', 'same', 'reuse'],
+    assert.deepEqual(plan.macros, [
+      { name: 'Plus one', status: 'different', defaultAction: 'rename' },
+      // The same blocks, but reused it would call this BOS's « Plus one », not the bundle's: it follows.
+      { name: 'Count plus one', status: 'same', defaultAction: 'rename', callsRenamed: ['Plus one'] },
     ]);
 
     const renamed = await exporter.importAnalysis(bundle, destination.graph, { contextName: 'Importées', analysisName: 'Renommée' });
     assert.deepEqual(renamed.macros, [
       { name: 'Plus one', importedAs: 'Plus one (import)', action: 'renamed' },
-      { name: 'Count plus one', importedAs: 'Count plus one', action: 'reused' },
+      { name: 'Count plus one', importedAs: 'Count plus one (import)', action: 'renamed' },
     ]);
     assert.ok(await macros.findMacroNode(destination.graph, 'Plus one (import)'));
+    // It computes what it computed where it comes from, and this BOS's macros still compute theirs.
+    assert.equal((await executions.executeAnalysis(renamed.analysisNode, { dryRun: true })).results[0].executionOutputs.Counted, 3);
+    const calls = await H.manager.getAnalyticDetails(renamed.analysisNode);
+    assert.equal(calls.executionWorkflow.blocks.find((block) => block.ref === 'Counted').macro, 'Count plus one (import)');
 
     const reused = await exporter.importAnalysis(bundle, destination.graph, { contextName: 'Importées', analysisName: 'Réutilisée', macros: { 'Plus one': 'reuse' } });
     assert.deepEqual(reused.macros.map((macro) => macro.action), ['reused', 'reused']);

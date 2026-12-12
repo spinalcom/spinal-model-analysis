@@ -356,7 +356,11 @@ class AnalysisExportService {
                     const outputOf = (config) => { var _a, _b; return (_a = config.outputRef) !== null && _a !== void 0 ? _a : (0, AnalysisFactoryService_1.resolverLeaves)((_b = config.blocks) !== null && _b !== void 0 ? _b : [])[0]; };
                     status = stored && macroFingerprint(stored, outputOf(stored)) === macroFingerprint(macro, outputOf(macro)) ? 'same' : 'different';
                 }
-                plan.macros.push({ name: macro.name, status, defaultAction: status === 'missing' ? 'create' : status === 'same' ? 'reuse' : 'rename' });
+                // The same blocks, but calling a macro that is imported under another name: it follows.
+                const callsRenamed = status === 'same'
+                    ? (0, AnalysisFactoryService_1.calledMacroNames)(macro.blocks).filter((called) => plan.macros.some((other) => other.name === called && other.defaultAction === 'rename'))
+                    : [];
+                plan.macros.push(Object.assign({ name: macro.name, status, defaultAction: status === 'missing' ? 'create' : status === 'same' && callsRenamed.length === 0 ? 'reuse' : 'rename' }, (callsRenamed.length > 0 ? { callsRenamed } : {})));
                 combined.set(macro.name, { id: (_c = existing === null || existing === void 0 ? void 0 : existing.id) !== null && _c !== void 0 ? _c : `bundle:${macro.name}`, signature });
             }
             // ── The analysis, as a save would check it (its anchor is pointed again below) ──
@@ -459,7 +463,7 @@ class AnalysisExportService {
      * created is removed when the analysis cannot be created.
      */
     importAnalysis(bundle, graph, options) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k;
         return __awaiter(this, void 0, void 0, function* () {
             if (!options || typeof options.contextName !== 'string' || options.contextName.trim() === '') {
                 throw new AnalysisImportError(['the analysis context to import in ("contextName") is missing']);
@@ -528,12 +532,16 @@ class AnalysisExportService {
             const taken = new Set([...catalog.keys(), ...macros.map((macro) => macro.name)]);
             const renames = new Map();
             const actions = new Map();
+            const bundled = new Map(macros.map((macro) => [macro.name, macro]));
+            // In call order: what is done with a macro depends on what was done with those it calls.
             for (const planned of plan.macros) {
                 const asked = (_g = options.macros) === null || _g === void 0 ? void 0 : _g[planned.name];
+                // Reused as it is, it would call this BOS's macro and not the one imported beside it.
+                const callsRenamed = (0, AnalysisFactoryService_1.calledMacroNames)((_h = bundled.get(planned.name)) === null || _h === void 0 ? void 0 : _h.blocks).some((called) => actions.get(called) === 'renamed');
                 if (planned.status === 'missing')
                     actions.set(planned.name, 'created');
                 else if (planned.status === 'same')
-                    actions.set(planned.name, asked === 'rename' ? 'renamed' : 'reused');
+                    actions.set(planned.name, asked === 'rename' || (callsRenamed && asked !== 'reuse' && asked !== 'replace') ? 'renamed' : asked === 'replace' ? 'replaced' : 'reused');
                 else
                     actions.set(planned.name, asked === 'reuse' ? 'reused' : asked === 'replace' ? 'replaced' : 'renamed');
                 if (actions.get(planned.name) === 'renamed') {
@@ -557,8 +565,8 @@ class AnalysisExportService {
             const imported = [];
             try {
                 for (const macro of macros) {
-                    const action = (_h = actions.get(macro.name)) !== null && _h !== void 0 ? _h : 'created';
-                    const config = Object.assign(Object.assign({}, macro), { name: (_j = renames.get(macro.name)) !== null && _j !== void 0 ? _j : macro.name, blocks: renameCalls(macro.blocks, renames) });
+                    const action = (_j = actions.get(macro.name)) !== null && _j !== void 0 ? _j : 'created';
+                    const config = Object.assign(Object.assign({}, macro), { name: (_k = renames.get(macro.name)) !== null && _k !== void 0 ? _k : macro.name, blocks: renameCalls(macro.blocks, renames) });
                     if (action === 'created' || action === 'renamed') {
                         created.push(yield this.macros.createMacro(graph, config));
                     }

@@ -100,8 +100,14 @@ export interface IImportMacroPlan {
     name: string;
     /** `missing`: to create; `same`: the BOS has it with the same blocks; `different`: it has one of that name with other blocks. */
     status: 'missing' | 'same' | 'different';
-    /** What an import does with it unless told otherwise: create, reuse, or — different — import under another name. */
+    /**
+     * What an import does with it unless told otherwise: create, reuse, or import under another
+     * name — a `different` one, and a `same` one that calls a macro imported under another name
+     * (reused, it would call this BOS's macro of that name, not the bundle's).
+     */
     defaultAction: 'create' | 'reuse' | 'rename';
+    /** same, renamed by default: the macros it calls that are imported under another name. */
+    callsRenamed?: string[];
 }
 export interface IImportPlan {
     /** What keeps the bundle from being imported: not a bundle, a block this module does not know, a config a save refuses. */
