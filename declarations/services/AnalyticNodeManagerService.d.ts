@@ -1,5 +1,6 @@
 import { SpinalNode, SpinalGraph, SpinalContext } from 'spinal-env-viewer-graph-service';
-import { IAnalysisConfigJSON, IConcurrencyConfig, AnalysisStatus, ErrorPolicy, IReportSettings } from '../interfaces/IAnalysisConfigJSON';
+import { IAnalysisConfigJSON, IWorkflowConfigJSON, ITriggerConfigJSON, IConcurrencyConfig, AnalysisStatus, ErrorPolicy, IReportSettings } from '../interfaces/IAnalysisConfigJSON';
+import { IWorkflowDAG } from '../interfaces/IWorkflowBlock';
 export default class AnalyticNodeManagerService {
     constructor();
     /**
@@ -153,12 +154,14 @@ export default class AnalyticNodeManagerService {
      * Returns a clean, round-trippable array of ITriggerConfigJSON (undefined
      * fields stripped). Returns [] when no triggers are configured.
      */
-    private getTriggerConfigs;
+    getTriggerConfigs(analysisNode: SpinalNode<any>): Promise<ITriggerConfigJSON[]>;
     /**
      * Converts an array of in-memory workflow blocks back to a JSON workflow config.
      * Blocks are topologically sorted so dependencies appear before dependents.
      * `outputBlockId`: the worknode resolver's explicit output, emitted as `outputRef`.
      */
+    /** A loaded workflow as its JSON config: the blocks of a macro's body, with its output as `outputRef`. */
+    workflowToConfig(dag: IWorkflowDAG): IWorkflowConfigJSON;
     private dagToWorkflowConfig;
     /**
      * Converts a sub-workflow (FOREACH / IF branch) back to its JSON config shape.
@@ -170,6 +173,14 @@ export default class AnalyticNodeManagerService {
      * For IF blocks, strips synthetic inputBlockIds that were only added for topological ordering.
      */
     private blockToConfig;
+    /**
+     * A MACRO block's call, for its config: the macro by the name it has now, and its inputs by
+     * name, in the macro's order. What the block gave to an input or a parameter the macro no longer
+     * has is left out — nothing reads it — but the block still waits for the block that gave it
+     * (`after`), so the order of the run does not change. A macro that could not be loaded: the call
+     * as it was saved.
+     */
+    private macroCallToConfig;
     /**
      * Converts an inputBlockId back to its ref string for JSON output.
      */

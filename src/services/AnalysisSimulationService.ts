@@ -3,7 +3,8 @@ import { SpinalGraph, SpinalGraphService, SpinalNode } from 'spinal-env-viewer-g
 import { AlgorithmRegistry, ExecutionMetadata } from '../algorithms/definitions/core';
 import { IAnalysisConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
-import AnalysisFactoryService from './AnalysisFactoryService';
+import AnalysisFactoryService, { ValidateOptions, callsMacros } from './AnalysisFactoryService';
+import { loadMacroCatalog, processGraph } from './macroLibrary';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
 import AnalysisExecutionService, { AnalysisExecutionResult } from './AnalysisExecutionService';
 
@@ -37,6 +38,11 @@ export interface SimulationOptions {
     trace?: ExecutionMetadata['trace'];
     /** The time the analysis runs as. Default: now. */
     referenceTime?: number;
+    /**
+     * The graph whose macros the config's MACRO blocks call (the building's). Default: the
+     * process's graph (SpinalGraphService.getGraph), else the graphs the node to run on hangs from.
+     */
+    graph?: SpinalGraph<any>;
 }
 
 export default class AnalysisSimulationService {
@@ -48,9 +54,12 @@ export default class AnalysisSimulationService {
         this.executions = new AnalysisExecutionService(nodeManager, registry);
     }
 
-    /** What keeps this config from being simulated (or created): [] when it can run. */
-    public validate(config: IAnalysisConfigJSON): string[] {
-        return this.factory.validateConfig(prepare(config));
+    /**
+     * What keeps this config from being simulated (or created): [] when it can run. Its MACRO
+     * blocks are checked against the macros given — not at all without them.
+     */
+    public validate(config: IAnalysisConfigJSON, options: ValidateOptions = {}): string[] {
+        return this.factory.validateConfig(prepare(config), options);
     }
 
     /**
@@ -59,13 +68,18 @@ export default class AnalysisSimulationService {
      */
     public async simulate(config: IAnalysisConfigJSON, options: SimulationOptions = {}): Promise<AnalysisExecutionResult> {
         const prepared = prepare(config);
-        const errors = this.factory.validateConfig(prepared);
+        // The macros it calls are the building's: read where the run takes place, not in the
+        // private graph the analysis is built in.
+        const macros = callsMacros(prepared.worknodeResolver, prepared.inputWorkflow, prepared.executionWorkflow)
+            ? await loadMacroCatalog(options.graph ?? processGraph() ?? options.anchorTarget ?? safeNode(config.anchorNodeId))
+            : undefined;
+        const errors = this.factory.validateConfig(prepared, { macros });
         if (errors.length) throw new AnalysisConfigError(errors);
         const anchorTarget = options.anchorTarget ?? findAnchorTarget(config.anchorNodeId);
 
         const graph = new SpinalGraph('analysis-simulation');
         try {
-            const analysisNode = await this.factory.createFromJSON(prepared, graph);
+            const analysisNode = await this.factory.createFromJSON(prepared, graph, { macros });
             return await this.executions.executeAnalysis(analysisNode, {
                 dryRun: true,
                 anchorTarget,
@@ -93,6 +107,12 @@ function prepare(config: IAnalysisConfigJSON): IAnalysisConfigJSON {
         analysisName: typeof raw.analysisName === 'string' && raw.analysisName.trim() ? raw.analysisName : 'Simulation',
         status: 'Inactive',
     };
+}
+
+/** The node of an id, when SpinalGraphService knows it. */
+function safeNode(anchorNodeId: unknown): SpinalNode<any> | undefined {
+    const id = anchorNodeId === undefined || anchorNodeId === null ? '' : String(anchorNodeId).trim();
+    return id ? SpinalGraphService.getRealNode(id) : undefined;
 }
 
 function findAnchorTarget(anchorNodeId: unknown): SpinalNode<any> {

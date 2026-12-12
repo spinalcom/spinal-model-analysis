@@ -13,6 +13,8 @@ exports.buildReport = exports.RENAMED_ALGORITHMS = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const AnalysisFactoryService_1 = require("./AnalysisFactoryService");
+const analysisMacro_1 = require("../constants/analysisMacro");
+const macroLibrary_1 = require("./macroLibrary");
 const WorkflowBlockManagerService_1 = require("./WorkflowBlockManagerService");
 const analysisWorkflowBlock_1 = require("../constants/analysisWorkflowBlock");
 const version_1 = require("../version");
@@ -114,7 +116,8 @@ class AnalysisMigrationService {
      * nothing, writes nothing. `config` is not changed.
      */
     checkConfig(config, options = {}) {
-        const errors = this.factory.validateConfig(config);
+        const macros = options.macros;
+        const errors = this.factory.validateConfig(config, { macros });
         if (errors.length === 0)
             return { verdict: 'ok', errors, fixes: [], remainingErrors: [] };
         const locale = localeOf(options.locale);
@@ -124,21 +127,21 @@ class AnalysisMigrationService {
         // First off the input workflow and registers (3.11.0): the blocks are then fixed where they now are.
         (0, registerMigration_1.migrateRegisters)(fixed, fix);
         if (fixed.worknodeResolver) {
-            this.fixWorkflow(fixed.worknodeResolver, 'worknodeResolver', undefined, fix);
+            this.fixWorkflow(fixed.worknodeResolver, 'worknodeResolver', undefined, fix, macros);
             this.fixResolverOutput(fixed.worknodeResolver, fix);
         }
         for (const name of ['inputWorkflow', 'executionWorkflow']) {
             const workflow = fixed[name];
             if (!workflow)
                 continue;
-            this.fixWorkflow(workflow, name, undefined, fix);
+            this.fixWorkflow(workflow, name, undefined, fix, macros);
             if (workflow.outputRef !== undefined) {
                 fix(name, 'removeOutputRef', 'none', TEXTS.removeOutputRef(name, String(workflow.outputRef)));
                 delete workflow.outputRef;
             }
         }
         this.fixTriggers(fixed, fix);
-        const remainingErrors = fixes.length > 0 ? this.factory.validateConfig(fixed) : errors;
+        const remainingErrors = fixes.length > 0 ? this.factory.validateConfig(fixed, { macros }) : errors;
         return Object.assign({ verdict: remainingErrors.length === 0 ? 'fixable' : 'manual', errors,
             fixes,
             remainingErrors }, (fixes.length > 0 ? { fixedConfig: fixed } : {}));
@@ -148,7 +151,7 @@ class AnalysisMigrationService {
      * the one validateConfig checks a block in: the workflow's own blocks and iteration items,
      * and those of the workflows that enclose it.
      */
-    fixWorkflow(workflow, path, outer, fix) {
+    fixWorkflow(workflow, path, outer, fix, macros) {
         var _a, _b, _c;
         if (!workflow || !Array.isArray(workflow.blocks))
             return;
@@ -167,25 +170,26 @@ class AnalysisMigrationService {
             types: new Map((_c = outer === null || outer === void 0 ? void 0 : outer.types) !== null && _c !== void 0 ? _c : []),
         };
         for (const block of blocks) {
-            scope.types.set(block.ref, this.factory.outputTypeOf(block));
+            scope.types.set(block.ref, this.factory.outputTypeOf(block, macros));
             if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) && block.itemRef)
                 scope.itemRefs.add(block.itemRef);
         }
         for (const block of blocks) {
             const blockPath = `${path}.${block.ref}`;
-            if (this.registry.has(block.algorithmName)) {
+            // A MACRO block is checked against its macro, not against the catalog's MACRO entry.
+            if (this.registry.has(block.algorithmName) && !(0, analysisMacro_1.isMacroBlock)(block.algorithmName)) {
                 const definition = this.registry.get(block.algorithmName);
                 this.fixParameters(block, definition, blockPath, fix);
                 this.fixInputs(block, definition, blockPath, scope, fix);
             }
             if ((0, analysisWorkflowBlock_1.isIterationBlock)(block.algorithmName) && block.subWorkflow) {
-                this.fixWorkflow(block.subWorkflow, `${blockPath}.subWorkflow`, scope, fix);
+                this.fixWorkflow(block.subWorkflow, `${blockPath}.subWorkflow`, scope, fix, macros);
             }
             if (block.algorithmName === 'IF') {
                 if (block.thenWorkflow)
-                    this.fixWorkflow(block.thenWorkflow, `${blockPath}.thenWorkflow`, scope, fix);
+                    this.fixWorkflow(block.thenWorkflow, `${blockPath}.thenWorkflow`, scope, fix, macros);
                 if (block.elseWorkflow)
-                    this.fixWorkflow(block.elseWorkflow, `${blockPath}.elseWorkflow`, scope, fix);
+                    this.fixWorkflow(block.elseWorkflow, `${blockPath}.elseWorkflow`, scope, fix, macros);
             }
         }
     }
@@ -360,7 +364,12 @@ class AnalysisMigrationService {
                 const message = error instanceof Error ? error.message : String(error);
                 return Object.assign(Object.assign({}, identity), { active, verdict: 'unreadable', errors: [`the stored definition could not be read: ${message}`], fixes: [], remainingErrors: [] });
             }
-            return Object.assign(Object.assign(Object.assign({}, identity), { contextName: identity.contextName || config.contextName, active }), this.checkConfig(config, options));
+            // The macros its MACRO blocks call, as a save of it would read them.
+            let macros = options.macros;
+            if (!macros && (0, AnalysisFactoryService_1.callsMacros)(config.worknodeResolver, config.inputWorkflow, config.executionWorkflow)) {
+                macros = yield (0, macroLibrary_1.loadMacroCatalog)(analysisNode);
+            }
+            return Object.assign(Object.assign(Object.assign({}, identity), { contextName: identity.contextName || config.contextName, active }), this.checkConfig(config, Object.assign(Object.assign({}, options), { macros })));
         });
     }
     /**
@@ -368,14 +377,16 @@ class AnalysisMigrationService {
      * analytics refused are listed first: unreadable, manual, fixable, then the ones that pass.
      */
     checkStoredAnalytics(graph, options = {}) {
-        var _a;
+        var _a, _b;
         return __awaiter(this, void 0, void 0, function* () {
             const contexts = (_a = options.contexts) !== null && _a !== void 0 ? _a : (graph ? yield this.nodeManager.getContexts(graph) : []);
             const analytics = [];
+            // Read once for all of them.
+            const macros = (_b = options.macros) !== null && _b !== void 0 ? _b : (graph || contexts[0] ? yield (0, macroLibrary_1.loadMacroCatalog)(graph !== null && graph !== void 0 ? graph : contexts[0]) : undefined);
             for (const contextNode of contexts) {
                 const analysisNodes = yield this.nodeManager.getAnalysisNodesByContextNode(contextNode);
                 for (const analysisNode of analysisNodes) {
-                    analytics.push(yield this.checkStoredAnalytic(analysisNode, Object.assign(Object.assign({}, options), { contextNode })));
+                    analytics.push(yield this.checkStoredAnalytic(analysisNode, Object.assign(Object.assign({}, options), { macros, contextNode })));
                 }
             }
             return buildReport(analytics);

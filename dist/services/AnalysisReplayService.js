@@ -228,8 +228,9 @@ class AnalysisReplayService {
             ];
             for (const [workflow, node] of workflows) {
                 const dag = yield this.blockManager.loadWorkflowDAG(node);
+                const macrosSeen = new Set();
                 const visit = (blocks) => {
-                    var _a;
+                    var _a, _b;
                     for (const block of blocks) {
                         if (this.registry.has(block.algorithmName)) {
                             const algorithm = this.registry.get(block.algorithmName);
@@ -243,6 +244,11 @@ class AnalysisReplayService {
                         for (const sub of [block.subWorkflow, block.thenWorkflow, block.elseWorkflow]) {
                             if (sub)
                                 visit(sub.blocks);
+                        }
+                        // The blocks of the macro a MACRO block calls behave in a replay like any other.
+                        if (((_b = block.macro) === null || _b === void 0 ? void 0 : _b.definition) && !macrosSeen.has(block.macro.definition.id)) {
+                            macrosSeen.add(block.macro.definition.id);
+                            visit(block.macro.definition.blocks);
                         }
                     }
                 };

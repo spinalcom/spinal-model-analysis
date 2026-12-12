@@ -27,10 +27,14 @@ export interface IAlgorithmParameter {
    * - `regex`      a regular expression (an invalid one names the parameter);
    * - `regexFlags` the flags of the block's `regex` parameter ("i", "gi", …);
    * - `nodePath`   a GET_NODES_BY_PATH path (an unreadable line is named).
+   * And what the value points at in the BOS — not checked on save; an export of the analysis
+   * lists it as a target to point again in the BOS it is imported in (AnalysisExportService):
+   * - `serverId`    the server id of a node;
+   * - `contextName` the name of a context.
    * A builder may also use it to pick the field.
    */
   format?: ParameterFormat;
 }
 
 /** See IAlgorithmParameter.format. */
-export type ParameterFormat = 'regex' | 'regexFlags' | 'nodePath';
+export type ParameterFormat = 'regex' | 'regexFlags' | 'nodePath' | 'serverId' | 'contextName';

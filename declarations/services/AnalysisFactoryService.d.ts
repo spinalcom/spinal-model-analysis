@@ -1,8 +1,21 @@
 import { SpinalNode, SpinalGraph } from 'spinal-env-viewer-graph-service';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
 import WorkflowBlockManagerService from './WorkflowBlockManagerService';
-import { IAnalysisConfigJSON, IBlockConfigJSON } from '../interfaces/IAnalysisConfigJSON';
+import { IAnalysisConfigJSON, IWorkflowConfigJSON, IBlockConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import { AlgorithmRegistry } from '../algorithms/definitions/core';
+import { IMacroConfigJSON, IMacroSignature } from '../interfaces/IMacroConfigJSON';
+import { MacroCatalog } from './macroLibrary';
+/** Whether any block of these workflows — those inside FOREACH / FILTER / IF included — is a MACRO block. */
+export declare function callsMacros(...workflows: (IWorkflowConfigJSON | {
+    blocks?: IBlockConfigJSON[];
+} | undefined)[]): boolean;
+/** The names of the macros the blocks call, those inside FOREACH / FILTER / IF included, each once. */
+export declare function calledMacroNames(blocks: IBlockConfigJSON[] | undefined): string[];
+/** What validateConfig takes besides the config. */
+export interface ValidateOptions {
+    /** The macros of the BOS, by name: MACRO blocks are checked against them. */
+    macros?: MacroCatalog;
+}
 /** The refs of a workflow's blocks that no other block waits for — its last blocks. */
 export declare function resolverLeaves(blocks: IBlockConfigJSON[]): string[];
 /**
@@ -32,7 +45,7 @@ export default class AnalysisFactoryService {
      *
      * Call this before createFromJSON to avoid partial writes on invalid configs.
      */
-    validateConfig(config: IAnalysisConfigJSON): string[];
+    validateConfig(config: IAnalysisConfigJSON, options?: ValidateOptions): string[];
     /**
      * Validates the optional concurrency config. Mode must be one of the known
      * strategies; for BOUNDED, an explicit limit (if given) must be a positive integer.
@@ -45,7 +58,9 @@ export default class AnalysisFactoryService {
      * @param config - The JSON analysis descriptor
      * @returns The created analysis SpinalNode
      */
-    createFromJSON(config: IAnalysisConfigJSON, graph: SpinalGraph<any>): Promise<SpinalNode<any>>;
+    createFromJSON(config: IAnalysisConfigJSON, graph: SpinalGraph<any>, options?: {
+        macros?: MacroCatalog;
+    }): Promise<SpinalNode<any>>;
     /**
      * Updates an existing analysis in place from a full JSON config (a PUT-style
      * full replace). The analysis node keeps its id/server_id; everything below it
@@ -108,6 +123,16 @@ export default class AnalysisFactoryService {
      * sub-nodes already exist. Shared by createFromJSON and updateFromJSON.
      */
     private populateAnalysis;
+    /**
+     * The macros a config's MACRO blocks may call — those of the graph (or of the graph a node
+     * hangs from). Undefined when the config calls none: nothing is read.
+     */
+    private macrosFor;
+    /**
+     * validateConfig, with the MACRO blocks checked against the macros of the graph (or of the
+     * graph a node hangs from): what createFromJSON and updateFromJSON refuse.
+     */
+    validateConfigIn(config: IAnalysisConfigJSON, from: SpinalGraph<any> | SpinalNode<any>): Promise<string[]>;
     /**
      * Links the analysis anchor node to the target node in the database.
      */
@@ -197,6 +222,56 @@ export default class AnalysisFactoryService {
      */
     private collectExternalAfterRefs;
     /**
+     * Keeps, on a MACRO block's node, the macro it calls (by the macro node's id) and the names of
+     * the macro inputs its inputs feed, in their order. A no-op for any other block.
+     */
+    private applyMacroCall;
+    /**
+     * Builds a macro's blocks under its body node, like a workflow of an analysis, and names the
+     * body's output block (`outputRef`, else its one last block). The config must have passed
+     * validateMacro. Returns the ids of the macros its blocks call.
+     */
+    buildMacroBody(bodyNode: SpinalNode<any>, contextNode: SpinalNode<any>, config: IMacroConfigJSON, macros: MacroCatalog): Promise<string[]>;
+    /**
+     * Checks a macro as a save would, without touching the graph: its name, its blocks (as the
+     * blocks of a workflow, MACRO_INPUT and MACRO_PARAMETER accepted at their top level), its
+     * inputs and parameters (named, each name once), its output, and that it does not end up
+     * calling itself through the macros it calls. `macros` is the library it is saved in;
+     * `replaces` is the name it has there when it is an update (it may be renamed).
+     */
+    validateMacro(config: IMacroConfigJSON, macros: MacroCatalog, options?: {
+        replaces?: string;
+    }): string[];
+    /**
+     * A library made of macro configs alone — a file of macros, the macros of an export bundle —
+     * to check configs against without a graph. Each macro is checked as a save checks it, after
+     * the macros it calls; `errors` name the macro each comes from. `base`: macros already known.
+     */
+    macroCatalogOf(configs: IMacroConfigJSON[], base?: MacroCatalog): {
+        macros: MacroCatalog;
+        errors: string[];
+    };
+    /** The macros from `from` to one of `targets` through `uses`, `from` first — or undefined when none leads there. */
+    private pathToAny;
+    /** The MACRO_INPUT and MACRO_PARAMETER blocks of a macro: each names what it declares, once. */
+    private validateMacroInterface;
+    /**
+     * A macro's output: the block its `outputRef` names — a top-level block — or else the one
+     * block no other block uses.
+     */
+    private validateMacroOutput;
+    /**
+     * What a macro looks like from outside (IMacroSignature), read from its config: its inputs and
+     * parameters from its MACRO_INPUT / MACRO_PARAMETER blocks, the type of its output block,
+     * whether one of its blocks writes, and the macros it calls. `macros` gives those of the macros
+     * it calls. The config must have passed validateMacro.
+     */
+    macroSignature(config: IMacroConfigJSON, macros: MacroCatalog): IMacroSignature;
+    /** Whether a block writes or acts outside — it does not run in an execution that writes nothing —, or calls a macro that does. */
+    private blockWrites;
+    /** A macro as a block's definition: what its MACRO block's parameters are checked against. */
+    private macroAsDefinition;
+    /**
      * Checks if a source ref matches any known FOREACH itemRef.
      * Returns the virtual ID if it matches, otherwise undefined.
      */
@@ -208,9 +283,11 @@ export default class AnalysisFactoryService {
     /**
      * What a block outputs, as far as the blocks it feeds are concerned: its algorithm's
      * outputType — but "any" for a FOREACH / FILTER / IF, whose output depends on what runs inside
-     * (the builder gives their outputs no type either), and for an unknown algorithm.
+     * (the builder gives their outputs no type either), and for an unknown algorithm. A MACRO
+     * block outputs what its macro's output block does (`macros` says; "any" without it), a
+     * MACRO_INPUT / MACRO_PARAMETER the type it declares.
      */
-    outputTypeOf(block: IBlockConfigJSON): string;
+    outputTypeOf(block: IBlockConfigJSON, macros?: MacroCatalog): string;
     private isKnownFlowType;
     /**
      * Whether an output of type `source` can feed an input taking `targets`: the builder's rule
@@ -260,6 +337,13 @@ export default class AnalysisFactoryService {
      * Sub-blocks can reference: local refs, parent refs, and known item refs.
      */
     private validateSubWorkflow;
+    /**
+     * Validates a MACRO block: the macro it names, its inputs wired by name (`macroInputs`) — each
+     * one an input of the macro, fed by a ref of a type it takes, every required one wired — and
+     * its parameters, checked against the macro's like any block's against its algorithm's. Without
+     * a library (`scope.macros`), only what does not need the macro: its name and the refs.
+     */
+    private validateMacroCall;
     /**
      * Validates trigger configurations.
      */

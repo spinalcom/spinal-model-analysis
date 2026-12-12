@@ -10,6 +10,8 @@ import AnalysisReplayService from './services/AnalysisReplayService';
 import AnalysisReportService from './services/AnalysisReportService';
 import AnalysisSimulationService from './services/AnalysisSimulationService';
 import AnalysisMigrationService from './services/AnalysisMigrationService';
+import AnalysisMacroService from './services/AnalysisMacroService';
+import AnalysisExportService from './services/AnalysisExportService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
@@ -46,6 +48,21 @@ const spinalAnalysisMigrationService = new AnalysisMigrationService(
   ALGORITHM_REGISTRY
 );
 
+/** The macros of a BOS: workflows defined once, called by MACRO blocks from any analysis. */
+const spinalAnalysisMacroService = new AnalysisMacroService(
+  spinalAnalyticNodeManagerService,
+  spinalWorkflowBlockManagerService,
+  spinalAnalysisFactoryService
+);
+
+/** Taking an analysis from one BOS to another: export bundles, and their import on other nodes. */
+const spinalAnalysisExportService = new AnalysisExportService(
+  spinalAnalyticNodeManagerService,
+  spinalAnalysisFactoryService,
+  spinalAnalysisMacroService,
+  ALGORITHM_REGISTRY
+);
+
 export {
   spinalAnalyticNodeManagerService,
   spinalWorkflowBlockManagerService,
@@ -57,6 +74,8 @@ export {
   spinalAnalysisReportService,
   spinalAnalysisSimulationService,
   spinalAnalysisMigrationService,
+  spinalAnalysisMacroService,
+  spinalAnalysisExportService,
   VERSION
 };
 
@@ -70,7 +89,44 @@ export {
   AnalysisTriggerService,
   AnalysisReplayService,
   AnalysisMigrationService,
+  AnalysisMacroService,
+  AnalysisExportService,
 };
+
+// Export / import of an analysis between BOS
+export {
+  ANALYSIS_EXPORT_FORMAT,
+  ANALYSIS_EXPORT_VERSION,
+  AnalysisImportError,
+} from './services/AnalysisExportService';
+export type {
+  IAnalysisExportBundle,
+  IExportTarget,
+  IExportTargetUse,
+  INodeDescription,
+  IImportPlan,
+  IImportTargetPlan,
+  IImportMacroPlan,
+  IImportCandidate,
+  IImportResult,
+  ImportOptions,
+  ImportMacroAction,
+} from './services/AnalysisExportService';
+
+// Macros: workflows defined once in the BOS and called by MACRO blocks
+export { MacroConfigError, MacroInUseError } from './services/AnalysisMacroService';
+export type { IMacroChangeCheck } from './services/AnalysisMacroService';
+export { loadMacroCatalog } from './services/macroLibrary';
+export type { MacroCatalog, IMacroCatalogEntry } from './services/macroLibrary';
+export type { ValidateOptions } from './services/AnalysisFactoryService';
+export type {
+  IMacroConfigJSON,
+  IMacroInput,
+  IMacroSignature,
+  IMacroInfo,
+  IMacroUsage,
+  IMacroCallProblem,
+} from './interfaces/IMacroConfigJSON';
 
 // Migration check: analytics saved by an older module that a save would now refuse
 export { RENAMED_ALGORITHMS, buildReport as buildMigrationReport } from './services/AnalysisMigrationService';
@@ -153,6 +209,8 @@ export type {
   IWorkflowBlock,
   ISubWorkflow,
   IWorkflowDAG,
+  IMacroCall,
+  ILoadedMacro,
 } from './interfaces/IWorkflowBlock';
 export type { IAlgorithm } from './interfaces/IAlgorithm';
 export type { IAlgorithmParameter } from './interfaces/IAlgorithmParameter';
@@ -210,6 +268,7 @@ export * from './constants/analysisTrigger';
 export * from './constants/analysisWorknodeResolver';
 export * from './constants/analysisAlgorithm';
 export * from './constants/analysisWorkflowBlock';
+export * from './constants/analysisMacro';
 
 // Algorithms
 export {
@@ -233,6 +292,7 @@ export {
   MAIL_ALGORITHMS,
   NETWORK_ALGORITHMS,
   NOTIFICATION_ALGORITHMS,
+  MACRO_ALGORITHMS,
 } from './algorithms/algorithms';
 export { stepAlert, buildWebhookRequest, DEFAULT_ALERT_CATEGORY } from './algorithms/definitions/notification.algorithms';
 export type { AlertState, AlertSettings, AlertStep, AlertEvent, WebhookRequest } from './algorithms/definitions/notification.algorithms';
@@ -262,6 +322,7 @@ export {
   DryRunJournal,
   DryRunExecution,
   RunStep,
+  MacroCallArguments,
   RunCache,
   createRunCache,
   createAlgorithm,

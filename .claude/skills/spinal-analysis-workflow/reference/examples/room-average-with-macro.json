@@ -1,0 +1,19 @@
+{
+  "contextName": "Confort",
+  "analysisName": "Température moyenne des salles (macro)",
+  "description": "Écrit en attribut la température moyenne de chaque salle sur 24 h, calculée par la macro « Moyenne d'un endpoint ».",
+  "status": "Inactive",
+  "triggers": [{ "id": "toutes les heures", "type": "CRON", "cronExpression": "0 * * * *" }],
+  "worknodeResolver": {
+    "blocks": [
+      { "ref": "Salles", "algorithmName": "GET_NODE_CHILDREN", "inputs": ["$node"], "parameters": { "regex": "^hasGeographicRoom$" } }
+    ]
+  },
+  "executionWorkflow": {
+    "blocks": [
+      { "ref": "Moyenne 24 h", "algorithmName": "MACRO", "macro": "Moyenne d'un endpoint", "macroInputs": { "Nœud": "$node" }, "parameters": { "heures": 24 } },
+      { "ref": "Arrondie", "algorithmName": "ROUND", "inputs": ["Moyenne 24 h"], "parameters": { "decimals": 1 } },
+      { "ref": "Garder", "algorithmName": "SET_ATTRIBUTE", "inputs": ["$node", "Arrondie"], "parameters": { "categoryName": "Analytique", "label": "Température moyenne 24 h", "createIfNotExist": true } }
+    ]
+  }
+}

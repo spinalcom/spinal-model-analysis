@@ -1,7 +1,7 @@
 <!-- Generated from the module by scripts/build-skill-reference.cjs (npm run build). Do not edit. -->
 # Blocks — index
 
-160 blocks, from spinal-model-analysis 3.11.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
+163 blocks, from spinal-model-analysis 3.12.0. One line each: `NAME(inputs) → output` · parameters (`*` = required) — what it does.
 An input marked `?` is optional, `...` takes one or more. Read `blocks/<CATEGORY>.md` for the full description,
 the parameter choices and defaults of the blocks you use — block and parameter names must match exactly.
 
@@ -200,6 +200,14 @@ Loops and conditions, and what triggered the execution.
 - `FILTER(items: any[]) → any[]` — Keeps the elements of an array input for which a predicate sub-workflow returns true.
 - `ALERT_DEBOUNCE(condition: boolean, node: SpinalNode) → boolean` · alertName*, categoryName, raiseAfter, clearAfter, notifyOnClear, cooldown, repeatEvery — Anti-bounce for alerts: says when to notify (true) instead of at every run while a condition holds.
 - `ALERT_STATE(node: SpinalNode) → object` · alertName*, categoryName — The state of an alert kept by ALERT_DEBOUNCE, for the notification's text: { active, since, event, lastNotified, postponed }.
+
+## Macros — `blocks/MACRO.md`
+
+Workflows defined once in the BOS and called from any analysis: the block that calls one, and the blocks that declare its inputs and parameters.
+
+- `MACRO() → any` — Calls a macro: a workflow defined once in the BOS and shared by every analysis.
+- `MACRO_INPUT() → any` · name*, type, description, optional, position — Inside a macro only: declares an input of the macro, and gives what the block that calls the macro wired to it.
+- `MACRO_PARAMETER() → any` · name*, type, default, description, choices, required, position — Inside a macro only: declares a parameter of the macro, and gives the value the block that calls the macro set for it (or had a block give) — its "default" when the caller left it empty.
 
 ## Tickets — `blocks/TICKET.md`
 

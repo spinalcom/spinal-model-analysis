@@ -1,5 +1,6 @@
 import { SpinalGraph, SpinalNode } from 'spinal-env-viewer-graph-service';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
+import { MacroCatalog } from './macroLibrary';
 import { AlgorithmRegistry } from '../algorithms/definitions/core';
 import { IAnalysisConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import { RegisterFixKind } from './registerMigration';
@@ -69,6 +70,11 @@ export interface IMigrationReport {
 export interface MigrationCheckOptions {
     /** The language of the fix descriptions: 'en' (default) or 'fr'. */
     locale?: string;
+    /**
+     * The macros of the BOS, by name: the MACRO blocks are checked against them, as a save does.
+     * The checks of stored analytics read them from the graph when not given.
+     */
+    macros?: MacroCatalog;
 }
 export default class AnalysisMigrationService {
     private readonly nodeManager;

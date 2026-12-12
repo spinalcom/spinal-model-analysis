@@ -131,7 +131,7 @@ const resolveServerId = (input: unknown, param: unknown): number => {
  * The model with this server id: from memory when this process already holds it, else from the
  * hub. Resolves undefined when the hub has no such id.
  */
-const loadByServerId = (serverId: number): Promise<unknown> => {
+export const loadByServerId = (serverId: number): Promise<unknown> => {
   const loaded = (FileSystem as any)._objects?.[serverId];
   if (loaded !== undefined) return Promise.resolve(loaded);
   const fs = (FileSystem as any).get_inst?.();
@@ -183,6 +183,7 @@ const CONTEXT_NAME_PARAM = {
     'Leave empty for a plain link outside any context. The parent must be that context or belong to it. ' +
     'A child that is already linked gets the context added to its existing link.',
   required: false,
+  format: 'contextName' as const,
 };
 
 const nodeLabel = (node: SpinalNode<any>): string => `"${node.getName().get()}"`;
@@ -550,7 +551,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
     inputs: [],
     outputType: 'SpinalNode',
     parameters: [
-      { name: 'name', type: 'string', description: 'The name of the context to fetch.', required: true },
+      { name: 'name', type: 'string', description: 'The name of the context to fetch.', required: true, format: 'contextName' },
     ],
     run: async (_input, params): AlgorithmRunResult => {
       const name = params?.name;
@@ -589,7 +590,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
     ],
     outputType: 'SpinalNode',
     parameters: [
-      { name: 'serverId', type: 'number', description: 'Server id of the node (unless the serverId input is wired).', required: false },
+      { name: 'serverId', type: 'number', description: 'Server id of the node (unless the serverId input is wired).', required: false, format: 'serverId' },
       NOT_FOUND_PARAM,
     ],
     run: async (input, params): AlgorithmRunResult => {
@@ -723,7 +724,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
       { name: 'type', type: 'string', description: 'Node type to find, matched exactly (e.g. "SpinalSystemServiceTicketTypeTicket").', required: false },
       { name: 'filterProperty', type: 'string', description: 'Info property tested by "regexFilter" (default "name").', default: 'name', required: false },
       { name: 'regexFilter', type: 'string', format: 'regex', description: `Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées". ${REGEX_FILTER_PARAM_NOTE}`, required: false },
-      { name: 'contextName', type: 'string', description: 'Context to search in. Leave empty when the start node is the context itself.', required: false },
+      { name: 'contextName', type: 'string', description: 'Context to search in. Leave empty when the start node is the context itself.', required: false, format: 'contextName' },
     ],
     cost: {
       level: 'high',
@@ -867,6 +868,7 @@ export const NODE_ALGORITHMS: AlgorithmDefinition[] = [
       {
         name: 'contextName',
         type: 'string',
+        format: 'contextName',
         description:
           'Only follow the relations registered in this context (e.g. "Spatial"). Leave empty to follow the ' +
           'relations whatever their context.',

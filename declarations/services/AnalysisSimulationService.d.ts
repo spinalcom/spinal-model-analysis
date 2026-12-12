@@ -1,7 +1,8 @@
-import { SpinalNode } from 'spinal-env-viewer-graph-service';
+import { SpinalGraph, SpinalNode } from 'spinal-env-viewer-graph-service';
 import { AlgorithmRegistry, ExecutionMetadata } from '../algorithms/definitions/core';
 import { IAnalysisConfigJSON } from '../interfaces/IAnalysisConfigJSON';
 import AnalyticNodeManagerService from './AnalyticNodeManagerService';
+import { ValidateOptions } from './AnalysisFactoryService';
 import { AnalysisExecutionResult } from './AnalysisExecutionService';
 /**
  * Simulating an analysis that is not created: its JSON config is run on the building's real nodes,
@@ -26,13 +27,21 @@ export interface SimulationOptions {
     trace?: ExecutionMetadata['trace'];
     /** The time the analysis runs as. Default: now. */
     referenceTime?: number;
+    /**
+     * The graph whose macros the config's MACRO blocks call (the building's). Default: the
+     * process's graph (SpinalGraphService.getGraph), else the graphs the node to run on hangs from.
+     */
+    graph?: SpinalGraph<any>;
 }
 export default class AnalysisSimulationService {
     private readonly factory;
     private readonly executions;
     constructor(nodeManager: AnalyticNodeManagerService, registry: AlgorithmRegistry);
-    /** What keeps this config from being simulated (or created): [] when it can run. */
-    validate(config: IAnalysisConfigJSON): string[];
+    /**
+     * What keeps this config from being simulated (or created): [] when it can run. Its MACRO
+     * blocks are checked against the macros given — not at all without them.
+     */
+    validate(config: IAnalysisConfigJSON, options?: ValidateOptions): string[];
     /**
      * Runs the config as a dry run on the building, without creating it. Throws an
      * AnalysisConfigError when the config is refused, an Error when there is no node to run on.

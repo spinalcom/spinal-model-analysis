@@ -191,5 +191,9 @@ exports.EN = {
     DELETE_EXCEL_SHEET: { label: 'Delete Excel Sheet' },
     SAVE_EXCEL_TO_NODE: { label: 'Save Excel to Node' },
     EXCEL_TO_BASE64: { label: 'Excel to Base64' },
+    // ── macros ──
+    MACRO: { label: 'Macro' },
+    MACRO_INPUT: { label: 'Macro Input' },
+    MACRO_PARAMETER: { label: 'Macro Parameter' },
 };
 //# sourceMappingURL=en.js.map

@@ -16,7 +16,7 @@ Inputs, in this order:
 2. `ticket` (string | number | object, optional) — Optional: the ticket name, or an object of ticket fields and attributes (e.g. a row of GET_EXCEL_ROWS read with columns "Nom=name, Priorité=priority").
 
 Parameters:
-- `contextName` (string, required) — Name of the ticket context (a.k.a. workflow) the ticket belongs to.
+- `contextName` (string, required, the name of a context of this BOS) — Name of the ticket context (a.k.a. workflow) the ticket belongs to.
 - `processName` (string, required) — Name of the process (a.k.a. domain) within the context. The ticket is created in this process's first step.
 - `name` (string, optional) — The ticket name / title (unless the ticket input gives one).
 - `priority` (number, optional, one of 0, 1, 2) — Optional ticket priority: 0 (occasionally), 1 (normal) or 2 (urgent).
@@ -54,6 +54,6 @@ Inputs, in this order:
 1. `ticket` (SpinalNode) — The ticket node to advance (type must be "SpinalSystemServiceTicketTypeTicket").
 
 Parameters:
-- `contextName` (string, required) — Name of the ticket context (a.k.a. workflow) the ticket belongs to.
+- `contextName` (string, required, the name of a context of this BOS) — Name of the ticket context (a.k.a. workflow) the ticket belongs to.
 
 In a replay: not run — it acts outside (mail, HTTP call, ticket, network check).

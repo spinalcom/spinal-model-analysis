@@ -159,5 +159,9 @@ exports.ALGORITHM_KEYWORDS = {
     DELETE_EXCEL_SHEET: ['xlsx', 'onglet', 'tab'],
     SAVE_EXCEL_TO_NODE: ['xlsx', 'export', 'rapport', 'report', 'document', 'fichier', 'file', 'upload'],
     EXCEL_TO_BASE64: ['xlsx', 'export', 'télécharger', 'download', 'pièce jointe', 'attachment'],
+    // ── macros ──
+    MACRO: ['sous-workflow', 'subflow', 'fonction', 'function', 'réutiliser', 'reuse', 'appel', 'call', 'modèle', 'template'],
+    MACRO_INPUT: ['argument', 'entrée', 'port'],
+    MACRO_PARAMETER: ['argument', 'réglage', 'setting', 'option'],
 };
 //# sourceMappingURL=keywords.js.map

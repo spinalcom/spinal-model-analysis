@@ -42,6 +42,8 @@ const FORMATS = {
   regex: 'a regular expression',
   regexFlags: 'regex flags',
   nodePath: 'a path, one step per line',
+  serverId: 'the server id of a node of this BOS',
+  contextName: 'the name of a context of this BOS',
 };
 
 const parameterDetail = (parameter) => {

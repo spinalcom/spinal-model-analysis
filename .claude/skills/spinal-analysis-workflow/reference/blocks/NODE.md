@@ -41,7 +41,7 @@ Returns the context (SpinalContext) with the given name from the graph. Takes no
 Inputs: none.
 
 Parameters:
-- `name` (string, required) — The name of the context to fetch.
+- `name` (string, required, the name of a context of this BOS) — The name of the context to fetch.
 
 ## GET_NODE_SERVER_ID
 
@@ -68,7 +68,7 @@ Inputs, in this order:
 1. `serverId` (number | string, optional) — Optional dynamic server id; when wired, it overrides the "serverId" parameter.
 
 Parameters:
-- `serverId` (number, optional) — Server id of the node (unless the serverId input is wired).
+- `serverId` (number, optional, the server id of a node of this BOS) — Server id of the node (unless the serverId input is wired).
 - `ifNotFound` (string, optional, one of "error", "null", default "error") — What to do when nothing matches: "error" (default — the block fails) or "null" (return null, so EXISTS — e.g. inside a FILTER — can test whether something was found).
 
 ## SET_NODE_INFO
@@ -150,7 +150,7 @@ Parameters:
 - `type` (string, optional) — Node type to find, matched exactly (e.g. "SpinalSystemServiceTicketTypeTicket").
 - `filterProperty` (string, optional, default "name") — Info property tested by "regexFilter" (default "name").
 - `regexFilter` (string, optional, a regular expression) — Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées". A number or a boolean is matched by its text (e.g. "^2$" matches 2).
-- `contextName` (string, optional) — Context to search in. Leave empty when the start node is the context itself.
+- `contextName` (string, optional, the name of a context of this BOS) — Context to search in. Leave empty when the start node is the context itself.
 
 ## GET_NODE_INFO
 
@@ -197,7 +197,7 @@ Inputs, in this order:
 Parameters:
 - `path` (string, required, a path, one step per line) — The steps, one per line: the relation (exact name, /regex/ or *, "^" in front to go up to the parents), then filters in brackets — e.g. "hasGeographicRoom [name ~ ^Bureau] [first]".
 - `output` (string, optional, one of "all", "first", default "all") — "all" (default): the list of the nodes the last step reaches. "first": the first of them, as one node.
-- `contextName` (string, optional) — Only follow the relations registered in this context (e.g. "Spatial"). Leave empty to follow the relations whatever their context.
+- `contextName` (string, optional, the name of a context of this BOS) — Only follow the relations registered in this context (e.g. "Spatial"). Leave empty to follow the relations whatever their context.
 - `ifNotFound` (string, optional, one of "error", "null") — When the path reaches nothing: with output "all", an empty list — or "error" to fail the block; with output "first", the block fails — or "null" to return null (for EXISTS).
 
 ## GET_NODE_PARENT
@@ -265,7 +265,7 @@ Parameters:
 - `type` (string, required) — Type of the node, e.g. "geographicRoomGroup" or a custom type.
 - `relationName` (string, required) — Name of the relation from the parent to the child, e.g. "hasCustomNode" (matched exactly).
 - `relationType` (string, optional, one of "PtrLst", "LstPtr", "Ref") — PtrLst, LstPtr or Ref. Leave empty to use the type the parent already has for this relation (else PtrLst).
-- `contextName` (string, optional) — Context to register the link in (e.g. "Spatial"), so the child shows in that context's tree in the BOS. Leave empty for a plain link outside any context. The parent must be that context or belong to it. A child that is already linked gets the context added to its existing link.
+- `contextName` (string, optional, the name of a context of this BOS) — Context to register the link in (e.g. "Spatial"), so the child shows in that context's tree in the BOS. Leave empty for a plain link outside any context. The parent must be that context or belong to it. A child that is already linked gets the context added to its existing link.
 - `ifExists` (string, optional, one of "reuse", "error", "allow", default "reuse") — When a child with the same name and type already exists under the relation: "reuse" (default — return it), "error" (fail), or "allow" (create another one anyway).
 
 In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
@@ -285,7 +285,7 @@ Inputs, in this order:
 Parameters:
 - `relationName` (string, required) — Name of the relation from the parent to the child, e.g. "hasCustomNode" (matched exactly).
 - `relationType` (string, optional, one of "PtrLst", "LstPtr", "Ref") — PtrLst, LstPtr or Ref. Leave empty to use the type the parent already has for this relation (else PtrLst).
-- `contextName` (string, optional) — Context to register the link in (e.g. "Spatial"), so the child shows in that context's tree in the BOS. Leave empty for a plain link outside any context. The parent must be that context or belong to it. A child that is already linked gets the context added to its existing link.
+- `contextName` (string, optional, the name of a context of this BOS) — Context to register the link in (e.g. "Spatial"), so the child shows in that context's tree in the BOS. Leave empty for a plain link outside any context. The parent must be that context or belong to it. A child that is already linked gets the context added to its existing link.
 
 In a replay: not run — it changes the present (a current value, an attribute, the graph or a file).
 

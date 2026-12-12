@@ -104,6 +104,49 @@ the value from a wire (SET_ATTRIBUTE_PARAM writes a fixed text, SET_ATTRIBUTE wr
 - Blocks inside a container can wire to any block outside it and to the `itemRef` of every enclosing
   loop. An `itemRef` must differ from every block ref. Containers nest.
 
+### Macros
+
+A macro is a workflow kept once in the BOS and called like a block from any analytic. Reach for one
+when the same group of blocks would otherwise be written several times, in one analytic or in many:
+fixing the macro then fixes every call, at their next run, without saving the analytics again.
+
+```json
+{ "name": "Moyenne d'un endpoint", "description": "…", "outputRef": "Moyenne", "blocks": [
+  { "ref": "Nœud", "algorithmName": "MACRO_INPUT", "parameters": { "name": "Nœud", "type": "SpinalNode" } },
+  { "ref": "Heures", "algorithmName": "MACRO_PARAMETER", "parameters": { "name": "heures", "type": "number", "default": "24" } },
+  { "ref": "Endpoint", "algorithmName": "GET_NODE_CHILD", "inputs": ["Nœud"], "parameters": { "regex": "^hasBmsEndpoint$", "regexFilter": "Température" } },
+  { "ref": "Série", "algorithmName": "GET_ENDPOINT_TIMESERIES", "inputs": ["Endpoint"], "parameterInputs": { "lastHours": "Heures" } },
+  { "ref": "Moyenne", "algorithmName": "TIMESERIES_AVERAGE", "inputs": ["Série"] }
+] }
+```
+
+- The macro is **not part of the analytic's config**: it is its own JSON, saved in the BOS's macro
+  library (see « Loading it into the builder »). Its `name` is unique in the BOS.
+- Its inputs and parameters are its own top-level blocks: a `MACRO_INPUT` per input (`name`; `type`
+  among any, number, string, boolean, SpinalNode, SpinalNode[], SpinalDateValue[], object, any[];
+  `optional`; `position` to order them), a `MACRO_PARAMETER` per parameter (`name`; `type` string,
+  number or boolean; `default`; `choices` "a, b, c"; `required`). The other blocks wire to them by
+  their ref: an input feeds `inputs`, a parameter usually feeds a `parameterInputs`.
+- `outputRef` names the block whose output the call returns. Inside, `$node` is the work node of the
+  analytic that calls it; the macro reads nothing else of the caller. A macro can call other macros,
+  never itself.
+
+The call, in an analytic (or in another macro):
+
+```json
+{ "ref": "Moyenne 24 h", "algorithmName": "MACRO", "macro": "Moyenne d'un endpoint",
+  "macroInputs": { "Nœud": "$node" }, "parameters": { "heures": 24 } }
+```
+
+`macroInputs` maps each input **name** to a ref — a MACRO block has no `inputs`. The macro's
+parameters go in `parameters` (or `parameterInputs`). The save checks the call against the macro:
+its name, each input and its type, the parameters. `reference/examples/macro-endpoint-average.json`
+and `room-average-with-macro.json` are a macro and an analytic that calls it.
+
+Before adding an input or a parameter to a macro that analytics already call, make it `optional` (or
+give the parameter a `default`): a new required input fails every call that does not wire it.
+`POST /api/v1/analysis/macros/{id}/check` with the new JSON lists the calls a change would break.
+
 ### COV triggers
 
 A COV trigger watches a value and runs the analytic on the work node whose value changed. `blockRef`

@@ -22,6 +22,7 @@ import {
   PREDICTIVE_ALGORITHMS,
   IPMVP_ALGORITHMS,
   NOTIFICATION_ALGORITHMS,
+  MACRO_ALGORITHMS,
 } from './algorithms';
 import { LocalizedAlgorithm, getCategoryTranslations, localizeAlgorithm } from '../i18n/localize';
 
@@ -57,6 +58,7 @@ export const ALGORITHM_CATEGORIES: readonly IAlgorithmCategory[] = [
   { id: 'LIST', label: 'Lists', description: 'Build, read and transform lists.' },
   { id: 'OBJECT', label: 'Objects (JSON)', description: 'Build and read objects — e.g. a JSON response or an Excel row.' },
   { id: 'FLOW', label: 'Flow & execution', description: 'Loops and conditions, and what triggered the execution.' },
+  { id: 'MACRO', label: 'Macros', description: 'Workflows defined once in the BOS and called from any analysis: the block that calls one, and the blocks that declare its inputs and parameters.' },
   { id: 'TICKET', label: 'Tickets', description: 'Create tickets and move them through their process.' },
   { id: 'EXCEL', label: 'Excel', description: 'Read an Excel document, or fill one into a report.' },
   { id: 'COMMUNICATION', label: 'Mail & network', description: 'Send a mail, call an external service, check that a machine answers.' },
@@ -90,6 +92,7 @@ const FAMILY_CATEGORIES: readonly [readonly AlgorithmDefinition[], string][] = [
   [HTTP_ALGORITHMS, 'COMMUNICATION'],
   [NETWORK_ALGORITHMS, 'COMMUNICATION'],
   [NOTIFICATION_ALGORITHMS, 'COMMUNICATION'],
+  [MACRO_ALGORITHMS, 'MACRO'],
 ];
 
 const KNOWN_CATEGORY_IDS = new Set(ALGORITHM_CATEGORIES.map((category) => category.id));

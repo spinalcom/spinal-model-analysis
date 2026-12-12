@@ -1,6 +1,6 @@
 import { SpinalNode } from 'spinal-env-viewer-graph-service';
 import { IWorkflowDAG } from '../interfaces/IWorkflowBlock';
-import { BlockNote, AlgorithmRegistry, ExecutionMetadata, ReplayBehaviour, DryRunBehaviour, RunStep } from '../algorithms/definitions/core';
+import { BlockNote, AlgorithmRegistry, ExecutionMetadata, ReplayBehaviour, DryRunBehaviour, RunStep, MacroCallArguments } from '../algorithms/definitions/core';
 /**
  * Reserved block ID that is always pre-seeded in blockOutputs with the context work node.
  * Blocks that need the work node can reference this in their inputBlockIds.
@@ -84,10 +84,12 @@ export declare const DRY_RUN_INPUT_LIMITS: {
  * its runs, each with what the blocks inside gave.
  */
 export interface SubWorkflowTrace {
-    /** The FOREACH / FILTER / IF block. */
+    /** The FOREACH / FILTER / IF / MACRO block. */
     blockId: string;
     blockName: string;
     algorithmName: string;
+    /** MACRO: the macro that ran. */
+    macro?: string;
     /** On a work node's top-level traces: the workflow the block is in. */
     workflow?: 'input' | 'execution';
     /** The blocks that run inside, by name — for an IF, those of both branches. */
@@ -97,7 +99,7 @@ export interface SubWorkflowTrace {
         then: string[];
         else: string[];
     };
-    /** How many times it ran: the elements of the array; 1 for an IF. */
+    /** How many times it ran: the elements of the array; 1 for an IF or a MACRO. */
     total: number;
     /** The runs kept, in order: the first ones, and those where a block failed. */
     runs: SubWorkflowRun[];
@@ -142,8 +144,10 @@ export interface WorkflowExecutionContext {
      * work node, shared by its workflows and every run of their sub-workflows.
      */
     notes?: BlockNoteRecord[];
-    /** Inside FOREACH / FILTER / IF: the runs this context is, outermost first. */
+    /** Inside FOREACH / FILTER / IF / MACRO: the runs this context is, outermost first. */
     place?: RunStep[];
+    /** Inside a macro: what the MACRO block that called it gave (read by MACRO_INPUT and MACRO_PARAMETER). */
+    macroCall?: MacroCallArguments;
     /**
      * Named input variables registered during the input workflow (e.g., I0, I1).
      * Readable during the execution workflow via FETCH_INPUT_REGISTER blocks.
@@ -192,7 +196,10 @@ export default class WorkflowExecutionService {
      * Useful for workflows that produce a single result (e.g., worknode resolver).
      */
     executeDAGAndGetOutput(dag: IWorkflowDAG, context: WorkflowExecutionContext, outputBlockId: string): Promise<unknown>;
-    /** Runs one block. Returns why, when a replay or an execution that writes nothing held it back (it did not run). */
+    /**
+     * Runs one block. Returns why, when it gave nothing without failing: a replay or an execution
+     * that writes nothing held it back (it did not run), or it is a MACRO whose output block gave nothing.
+     */
     private executeBlock;
     /**
      * Handles FETCH_INPUT_REGISTER: reads a named variable from inputRegisters.
@@ -243,6 +250,21 @@ export default class WorkflowExecutionService {
      * after the IF.
      */
     private executeIf;
+    /**
+     * Handles MACRO: runs the blocks of the macro the block calls, as the macro is now (loaded with
+     * the workflow, see WorkflowBlockManagerService.loadWorkflowDAG).
+     *
+     * The macro runs in a scope of its own: its blocks read its inputs (MACRO_INPUT, by name, from
+     * what the block wired), its parameters (MACRO_PARAMETER, from the block's parameters — static
+     * or given by a block) and the work node, never the blocks around the MACRO block. The output
+     * of the macro's output block is the block's output.
+     *
+     * Failures inside are passed up with the macro as their place, like a FOREACH's. When the
+     * output block gave nothing, so does the MACRO block: held back when a replay or an execution
+     * that writes nothing held the output block (or a block before it), else skipped — and the
+     * blocks that wait for it are skipped in turn.
+     */
+    private executeMacro;
     /**
      * Executes a normal (non-special) block by calling its algorithm from the registry.
      */
