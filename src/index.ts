@@ -11,6 +11,7 @@ import AnalysisReportService from './services/AnalysisReportService';
 import AnalysisSimulationService from './services/AnalysisSimulationService';
 import AnalysisMigrationService from './services/AnalysisMigrationService';
 import AnalysisHealthService from './services/AnalysisHealthService';
+import AnalysisVersionService from './services/AnalysisVersionService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
@@ -52,6 +53,12 @@ const spinalAnalysisHealthService = new AnalysisHealthService(
   spinalAnalysisReportService,
   spinalAnalysisTriggerService
 );
+/** The versions each analysis keeps of itself: one per save, to compare and to restore. */
+const spinalAnalysisVersionService = new AnalysisVersionService(
+  spinalAnalyticNodeManagerService,
+  spinalAnalysisFactoryService
+);
+spinalAnalysisFactoryService.setVersionRecorder(spinalAnalysisVersionService);
 
 export {
   spinalAnalyticNodeManagerService,
@@ -65,6 +72,7 @@ export {
   spinalAnalysisSimulationService,
   spinalAnalysisMigrationService,
   spinalAnalysisHealthService,
+  spinalAnalysisVersionService,
   VERSION
 };
 
@@ -239,6 +247,27 @@ export type { IAnalysisHealth, IHealthReport, HealthCheckOptions } from './servi
 export { createRunEffects, countRunEffects } from './algorithms/definitions/core';
 export type { RunEffects } from './algorithms/definitions/core';
 
+// Versions kept per analysis (AnalysisVersionService): one per save, to compare and to restore
+export { default as AnalysisVersionService, versionConfigOf } from './services/AnalysisVersionService';
+export type { RecordVersionOptions, RestoreVersionOptions } from './services/AnalysisVersionService';
+export { diffAnalysisConfigs, isSameValue } from './services/versionDiff';
+export type { AnalysisSaveOptions, AnalysisVersionRecorder } from './services/AnalysisFactoryService';
+export type {
+  AnalysisVersion,
+  AnalysisVersionSummary,
+  AnalysisVersionListing,
+  AnalysisVersionOrigin,
+  AnalysisVersionAnchor,
+  AnalysisVersionDiff,
+  AnalysisVersionComparison,
+  AnalysisVersionRef,
+  VersionChangeCounts,
+  SettingChange,
+  TriggerChange,
+  BlockChange,
+  BlockFieldChange,
+} from './interfaces/IAnalysisVersion';
+
 // Trigger types
 export type {
   IResolvedTrigger,
@@ -256,6 +285,7 @@ export * from './constants/analysisExecutionWorkflow';
 export * from './constants/analysisInput';
 export * from './constants/analysisOutput';
 export * from './constants/analysisReports';
+export * from './constants/analysisVersions';
 export * from './constants/analysisTrigger';
 export * from './constants/analysisWorknodeResolver';
 export * from './constants/analysisAlgorithm';

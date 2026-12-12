@@ -20,12 +20,38 @@ export declare function resolverLeaves(blocks: IBlockConfigJSON[]): string[];
  * const analysisNode = await factory.createFromJSON(config);
  * ```
  */
+/** What a save tells about the version it makes (see AnalysisVersionService). */
+export interface AnalysisSaveOptions {
+    version?: {
+        /** Who saves, and a word about the save: kept with the version. */
+        author?: string;
+        comment?: string;
+        /** Keep no version for this save: the caller keeps it itself (a restore). */
+        skip?: boolean;
+    };
+}
+/** What the factory needs of the version history: AnalysisVersionService. Neither method throws. */
+export interface AnalysisVersionRecorder {
+    hasVersions(analysisNode: SpinalNode<any>): Promise<boolean>;
+    recordVersion(analysisNode: SpinalNode<any>, options: {
+        origin: 'create' | 'update' | 'baseline';
+        author?: string;
+        comment?: string;
+    }): Promise<unknown>;
+}
 export default class AnalysisFactoryService {
     private readonly nodeManager;
     private readonly blockManager;
+    /** Keeps a version of the analysis at each save, when set (setVersionRecorder). */
+    private versions?;
     /** The blocks a config is validated against: their names, parameters and choices. */
     private readonly registry;
     constructor(nodeManager: AnalyticNodeManagerService, blockManager: WorkflowBlockManagerService, registry?: AlgorithmRegistry);
+    /**
+     * Has every save keep a version of the analysis (AnalysisVersionService). A factory without
+     * one saves as before, and keeps none.
+     */
+    setVersionRecorder(recorder: AnalysisVersionRecorder | undefined): void;
     /**
      * Validates a JSON config without touching the database.
      * Returns an array of error messages. Empty array = valid config.
@@ -45,7 +71,7 @@ export default class AnalysisFactoryService {
      * @param config - The JSON analysis descriptor
      * @returns The created analysis SpinalNode
      */
-    createFromJSON(config: IAnalysisConfigJSON, graph: SpinalGraph<any>): Promise<SpinalNode<any>>;
+    createFromJSON(config: IAnalysisConfigJSON, graph: SpinalGraph<any>, options?: AnalysisSaveOptions): Promise<SpinalNode<any>>;
     /**
      * Updates an existing analysis in place from a full JSON config (a PUT-style
      * full replace). The analysis node keeps its id/server_id; everything below it
@@ -65,7 +91,7 @@ export default class AnalysisFactoryService {
      * @param config - The new full configuration
      * @returns The same analysis node, updated
      */
-    updateFromJSON(analysisNode: SpinalNode<any>, config: IAnalysisConfigJSON): Promise<SpinalNode<any>>;
+    updateFromJSON(analysisNode: SpinalNode<any>, config: IAnalysisConfigJSON, options?: AnalysisSaveOptions): Promise<SpinalNode<any>>;
     /**
      * Partially updates an analysis's scalar metadata — name, description, concurrency
      * and/or status — without touching its workflows, anchor or triggers. Only the

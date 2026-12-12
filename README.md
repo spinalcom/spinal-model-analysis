@@ -366,6 +366,69 @@ rewrite the record: two runs of the same analysis ending at the same moment in t
 lose one count. An organ on an older module keeps reports but no statistics: its newest report still
 counts as a run, so the analysis is not told late.
 
+## Version history
+
+`spinalAnalysisVersionService` keeps the definition of an analysis at each save, so two saves can be
+compared and an earlier one put back.
+
+- **What a version is.** What `getAnalyticDetails` gives right after the save — the workflows, the
+  triggers, the settings — without the `status` (Active / Inactive is switched while the analysis
+  lives: it is not part of a definition, and a restore never changes it) nor the `analysisId`. The
+  anchor is kept beside it: node id, server id, name. Each version has a number (1, 2, 3… per
+  analysis, never used twice), its `origin`, the analysis's revision once saved, the module version,
+  and — when the caller of the save said — an `author` and a `comment`.
+- **When.** `createFromJSON` keeps version 1 (`create`), `updateFromJSON` one per save (`update`), a
+  restore one more (`restore`, with `restoredFrom`). An analysis that has no version yet — saved
+  before 3.13.0 — gets, at its first update, a `baseline` version first: what was there before, so that
+  change too can be compared and undone. A save that changes nothing adds no version. A save that
+  fails and is rolled back keeps none. Keeping a version never fails the save: an error is logged.
+  Both saves take `{ version: { author, comment } }` (`skip: true` keeps none).
+- **Not versions.** `patchAnalysis` — a rename, a setting, the status. A patch shows in the next
+  save's version; `diffVersions(node, id, 'current')` compares a version with the analysis as it is
+  now, patches included.
+- **Where.** Under the analysis node (relation `analysisNodeHasanalysisVersions`, outside its
+  context), kept by an update, in a fixed set of at most 20 slots (`MAX_VERSIONS_KEPT`) overwritten in
+  place — beyond, the oldest version goes. Each slot holds a small summary, and behind pointers loaded
+  on demand the definition and the layout. Same reason as the execution reports: the hub keeps every
+  model it receives.
+- **The layout.** A client may attach a text of its own to a version (`annotateVersion(node, id,
+  { layout })`, at most 1 000 000 characters). The module only stores it. The builder puts its canvas
+  layout there after a save — the blocks' places, the groups, the notes — so a restore brings them
+  back. `annotateVersion` also sets a `comment` or an `author` afterwards.
+- **Comparing.** `diffVersions(node, fromId, toId)` — each a version id, `latest` or `current` —
+  gives `settings` (each field that differs, with before and after; the anchor by its name),
+  `triggers` (added, removed, changed) and `blocks`, with their `counts` and `identical`. The diff
+  itself is `diffAnalysisConfigs(before, after)`, a pure function of two configs:
+  - blocks are matched by ref, scope by scope: a workflow, the sub-workflow of a FOREACH / FILTER, the
+    `then` and the `else` of an IF. Each change has the `path` of the block: the workflow, then the
+    containers it is in;
+  - `changed` lists the fields that differ: `algorithmName`, `inputs`, `after`, `parameters.<name>`,
+    `parameterInputs.<name>`, `outputRef` (of its sub-workflow), and any other key;
+  - a block whose ref alone changed is one `renamed` change (same algorithm, same parameters, as many
+    inputs), and the blocks, triggers and output refs that name it are not changed for naming it by
+    its new ref;
+  - the order of the blocks is no change; a block moved into a container is a removal and an addition;
+  - a top-level field the diff does not know is a setting all the same.
+- **Restoring.** `restoreVersion(node, id, { author, comment, resolveAnchor })` updates the analysis
+  with that version's definition through `updateFromJSON` — the status stays as it is now, the reports
+  and the versions are kept — and keeps the result as a new version, so a restore can be undone by
+  restoring the version before it. The restored version's layout goes to the new one. It throws, the
+  analysis untouched, when today's checks refuse that definition (the errors are in the message) or
+  when its anchor node cannot be found: the current anchor when it is the same node, else a node the
+  process holds, else what `resolveAnchor(serverId)` loads.
+- **Reading.** `listVersions(node)` gives the summaries, newest first, with what changed from the
+  version before (`changes`, as counts) and `current` on the version the analysis is at;
+  `getVersion(node, id)` one version in full; `clearVersions(node)` empties the history.
+
+The api-server serves it at `/api/v1/analysis/analytics/:id/versions` (list, `/:versionId`,
+`/:versionId/diff?from=`, `POST /:versionId/restore`, `PUT /:versionId` to annotate, `DELETE`), and
+takes `versionComment` / `versionAuthor` with a save. The builder's « Historique des versions » shows
+it.
+
+Limits: 20 versions per analysis. The versions of an analysis start at its first save after 3.13.0.
+An update made by a process on an older module keeps no version: the next tracked save then holds
+both changes, and no version is `current` in between.
+
 ## Replaying the past
 
 `spinalAnalysisReplayService` runs an analysis again at past times: every time its CRON / INTERVAL_TIME

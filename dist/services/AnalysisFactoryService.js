@@ -114,26 +114,18 @@ function didYouMean(name, candidates) {
     }
     return best !== undefined && bestDistance <= Math.max(2, Math.floor(name.length / 3)) ? ` — did you mean "${best}"?` : '';
 }
-/**
- * Factory service for creating complete analysis configurations from a JSON descriptor.
- *
- * Takes an IAnalysisConfigJSON object and creates:
- * - The analysis context (if it doesn't exist)
- * - The analysis node with all mandatory sub-nodes
- * - Links the anchor to a target node
- * - Creates all workflow blocks (worknode resolver, input, execution) with proper DAG wiring
- *
- * Usage:
- * ```typescript
- * const factory = new AnalysisFactoryService(nodeManager, blockManager);
- * const analysisNode = await factory.createFromJSON(config);
- * ```
- */
 class AnalysisFactoryService {
     constructor(nodeManager, blockManager, registry = algorithms_1.ALGORITHM_REGISTRY) {
         this.nodeManager = nodeManager;
         this.blockManager = blockManager;
         this.registry = registry;
+    }
+    /**
+     * Has every save keep a version of the analysis (AnalysisVersionService). A factory without
+     * one saves as before, and keeps none.
+     */
+    setVersionRecorder(recorder) {
+        this.versions = recorder;
     }
     // ─────────────────────────────────────────────────────
     //  MAIN ENTRY POINT
@@ -220,8 +212,8 @@ class AnalysisFactoryService {
      * @param config - The JSON analysis descriptor
      * @returns The created analysis SpinalNode
      */
-    createFromJSON(config, graph) {
-        var _a, _b;
+    createFromJSON(config, graph, options = {}) {
+        var _a, _b, _c;
         return __awaiter(this, void 0, void 0, function* () {
             // Validate before touching the database
             const errors = this.validateConfig(config);
@@ -247,6 +239,10 @@ class AnalysisFactoryService {
                 yield this.rollbackCreate(analysisNode, contextExisted ? undefined : contextNode);
                 throw error;
             }
+            // ── 4. Its first version ──
+            if (this.versions && !((_c = options.version) === null || _c === void 0 ? void 0 : _c.skip)) {
+                yield this.versions.recordVersion(analysisNode, Object.assign({ origin: 'create' }, versionNote(options)));
+            }
             (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${config.analysisName}" fully created`);
             return analysisNode;
         });
@@ -270,8 +266,8 @@ class AnalysisFactoryService {
      * @param config - The new full configuration
      * @returns The same analysis node, updated
      */
-    updateFromJSON(analysisNode, config) {
-        var _a;
+    updateFromJSON(analysisNode, config, options = {}) {
+        var _a, _b;
         return __awaiter(this, void 0, void 0, function* () {
             const errors = this.validateConfig(config);
             if (errors.length > 0) {
@@ -280,6 +276,11 @@ class AnalysisFactoryService {
             }
             const contextNode = yield this.nodeManager.getContextOfAnalytic(analysisNode);
             (0, utils_1.logMessage)(`[AnalysisFactory] Updating analysis: ${analysisNode.getName().get()}`);
+            // An analysis that keeps no version yet (it was saved before versions were kept): what it
+            // is now is kept first, as its baseline — so this change can be compared with it, and undone.
+            if (this.versions && !(yield this.versions.hasVersions(analysisNode))) {
+                yield this.versions.recordVersion(analysisNode, { origin: 'baseline' });
+            }
             // The rebuild wipes the sub-structure before recreating it, so a failing build would
             // leave a working analysis half-deleted. Snapshot it first so it can be put back.
             let previous;
@@ -308,6 +309,10 @@ class AnalysisFactoryService {
             }
             // ── 4. Bump the revision so the organ re-assesses this analysis ──
             this.nodeManager.setLastUpdate(analysisNode);
+            // ── 5. Keep the analysis as it now is, as a version ──
+            if (this.versions && !((_b = options.version) === null || _b === void 0 ? void 0 : _b.skip)) {
+                yield this.versions.recordVersion(analysisNode, Object.assign({ origin: 'update' }, versionNote(options)));
+            }
             (0, utils_1.logMessage)(`[AnalysisFactory] Analysis "${config.analysisName}" fully updated`);
             return analysisNode;
         });
@@ -1471,4 +1476,10 @@ class AnalysisFactoryService {
     }
 }
 exports.default = AnalysisFactoryService;
+/** The author and the comment a save gave for its version, if any. */
+function versionNote(options) {
+    var _a;
+    const { author, comment } = (_a = options.version) !== null && _a !== void 0 ? _a : {};
+    return Object.assign(Object.assign({}, (author ? { author } : {})), (comment ? { comment } : {}));
+}
 //# sourceMappingURL=AnalysisFactoryService.js.map

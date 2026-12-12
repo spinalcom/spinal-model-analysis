@@ -147,9 +147,32 @@ function didYouMean(name: string, candidates: string[]): string {
  * const analysisNode = await factory.createFromJSON(config);
  * ```
  */
+/** What a save tells about the version it makes (see AnalysisVersionService). */
+export interface AnalysisSaveOptions {
+    version?: {
+        /** Who saves, and a word about the save: kept with the version. */
+        author?: string;
+        comment?: string;
+        /** Keep no version for this save: the caller keeps it itself (a restore). */
+        skip?: boolean;
+    };
+}
+
+/** What the factory needs of the version history: AnalysisVersionService. Neither method throws. */
+export interface AnalysisVersionRecorder {
+    hasVersions(analysisNode: SpinalNode<any>): Promise<boolean>;
+    recordVersion(
+        analysisNode: SpinalNode<any>,
+        options: { origin: 'create' | 'update' | 'baseline'; author?: string; comment?: string }
+    ): Promise<unknown>;
+}
+
 export default class AnalysisFactoryService {
     private readonly nodeManager: AnalyticNodeManagerService;
     private readonly blockManager: WorkflowBlockManagerService;
+
+    /** Keeps a version of the analysis at each save, when set (setVersionRecorder). */
+    private versions?: AnalysisVersionRecorder;
 
     /** The blocks a config is validated against: their names, parameters and choices. */
     private readonly registry: AlgorithmRegistry;
@@ -162,6 +185,14 @@ export default class AnalysisFactoryService {
         this.nodeManager = nodeManager;
         this.blockManager = blockManager;
         this.registry = registry;
+    }
+
+    /**
+     * Has every save keep a version of the analysis (AnalysisVersionService). A factory without
+     * one saves as before, and keeps none.
+     */
+    public setVersionRecorder(recorder: AnalysisVersionRecorder | undefined): void {
+        this.versions = recorder;
     }
 
     // ─────────────────────────────────────────────────────
@@ -260,7 +291,8 @@ export default class AnalysisFactoryService {
      */
     public async createFromJSON(
         config: IAnalysisConfigJSON,
-        graph: SpinalGraph<any>
+        graph: SpinalGraph<any>,
+        options: AnalysisSaveOptions = {}
     ): Promise<SpinalNode<any>> {
         // Validate before touching the database
         const errors = this.validateConfig(config);
@@ -304,6 +336,11 @@ export default class AnalysisFactoryService {
             throw error;
         }
 
+        // ── 4. Its first version ──
+        if (this.versions && !options.version?.skip) {
+            await this.versions.recordVersion(analysisNode, { origin: 'create', ...versionNote(options) });
+        }
+
         logMessage(`[AnalysisFactory] Analysis "${config.analysisName}" fully created`);
         return analysisNode;
     }
@@ -329,7 +366,8 @@ export default class AnalysisFactoryService {
      */
     public async updateFromJSON(
         analysisNode: SpinalNode<any>,
-        config: IAnalysisConfigJSON
+        config: IAnalysisConfigJSON,
+        options: AnalysisSaveOptions = {}
     ): Promise<SpinalNode<any>> {
         const errors = this.validateConfig(config);
         if (errors.length > 0) {
@@ -341,6 +379,12 @@ export default class AnalysisFactoryService {
 
         const contextNode = await this.nodeManager.getContextOfAnalytic(analysisNode);
         logMessage(`[AnalysisFactory] Updating analysis: ${analysisNode.getName().get()}`);
+
+        // An analysis that keeps no version yet (it was saved before versions were kept): what it
+        // is now is kept first, as its baseline — so this change can be compared with it, and undone.
+        if (this.versions && !(await this.versions.hasVersions(analysisNode))) {
+            await this.versions.recordVersion(analysisNode, { origin: 'baseline' });
+        }
 
         // The rebuild wipes the sub-structure before recreating it, so a failing build would
         // leave a working analysis half-deleted. Snapshot it first so it can be put back.
@@ -374,6 +418,11 @@ export default class AnalysisFactoryService {
 
         // ── 4. Bump the revision so the organ re-assesses this analysis ──
         this.nodeManager.setLastUpdate(analysisNode);
+
+        // ── 5. Keep the analysis as it now is, as a version ──
+        if (this.versions && !options.version?.skip) {
+            await this.versions.recordVersion(analysisNode, { origin: 'update', ...versionNote(options) });
+        }
 
         logMessage(`[AnalysisFactory] Analysis "${config.analysisName}" fully updated`);
         return analysisNode;
@@ -1827,4 +1876,10 @@ export default class AnalysisFactoryService {
             { triggers: JSON.stringify(triggers) }
         );
     }
+}
+
+/** The author and the comment a save gave for its version, if any. */
+function versionNote(options: AnalysisSaveOptions): { author?: string; comment?: string } {
+    const { author, comment } = options.version ?? {};
+    return { ...(author ? { author } : {}), ...(comment ? { comment } : {}) };
 }
