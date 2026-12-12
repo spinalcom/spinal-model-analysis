@@ -217,6 +217,95 @@ value. In the JSON config, `parameterInputs` maps a parameter name to a ref, the
 In the graph, the sources are stored on the block node as `parameterBlockIds`, and
 `getAnalyticDetails` gives `parameterInputs` back.
 
+## Macros
+
+A macro is a workflow defined once in the BOS and called from any analysis — in its resolver or its
+execution workflow, inside a FOREACH / FILTER / IF, or from another macro. Saving a macro again
+changes what every block that calls it runs, at their next run: the analyses are not saved again.
+
+```json
+{ "name": "Moyenne d'un endpoint", "description": "…", "outputRef": "Moyenne", "blocks": [
+  { "ref": "Nœud", "algorithmName": "MACRO_INPUT", "parameters": { "name": "Nœud", "type": "SpinalNode" } },
+  { "ref": "Heures", "algorithmName": "MACRO_PARAMETER", "parameters": { "name": "heures", "type": "number", "default": "24" } },
+  { "ref": "Endpoint", "algorithmName": "GET_NODE_CHILD", "inputs": ["Nœud"], "parameters": { "regex": "^hasBmsEndpoint$", "regexFilter": "Température" } },
+  { "ref": "Série", "algorithmName": "GET_ENDPOINT_TIMESERIES", "inputs": ["Endpoint"], "parameterInputs": { "lastHours": "Heures" } },
+  { "ref": "Moyenne", "algorithmName": "TIMESERIES_AVERAGE", "inputs": ["Série"] }
+] }
+```
+
+called by:
+
+```json
+{ "ref": "Moyenne 24 h", "algorithmName": "MACRO", "macro": "Moyenne d'un endpoint",
+  "macroInputs": { "Nœud": "$node" }, "parameters": { "heures": 24 } }
+```
+
+- **Its interface is its own blocks.** Each top-level `MACRO_INPUT` is an input (its `name`, `type`,
+  `optional`, `position` on the block); each `MACRO_PARAMETER` a parameter (`name`, `type`, `default`,
+  `choices`, `required`). `outputRef` names the block whose output is the MACRO block's — optional when
+  one block only is used by no other.
+- **A call wires by name.** `macroInputs` maps an input name to a ref (a block, `$node`, an `itemRef`);
+  the macro's parameters go in `parameters`, or `parameterInputs` for one a block gives. A MACRO block
+  has no `inputs`. By name, so a macro whose inputs are reordered, or that gains an optional one,
+  changes nothing for its callers.
+- **A scope of its own.** The macro's blocks read its inputs, its parameters and the work node
+  (`$node`), never the blocks around the MACRO block. Macros nest (16 deep at most); a macro that
+  would end up calling itself is refused.
+- **Checked on save.** `validateConfig(config, { macros })` checks a MACRO block against its macro:
+  an unknown macro or input, a required input not wired, a link of the wrong type, the parameters as
+  any block's. `createFromJSON` / `updateFromJSON` read the macros of the graph themselves;
+  `validateConfigIn(config, graph)` does the same without saving. A MACRO block's output has the type
+  of the macro's output block, so what it feeds is checked too.
+- **When it runs.** A block of the macro that fails is reported with the macro as its place
+  (`within: [{ blockName, macro }]`); the MACRO block then gives nothing and what waits for it is
+  skipped. In a run that writes nothing the macro's blocks that write are held, like any block. A
+  traced run keeps what the macro's blocks gave (`subWorkflows`, with `macro`).
+
+`spinalAnalysisMacroService` keeps the library: `listMacros(graph)`, `createMacro`, `updateMacro`
+(a new name is followed by the blocks that call it), `deleteMacro` (refused while it is called, unless
+`force`), `getMacroConfig`, `getMacroUsage` (the analyses and macros that call it), and
+`checkMacroChange(graph, macroNode, config)`: what saving a config over the macro would break in its
+callers — an input it now requires, a link whose type no longer fits — before it is saved.
+
+**When a macro's interface changes.** What a call gives to an input or a parameter the macro no
+longer has is no longer read: the analysis reads back without it (the block still waits for what fed
+it, as `after`) and saves as before. An input the macro now requires fails the calls that do not wire
+it — at their next run, with a message that says so, and at their next save; the migration check
+lists them.
+
+In the graph: a context `AnalysisMacros` (type `analysisMacroContext`) holds the macro nodes; each has
+one body node holding its blocks like a workflow. An update builds a new body, then swaps. A MACRO
+block keeps the macro node's id, so a rename costs nothing; analysis nodes and macro nodes keep the
+ids of the macros they call (`info.usedMacros`).
+
+## Export and import between BOS
+
+`spinalAnalysisExportService` takes an analysis from one BOS to another.
+
+- `exportAnalysis(analysisNode, { layout? })` gives a bundle: `{ format: "spinal-analysis-export",
+  version, moduleVersion, exportedAt, analysis, macros, targets, layout? }` — the config (Inactive,
+  without its id), the macros it calls and those they call, and its **targets**: what the config
+  points at in this BOS. A target is the anchor (`kind: "anchor"`), a node named by a server id in a
+  parameter (`"node"`) or a context named in a parameter (`"context"`); a node is described by its
+  name, type, ids and the names along its path from a context. `layout` is carried as given: the
+  builder's canvas layout, with its notes.
+- `planImport(bundle, graph)` reads a bundle against the BOS it would be imported in, creating
+  nothing: `problems` (not a bundle, a block this module does not know, a config a save refuses),
+  `warnings`, for each macro whether this BOS has it (`missing`, `same`, `different`), and for each
+  target the nodes that match — found by the same names and types from a context of the same name —
+  with a `status`: `matched`, `ambiguous` or `missing`.
+- `importAnalysis(bundle, graph, { contextName, analysisName?, targets?, macros?, allowUnresolved? })`
+  creates the macros that are missing, then the analysis, Inactive. `targets` says what each target
+  is here (a node, or a context name); one left out takes the plan's match when there is exactly one,
+  else the import is refused. A macro this BOS already has with other blocks is imported under
+  another name (`rename`, the default), or reused, or replaced. What a failed import created is
+  removed.
+
+A block's parameter says what it points at with its `format`: `serverId` (GET_NODE_BY_SERVER_ID) or
+`contextName` (GET_CONTEXT, FIND_IN_CONTEXT, CREATE_TICKET…). Names of relations, attributes or
+processes are the building's vocabulary and are not re-targeted: simulate the analysis after an
+import.
+
 ## Execution reports
 
 `executeAnalysis(node, metadata)` returns, per work node, the outputs of the top-level blocks

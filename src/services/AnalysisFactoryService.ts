@@ -1388,6 +1388,37 @@ export default class AnalysisFactoryService {
         return errors;
     }
 
+    /**
+     * A library made of macro configs alone — a file of macros, the macros of an export bundle —
+     * to check configs against without a graph. Each macro is checked as a save checks it, after
+     * the macros it calls; `errors` name the macro each comes from. `base`: macros already known.
+     */
+    public macroCatalogOf(configs: IMacroConfigJSON[], base: MacroCatalog = new Map()): { macros: MacroCatalog; errors: string[] } {
+        const macros: MacroCatalog = new Map(base);
+        const errors: string[] = [];
+        let pending = (Array.isArray(configs) ? configs : []).filter((config) => config && typeof config === 'object');
+        const names = new Set(pending.map((config) => config.name));
+        const add = (config: IMacroConfigJSON) => {
+            const found = this.validateMacro(config, macros, { replaces: config.name });
+            if (found.length > 0) {
+                errors.push(...found.map((error) => `macro "${config.name}": ${error}`));
+                return;
+            }
+            const others: MacroCatalog = new Map([...macros].filter(([name]) => name !== config.name));
+            macros.set(config.name, { id: macros.get(config.name)?.id ?? `config:${config.name}`, signature: this.macroSignature(config, others) });
+        };
+        // Those whose calls are all known first; what is left calls an unknown macro, or each other.
+        while (pending.length > 0) {
+            const ready = pending.filter((config) =>
+                calledMacroNames(config.blocks).every((called) => !names.has(called) || macros.has(called) && !pending.some((other) => other.name === called)));
+            if (ready.length === 0) break;
+            ready.forEach(add);
+            pending = pending.filter((config) => !ready.includes(config));
+        }
+        pending.forEach(add);
+        return { macros, errors };
+    }
+
     /** The macros from `from` to one of `targets` through `uses`, `from` first — or undefined when none leads there. */
     private pathToAny(from: string, targets: Set<string>, macros: MacroCatalog, path: string[], seen = new Set<string>()): string[] | undefined {
         if (seen.has(from)) return undefined;

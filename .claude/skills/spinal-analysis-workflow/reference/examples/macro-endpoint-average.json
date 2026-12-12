@@ -1,0 +1,13 @@
+{
+  "name": "Moyenne d'un endpoint",
+  "description": "La moyenne d'un endpoint d'un nœud sur les dernières heures : le nœud en entrée, le nom de l'endpoint et le nombre d'heures en paramètres.",
+  "outputRef": "Moyenne",
+  "blocks": [
+    { "ref": "Nœud", "algorithmName": "MACRO_INPUT", "parameters": { "name": "Nœud", "type": "SpinalNode", "description": "Le nœud qui porte l'endpoint (une salle, un équipement).", "position": 1 } },
+    { "ref": "Nom de l'endpoint", "algorithmName": "MACRO_PARAMETER", "parameters": { "name": "endpoint", "type": "string", "default": "Température", "description": "Le nom de l'endpoint (une regex)." } },
+    { "ref": "Heures", "algorithmName": "MACRO_PARAMETER", "parameters": { "name": "heures", "type": "number", "default": "24", "description": "Sur combien d'heures." } },
+    { "ref": "Endpoint", "algorithmName": "GET_NODE_CHILD", "inputs": ["Nœud"], "parameters": { "regex": "^hasBmsEndpoint$", "filterProperty": "name" }, "parameterInputs": { "regexFilter": "Nom de l'endpoint" } },
+    { "ref": "Série", "algorithmName": "GET_ENDPOINT_TIMESERIES", "inputs": ["Endpoint"], "parameterInputs": { "lastHours": "Heures" } },
+    { "ref": "Moyenne", "algorithmName": "TIMESERIES_AVERAGE", "inputs": ["Série"] }
+  ]
+}

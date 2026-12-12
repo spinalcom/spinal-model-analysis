@@ -242,6 +242,15 @@ export default class AnalysisFactoryService {
     validateMacro(config: IMacroConfigJSON, macros: MacroCatalog, options?: {
         replaces?: string;
     }): string[];
+    /**
+     * A library made of macro configs alone — a file of macros, the macros of an export bundle —
+     * to check configs against without a graph. Each macro is checked as a save checks it, after
+     * the macros it calls; `errors` name the macro each comes from. `base`: macros already known.
+     */
+    macroCatalogOf(configs: IMacroConfigJSON[], base?: MacroCatalog): {
+        macros: MacroCatalog;
+        errors: string[];
+    };
     /** The macros from `from` to one of `targets` through `uses`, `from` first — or undefined when none leads there. */
     private pathToAny;
     /** The MACRO_INPUT and MACRO_PARAMETER blocks of a macro: each names what it declares, once. */

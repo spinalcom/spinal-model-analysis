@@ -4,7 +4,12 @@
  * Checks an analytic config with the module itself — the same checks the builder runs on save —
  * plus a few warnings the module leaves to run time.
  *
- *   node validate.cjs <config.json> [more.json …]
+ *   node validate.cjs <config.json> [more.json …] [--macros <macros.json>]
+ *
+ * A file can also be a macro ({ name, blocks }), a list of macros, or an export bundle
+ * ({ format: "spinal-analysis-export", analysis, macros }). The MACRO blocks of an analytic are
+ * checked against the macros given with --macros (a macro, a list of macros or a bundle) and
+ * those of its own bundle; without them only their refs are checked — the BOS checks the rest on save.
  *
  * Exit code 0 when every file is valid (warnings allowed), 1 otherwise, 2 when the module cannot
  * be found. The module is looked up in $SPINAL_MODEL_ANALYSIS, then in the folders above this
@@ -66,13 +71,44 @@ function warningsOf(config) {
   return warnings;
 }
 
-const files = process.argv.slice(2);
-if (files.length === 0) {
-  console.error('usage: node validate.cjs <config.json> [more.json …]');
+const files = [];
+const macroFiles = [];
+const args = process.argv.slice(2);
+for (let index = 0; index < args.length; index++) {
+  if (args[index] === '--macros') macroFiles.push(args[++index]);
+  else files.push(args[index]);
+}
+if (files.length === 0 || macroFiles.some((file) => !file)) {
+  console.error('usage: node validate.cjs <config.json> [more.json …] [--macros <macros.json>]');
   process.exit(2);
 }
 
+const factory = analysis.spinalAnalysisFactoryService;
+const isBundle = (value) => value && typeof value === 'object' && value.format === 'spinal-analysis-export';
+const isMacro = (value) => value && typeof value === 'object' && !Array.isArray(value)
+  && Array.isArray(value.blocks) && value.analysisName === undefined && !isBundle(value);
+/** The macro configs a file holds: a macro, a list of macros, or a bundle's. */
+const macrosOf = (value) => (Array.isArray(value) ? value : isBundle(value) ? value.macros ?? [] : isMacro(value) ? [value] : []);
+const callsMacro = (config) => ['worknodeResolver', 'inputWorkflow', 'executionWorkflow']
+  .some((workflow) => [...walk(config?.[workflow]?.blocks, workflow)].some(([block]) => block.algorithmName === 'MACRO'));
+
+// The macros given with --macros: what the MACRO blocks of the files are checked against.
+let known = new Map();
 let failed = false;
+for (const file of macroFiles) {
+  try {
+    const built = factory.macroCatalogOf(macrosOf(JSON.parse(fs.readFileSync(file, 'utf8'))), known);
+    known = built.macros;
+    for (const error of built.errors) {
+      log(`✖ ${file}: ${error}`);
+      failed = true;
+    }
+  } catch (error) {
+    log(`✖ ${file}: not valid JSON — ${error.message}`);
+    failed = true;
+  }
+}
+
 for (const file of files) {
   let config;
   try {
@@ -82,8 +118,21 @@ for (const file of files) {
     failed = true;
     continue;
   }
-  const errors = analysis.spinalAnalysisFactoryService.validateConfig(config);
-  const warnings = warningsOf(config);
+  let errors;
+  let warnings = [];
+  if (isMacro(config) || Array.isArray(config)) {
+    // A macro, or a list of macros: each checked as the BOS checks it on save.
+    errors = factory.macroCatalogOf(macrosOf(config), known).errors;
+  } else {
+    const own = factory.macroCatalogOf(macrosOf(config), known);
+    const target = isBundle(config) ? config.analysis ?? {} : config;
+    const macros = own.macros.size > 0 ? own.macros : undefined;
+    errors = [...own.errors, ...factory.validateConfig(target, { macros })];
+    warnings = warningsOf(target);
+    if (!macros && callsMacro(target)) {
+      warnings.push('it calls macros: only their refs are checked here — give the macros with --macros, or let the BOS check on save');
+    }
+  }
   log(`${errors.length ? '✖' : '✔'} ${file}: ${errors.length} error(s), ${warnings.length} warning(s)`);
   for (const error of errors) log(`  error   ${error}`);
   for (const warning of warnings) log(`  warning ${warning}`);
