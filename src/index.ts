@@ -11,6 +11,7 @@ import AnalysisReportService from './services/AnalysisReportService';
 import AnalysisSimulationService from './services/AnalysisSimulationService';
 import AnalysisMigrationService from './services/AnalysisMigrationService';
 import AnalysisMacroService from './services/AnalysisMacroService';
+import AnalysisExportService from './services/AnalysisExportService';
 import { ALGORITHM_REGISTRY } from './algorithms/algorithms';
 
 const spinalAnalyticNodeManagerService = new AnalyticNodeManagerService();
@@ -54,6 +55,14 @@ const spinalAnalysisMacroService = new AnalysisMacroService(
   spinalAnalysisFactoryService
 );
 
+/** Taking an analysis from one BOS to another: export bundles, and their import on other nodes. */
+const spinalAnalysisExportService = new AnalysisExportService(
+  spinalAnalyticNodeManagerService,
+  spinalAnalysisFactoryService,
+  spinalAnalysisMacroService,
+  ALGORITHM_REGISTRY
+);
+
 export {
   spinalAnalyticNodeManagerService,
   spinalWorkflowBlockManagerService,
@@ -66,6 +75,7 @@ export {
   spinalAnalysisSimulationService,
   spinalAnalysisMigrationService,
   spinalAnalysisMacroService,
+  spinalAnalysisExportService,
   VERSION
 };
 
@@ -80,7 +90,28 @@ export {
   AnalysisReplayService,
   AnalysisMigrationService,
   AnalysisMacroService,
+  AnalysisExportService,
 };
+
+// Export / import of an analysis between BOS
+export {
+  ANALYSIS_EXPORT_FORMAT,
+  ANALYSIS_EXPORT_VERSION,
+  AnalysisImportError,
+} from './services/AnalysisExportService';
+export type {
+  IAnalysisExportBundle,
+  IExportTarget,
+  IExportTargetUse,
+  INodeDescription,
+  IImportPlan,
+  IImportTargetPlan,
+  IImportMacroPlan,
+  IImportCandidate,
+  IImportResult,
+  ImportOptions,
+  ImportMacroAction,
+} from './services/AnalysisExportService';
 
 // Macros: workflows defined once in the BOS and called by MACRO blocks
 export { MacroConfigError, MacroInUseError } from './services/AnalysisMacroService';

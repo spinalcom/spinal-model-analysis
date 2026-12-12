@@ -128,16 +128,20 @@ function processGraph() {
     }
 }
 exports.processGraph = processGraph;
-/** The graph (or the graphs a node hangs from) to look for macros in, then the process's own graph. */
+/**
+ * The graphs to look for macros in: the graph given; or the graphs a node hangs from; or — when
+ * nothing is given, or the node hangs from none (an analysis built in a private graph) — the
+ * process's own graph. Never two BOS at once: a graph that is given is the only one read.
+ */
 function graphsToSearch(from) {
     return __awaiter(this, void 0, void 0, function* () {
-        const graphs = [];
-        if (from)
-            graphs.push(...(isGraph(from) ? [from] : yield graphsOf(from)));
+        if (from && isGraph(from))
+            return [from];
+        const graphs = from ? yield graphsOf(from) : [];
+        if (graphs.length > 0)
+            return graphs;
         const main = processGraph();
-        if (main && !graphs.includes(main))
-            graphs.push(main);
-        return graphs;
+        return main ? [main] : [];
     });
 }
 /**

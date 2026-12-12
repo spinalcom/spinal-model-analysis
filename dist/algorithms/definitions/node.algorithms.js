@@ -9,7 +9,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.NODE_ALGORITHMS = void 0;
+exports.NODE_ALGORITHMS = exports.loadByServerId = void 0;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const spinal_env_viewer_graph_service_1 = require("spinal-env-viewer-graph-service");
 const spinal_core_connectorjs_type_1 = require("spinal-core-connectorjs_type");
@@ -129,6 +129,7 @@ const loadByServerId = (serverId) => {
         }
     });
 };
+exports.loadByServerId = loadByServerId;
 // ── Graph writes (CREATE_NODE / LINK_NODES / UNLINK_NODES) ───────────────────
 /** The relation types a link can use, as the graph library names them. */
 const RELATION_TYPES = [spinal_env_viewer_graph_service_1.SPINAL_RELATION_PTR_LST_TYPE, spinal_env_viewer_graph_service_1.SPINAL_RELATION_LST_PTR_TYPE, spinal_env_viewer_graph_service_1.SPINAL_RELATION_TYPE];
@@ -152,6 +153,7 @@ const CONTEXT_NAME_PARAM = {
         'Leave empty for a plain link outside any context. The parent must be that context or belong to it. ' +
         'A child that is already linked gets the context added to its existing link.',
     required: false,
+    format: 'contextName',
 };
 const nodeLabel = (node) => `"${node.getName().get()}"`;
 const requireRelationName = (params, blockName) => {
@@ -483,7 +485,7 @@ exports.NODE_ALGORITHMS = [
         inputs: [],
         outputType: 'SpinalNode',
         parameters: [
-            { name: 'name', type: 'string', description: 'The name of the context to fetch.', required: true },
+            { name: 'name', type: 'string', description: 'The name of the context to fetch.', required: true, format: 'contextName' },
         ],
         run: (_input, params) => __awaiter(void 0, void 0, void 0, function* () {
             const name = params === null || params === void 0 ? void 0 : params.name;
@@ -522,14 +524,14 @@ exports.NODE_ALGORITHMS = [
         ],
         outputType: 'SpinalNode',
         parameters: [
-            { name: 'serverId', type: 'number', description: 'Server id of the node (unless the serverId input is wired).', required: false },
+            { name: 'serverId', type: 'number', description: 'Server id of the node (unless the serverId input is wired).', required: false, format: 'serverId' },
             NOT_FOUND_PARAM,
         ],
         run: (input, params) => __awaiter(void 0, void 0, void 0, function* () {
             var _d, _e;
             const notFound = resolveNotFoundPolicy(params === null || params === void 0 ? void 0 : params.ifNotFound, 'GET_NODE_BY_SERVER_ID');
             const serverId = resolveServerId(input, params === null || params === void 0 ? void 0 : params.serverId);
-            const model = yield loadByServerId(serverId);
+            const model = yield (0, exports.loadByServerId)(serverId);
             if (model === undefined) {
                 if (notFound === 'null')
                     return null;
@@ -652,7 +654,7 @@ exports.NODE_ALGORITHMS = [
             { name: 'type', type: 'string', description: 'Node type to find, matched exactly (e.g. "SpinalSystemServiceTicketTypeTicket").', required: false },
             { name: 'filterProperty', type: 'string', description: 'Info property tested by "regexFilter" (default "name").', default: 'name', required: false },
             { name: 'regexFilter', type: 'string', format: 'regex', description: `Regex the property must match, e.g. "^(?!Terminées$)" for every name except "Terminées". ${REGEX_FILTER_PARAM_NOTE}`, required: false },
-            { name: 'contextName', type: 'string', description: 'Context to search in. Leave empty when the start node is the context itself.', required: false },
+            { name: 'contextName', type: 'string', description: 'Context to search in. Leave empty when the start node is the context itself.', required: false, format: 'contextName' },
         ],
         cost: {
             level: 'high',
@@ -799,6 +801,7 @@ exports.NODE_ALGORITHMS = [
             {
                 name: 'contextName',
                 type: 'string',
+                format: 'contextName',
                 description: 'Only follow the relations registered in this context (e.g. "Spatial"). Leave empty to follow the ' +
                     'relations whatever their context.',
                 required: false,

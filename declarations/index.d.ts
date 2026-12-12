@@ -10,6 +10,7 @@ import AnalysisReportService from './services/AnalysisReportService';
 import AnalysisSimulationService from './services/AnalysisSimulationService';
 import AnalysisMigrationService from './services/AnalysisMigrationService';
 import AnalysisMacroService from './services/AnalysisMacroService';
+import AnalysisExportService from './services/AnalysisExportService';
 declare const spinalAnalyticNodeManagerService: AnalyticNodeManagerService;
 declare const spinalWorkflowBlockManagerService: WorkflowBlockManagerService;
 declare const spinalWorkflowExecutionService: WorkflowExecutionService;
@@ -26,8 +27,12 @@ declare const spinalAnalysisReplayService: AnalysisReplayService;
 declare const spinalAnalysisMigrationService: AnalysisMigrationService;
 /** The macros of a BOS: workflows defined once, called by MACRO blocks from any analysis. */
 declare const spinalAnalysisMacroService: AnalysisMacroService;
-export { spinalAnalyticNodeManagerService, spinalWorkflowBlockManagerService, spinalWorkflowExecutionService, spinalAnalysisExecutionService, spinalAnalysisFactoryService, spinalAnalysisTriggerService, spinalAnalysisReplayService, spinalAnalysisReportService, spinalAnalysisSimulationService, spinalAnalysisMigrationService, spinalAnalysisMacroService, VERSION };
-export { AnalyticNodeManagerService, WorkflowBlockManagerService, WorkflowExecutionService, AnalysisExecutionService, AnalysisFactoryService, AnalysisTriggerService, AnalysisReplayService, AnalysisMigrationService, AnalysisMacroService, };
+/** Taking an analysis from one BOS to another: export bundles, and their import on other nodes. */
+declare const spinalAnalysisExportService: AnalysisExportService;
+export { spinalAnalyticNodeManagerService, spinalWorkflowBlockManagerService, spinalWorkflowExecutionService, spinalAnalysisExecutionService, spinalAnalysisFactoryService, spinalAnalysisTriggerService, spinalAnalysisReplayService, spinalAnalysisReportService, spinalAnalysisSimulationService, spinalAnalysisMigrationService, spinalAnalysisMacroService, spinalAnalysisExportService, VERSION };
+export { AnalyticNodeManagerService, WorkflowBlockManagerService, WorkflowExecutionService, AnalysisExecutionService, AnalysisFactoryService, AnalysisTriggerService, AnalysisReplayService, AnalysisMigrationService, AnalysisMacroService, AnalysisExportService, };
+export { ANALYSIS_EXPORT_FORMAT, ANALYSIS_EXPORT_VERSION, AnalysisImportError, } from './services/AnalysisExportService';
+export type { IAnalysisExportBundle, IExportTarget, IExportTargetUse, INodeDescription, IImportPlan, IImportTargetPlan, IImportMacroPlan, IImportCandidate, IImportResult, ImportOptions, ImportMacroAction, } from './services/AnalysisExportService';
 export { MacroConfigError, MacroInUseError } from './services/AnalysisMacroService';
 export type { IMacroChangeCheck } from './services/AnalysisMacroService';
 export { loadMacroCatalog } from './services/macroLibrary';

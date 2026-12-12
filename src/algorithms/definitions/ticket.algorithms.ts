@@ -182,7 +182,7 @@ export const TICKET_ALGORITHMS: AlgorithmDefinition[] = [
         ],
         outputType: 'SpinalNode',
         parameters: [
-            { name: 'contextName', type: 'string', description: 'Name of the ticket context (a.k.a. workflow) the ticket belongs to.', required: true },
+            { name: 'contextName', type: 'string', description: 'Name of the ticket context (a.k.a. workflow) the ticket belongs to.', required: true, format: 'contextName' },
             { name: 'processName', type: 'string', description: "Name of the process (a.k.a. domain) within the context. The ticket is created in this process's first step.", required: true },
             { name: 'name', type: 'string', description: 'The ticket name / title (unless the ticket input gives one).', required: false },
             { name: 'priority', type: 'number', description: 'Optional ticket priority: 0 (occasionally), 1 (normal) or 2 (urgent).', options: [0, 1, 2], required: false },
@@ -359,7 +359,7 @@ export const TICKET_ALGORITHMS: AlgorithmDefinition[] = [
         ],
         outputType: 'SpinalNode',
         parameters: [
-            { name: 'contextName', type: 'string', description: 'Name of the ticket context (a.k.a. workflow) the ticket belongs to.', required: true },
+            { name: 'contextName', type: 'string', description: 'Name of the ticket context (a.k.a. workflow) the ticket belongs to.', required: true, format: 'contextName' },
         ],
         run: async (input, params): AlgorithmRunResult => {
             if (!isSpinalNode(input)) {
